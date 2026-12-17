@@ -115,6 +115,7 @@ private:
     void draw_live(cv::Mat &screen, const UiStatus &status, const cv::Mat &live_view);
     void draw_menu(cv::Mat &screen);
     void draw_footer(cv::Mat &screen, const std::string &help);
+    int build_game_modes_menu();
     void draw_edit(cv::Mat &screen);
     void draw_confirm(cv::Mat &screen);
     void draw_summary(cv::Mat &screen);

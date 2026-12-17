@@ -2,15 +2,18 @@
 
 #include <math.h>
 #include <stdio.h>
+#include <string.h>
 #include <time.h>
 #include <unistd.h>
 
 #include <opencv2/imgproc.hpp>
 
 #include "behavior/bait.h"
+#include "behavior/keep_out.h"
 #include "behavior/play_algorithms.h"
 #include "behavior/random_scan.h"
 #include "behavior/servo_tracking.h"
+#include "behavior/speed_profile.h"
 #include "behavior/supervisor.h"
 #include "behavior/wave_detector.h"
 #include "stats/game_history.h"
@@ -29,6 +32,10 @@ struct BehaviorState {
     BaitState bait;
     PersonWaveState wave;
     SupervisorContext supervisor;
+    SpeedProfile speed;
+    DotEstimate dot;
+    bool dot_ready;            // dot estimate set up for the frame size
+    PeopleHistory people;      // recent person boxes, for the keep-out zones
 };
 
 static void reset_behavior_state(BehaviorState *b, const GatoinoConfig *config, double now_sec) {
@@ -38,6 +45,9 @@ static void reset_behavior_state(BehaviorState *b, const GatoinoConfig *config, 
     init_bait_state(&b->bait, &config->bait);
     reset_wave_state(&b->wave);
     init_supervisor_context(&b->supervisor, now_sec);
+    init_speed_profile(&b->speed);
+    b->dot_ready = false;
+    init_people_history(&b->people);
 }
 
 static int inference_divider_for_state(enum SupervisorState state, const LoopConfig *loop) {
@@ -55,23 +65,14 @@ static int inference_divider_for_state(enum SupervisorState state, const LoopCon
     }
 }
 
-// Touch aiming: detections up to this old still pause the laser on people,
-// and the pause lasts this long after the aim point leaves a person.
-static const double kPersonGuardSceneSec = 1.5;
-static const double kPersonGuardHoldSec = 0.5;
-
-// Eye safety for touch aiming: true when p is on the head or upper body
-// (top 60 % of the box) of a detected person.
-static bool point_on_person(const Yolov5SceneDetections *scene, const cv::Point2f &p) {
-    if (scene == NULL) return false;
-    for (int i = 0; i < scene->person_count; ++i) {
-        const Yolov5TrackedBox &b = scene->people[i];
-        if (p.x >= b.x && p.x <= b.x + b.width && p.y >= b.y && p.y <= b.y + 0.6f * b.height) {
-            return true;
-        }
-    }
-    return false;
-}
+// Keep-out zones use detections up to this old, so a missed detection or two
+// does not open a gap for the dot to cross a cat or person.
+static const double kKeepOutSceneSec = 1.5;
+// Speed limits around the variable play speed: dodges and escapes off a box
+// are never slow, and the tracking gain is not pushed past what stays stable.
+static const float kDodgeSpeedFactor = 1.4f;
+static const float kEscapeSpeedFactor = 1.5f;
+static const float kMaxGainFactor = 1.75f;
 
 // A game ended: log it, keep it in the history file and show the summary.
 static void record_game(const GameSummary &game, GameHistory *history, const GatoinoConfig *config,
@@ -125,7 +126,6 @@ int run_control_loop(GatoinoConfig *config,
     retarget_random_scan(&behavior.random_scan, &config->scan);
     SupervisorContext &supervisor = behavior.supervisor;
 
-    double person_guard_until_sec = 0.0;
     double last_tick_sec = 0.0;
 
     // Deadman: if the camera stream stalls, centre servos and cut power.
@@ -189,8 +189,6 @@ int run_control_loop(GatoinoConfig *config,
             ? clampf((float)(now_sec - last_tick_sec), 0.005f, 0.1f)
             : loop->control_dt_sec;
         last_tick_sec = now_sec;
-        const float servo_max_step_deg = config_servo_speed_deg_per_sec(config) * tick_dt;
-        const float tracking_gain = config->servo.tracking_gain * (tick_dt / loop->control_dt_sec);
         const unsigned int laser_pwm_on_ticks =
             (config->laser.brightness_percent * config->laser.pwm_cycle_ticks) / 100;
         const bool play_enabled = config->play.mode == PLAY_MODE_AUTO;
@@ -240,46 +238,47 @@ int run_control_loop(GatoinoConfig *config,
 
         LaserDotObservation raw_laser = detect_laser_dot(frame);
         LaserDotObservation stable_laser = stabilize_laser_observation(&behavior.laser_track, raw_laser);
-        cv::Point2f current_laser = stable_laser.detected
-            ? stable_laser.center
-            : cv::Point2f((float)frame.cols * 0.5f, (float)frame.rows * 0.5f);
+        // Where the dot is: seen this frame, or dead-reckoned from the servo
+        // angles since the last sighting (a held observation is stale once
+        // the servos move, so it is not used here).
+        if (!behavior.dot_ready) {
+            init_dot_estimate(&behavior.dot, frame.cols, frame.rows);
+            behavior.dot_ready = true;
+        }
+        const bool dot_seen = stable_laser.detected && behavior.laser_track.hold_miss_frames == 0;
+        update_dot_estimate(&behavior.dot, dot_seen, stable_laser.center,
+                            servo_state.pan_deg, servo_state.tilt_deg, now_sec);
+        const cv::Point2f current_laser = behavior.dot.pos;
+
+        // Play speed wanders around the average setting (Settings > Motion).
+        float speed_factor = update_speed_profile(&behavior.speed,
+                                                  config->servo.speed_variation_percent / 100.0f, tick_dt);
 
         // ---- behaviour -> target
         cv::Point2f target_point((float)frame.cols * 0.5f, (float)frame.rows * 0.5f);
         const char *algo_name = "idle";
-        bool laser_enabled = false;
+        bool laser_wanted = false;
         const bool outputs_allowed = play_enabled && !supervisor.room_empty_confirmed && !deadman_active;
         const bool in_play = supervisor.state == SUPERVISOR_PLAY;
         if (manual) {
-            // The laser pauses while the aim point is on a person's head or
-            // upper body, and for a moment after, so detection gaps do not
-            // flash it on. Slightly stale detections still count here.
-            const bool scene_recent = snapshot.has_scene_info &&
-                (now_sec - snapshot.scene_time_sec) <= kPersonGuardSceneSec;
-            if (point_on_person(scene_recent ? &snapshot.scene : NULL, manual_point)) {
-                person_guard_until_sec = now_sec + kPersonGuardHoldSec;
-            }
             target_point = manual_point;
-            if (now_sec < person_guard_until_sec) {
-                algo_name = "manual_person";
-                laser_enabled = false;
-            } else {
-                algo_name = "manual";
-                laser_enabled = true;
-            }
+            algo_name = "manual";
+            laser_wanted = true;
+            speed_factor = 1.0f;
         } else if (outputs_allowed && in_play &&
             supervisor.play_mode == PLAY_LOOP_CHASE && smoothed.has_cat) {
             target_point = build_cat_play_target(&behavior.play, smoothed, current_laser,
-                                                 (int)frame_tick, frame.cols, frame.rows,
-                                                 tick_dt, &algo_name);
-            laser_enabled = true;
+                                                 frame.cols, frame.rows, tick_dt, speed_factor,
+                                                 &config->game, config->laser.keep_out_margin_px, &algo_name);
+            if (strcmp(algo_name, "dodge") == 0) speed_factor = fmaxf(speed_factor, kDodgeSpeedFactor);
+            laser_wanted = true;
         } else if (outputs_allowed && in_play &&
                    supervisor.play_mode == PLAY_LOOP_BAIT &&
                    (now_sec - supervisor.cat_last_seen_sec) <= config->supervisor.bait_window_sec) {
             target_point = build_bait_target(&behavior.bait, &supervisor.last_cat_track,
                                              frame.cols, frame.rows, tick_dt, &config->bait);
             algo_name = "bait";
-            laser_enabled = true;
+            laser_wanted = true;
         } else if (outputs_allowed &&
                    (supervisor.state == SUPERVISOR_WAKE || supervisor.state == SUPERVISOR_DETECT)) {
             update_random_scan_servo(&servo_state, &behavior.random_scan, tick_dt,
@@ -290,8 +289,31 @@ int run_control_loop(GatoinoConfig *config,
             servo_state.tilt_deg = 0.0f;
         }
 
+        // ---- keep the dot off cats and people
+        // Every target goes through the keep-out planner: it is moved out of
+        // cat and person boxes (plus the margin), the path is routed around
+        // them, and the laser is off while the dot is on one.
+        const bool steering = (in_play && laser_wanted) || manual;
+        const bool scene_recent = snapshot.has_scene_info &&
+            (now_sec - snapshot.scene_time_sec) <= kKeepOutSceneSec;
+        if (snapshot.has_scene_info) remember_people(&behavior.people, &snapshot.scene, snapshot.scene_time_sec);
+        KeepOutZones zones;
+        build_keep_out_zones(&zones, scene_recent ? &snapshot.scene : NULL, &smoothed, &behavior.people,
+                             now_sec, config->laser.keep_out_margin_px);
+        KeepOutPlan keep_out = {target_point, false, false, false, false, false, false};
+        if (steering) {
+            keep_out = plan_keep_out(&zones, current_laser, target_point, frame.cols, frame.rows);
+            target_point = keep_out.target;
+            if (keep_out.blank) speed_factor = fmaxf(speed_factor, kEscapeSpeedFactor);
+            if (manual && (keep_out.adjusted || keep_out.blank)) algo_name = "manual_avoid";
+        }
+        bool laser_enabled = laser_wanted && !keep_out.blank;
+
         // ---- actuation
-        if ((in_play && laser_enabled) || manual) {
+        if (steering) {
+            const float servo_max_step_deg = config_servo_speed_deg_per_sec(config) * speed_factor * tick_dt;
+            const float tracking_gain = config->servo.tracking_gain * (tick_dt / loop->control_dt_sec) *
+                                        fminf(speed_factor, kMaxGainFactor);
             update_servo_state(&servo_state, current_laser, target_point, frame.cols, frame.rows,
                                servo_max_step_deg, tracking_gain, config->servo.limit_deg);
         }
@@ -321,13 +343,15 @@ int run_control_loop(GatoinoConfig *config,
         game_tick.wave = supervisor.wave_detected != 0;
         game_tick.laser_detected = stable_laser.detected != 0;
         game_tick.laser = stable_laser.center;
+        game_tick.cat_on_dot = steering && keep_out.on_cat && !manual;
         game_tick.engagement = behavior.play.engagement_score;
         if (games.update(game_tick, &finished_game)) {
             record_game(finished_game, &history, config, &ui, now_sec);
         }
 
         fprintf(stderr,
-                "state=%s mode=%s cats=%d humans=%d wave=%d target=(%.1f,%.1f) servo=(%.2f,%.2f)%s\n",
+                "state=%s mode=%s cats=%d humans=%d wave=%d target=(%.1f,%.1f) servo=(%.2f,%.2f) "
+                "dot=(%.1f,%.1f%s) speed=%.0f%s%s%s\n",
                 supervisor_state_name(supervisor.state),
                 algo_name,
                 scene_ptr ? scene_ptr->cat_count : 0,
@@ -335,11 +359,17 @@ int run_control_loop(GatoinoConfig *config,
                 supervisor.wave_detected,
                 target_point.x, target_point.y,
                 servo_state.pan_deg, servo_state.tilt_deg,
+                current_laser.x, current_laser.y, dot_seen ? "" : " est",
+                config_servo_speed_deg_per_sec(config) * speed_factor,
+                keep_out.rerouted ? " keepout=route" : (keep_out.adjusted ? " keepout=moved" : ""),
+                !keep_out.blank ? "" : keep_out.on_cat ? " blank=cat" : keep_out.on_person ? " blank=person"
+                                     : keep_out.near_box ? " blank=near_box" : " blank=boxed_in",
                 snapshot.inference_running ? " inference_busy" : "");
 
         // ---- screen: input, UI, debug view
         DebugViewInfo view = {scene_ptr, &smoothed, stable_laser.detected, current_laser,
-                              target_point, supervisor_state_name(supervisor.state), algo_name};
+                              target_point, supervisor_state_name(supervisor.state), algo_name,
+                              steering ? &zones : NULL};
         last_debug_view = render_debug_view(frame, &view);
         UiStatus status = {supervisor_state_name(supervisor.state), algo_name,
                            scene_ptr ? scene_ptr->cat_count : 0,

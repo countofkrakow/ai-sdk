@@ -34,12 +34,14 @@ void config_set_defaults(GatoinoConfig *config) {
     servo->analog_frequency_hz = 50;
     servo->digital_speed_deg_per_sec = 200.0f;
     servo->analog_speed_deg_per_sec = 150.0f;
+    servo->speed_variation_percent = 40.0f;
     servo->tracking_gain = 16.0f;
     servo->limit_deg = 45.0f;
 
     config->laser.brightness_percent = 100;
     config->laser.pwm_cycle_ticks = 10;
     config->laser.touch_hold_sec = 3.0;
+    config->laser.keep_out_margin_px = 24.0f;
 
     LoopConfig *loop = &config->loop;
     loop->control_dt_sec = 0.03f;
@@ -83,6 +85,25 @@ void config_set_defaults(GatoinoConfig *config) {
     config->encoder.long_press_ms = 800;
 
     config->play.mode = PLAY_MODE_AUTO;
+
+    GameConfig *game = &config->game;
+    game->mode = GAME_MODE_AUTO;
+    game->circling_enabled = true;
+    game->stare_dart_enabled = true;
+    game->zigzag_enabled = true;
+    game->dodge_enabled = true;
+    game->rest_enabled = true;
+    game->switch_min_sec = 10.0f;
+    game->switch_max_sec = 25.0f;
+    game->circling_laps_per_sec = 0.65f;
+    game->circling_size = 1.15f;
+    game->stare_min_sec = 1.5f;
+    game->stare_max_sec = 6.0f;
+    game->dart_distance_bodies = 3.0f;
+    game->zigzag_shake_sec = 2.5f;
+    game->zigzag_width_bodies = 0.45f;
+    game->dodge_trigger_bodies_per_sec = 1.0f;
+    game->dodge_distance_bodies = 1.6f;
     config->ui.menu_timeout_sec = 30.0;
     config->ui.summary_sec = 120.0;
 }

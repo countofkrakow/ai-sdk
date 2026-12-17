@@ -37,8 +37,9 @@ struct ServoConfig {
     bool analog_mode;                     // 50 Hz analog servos instead of 333 Hz digital
     unsigned int digital_frequency_hz;
     unsigned int analog_frequency_hz;
-    float digital_speed_deg_per_sec;      // top laser speed while tracking, per axis
+    float digital_speed_deg_per_sec;      // average laser speed while playing, per axis
     float analog_speed_deg_per_sec;
+    float speed_variation_percent;        // spread of the play speed around the average (std dev, % of it)
     float tracking_gain;                  // degrees per full-frame error per 30 ms, both axes
     float limit_deg;                      // mechanical clamp for pan and tilt
 };
@@ -47,6 +48,7 @@ struct LaserConfig {
     unsigned int brightness_percent;      // 0..100, software duty cycle
     unsigned int pwm_cycle_ticks;         // control ticks per software PWM cycle
     double touch_hold_sec;                // touch aiming: dot stays put this long after lifting the finger
+    float keep_out_margin_px;             // the dot and its path stay this far outside cat and person boxes
 };
 
 struct LoopConfig {
@@ -111,6 +113,34 @@ struct PlayConfig {
     int mode;                             // PlayMode
 };
 
+enum GameModeSelect {
+    GAME_MODE_AUTO = 0,                   // rotate through the modes switched on below
+    GAME_MODE_CIRCLING = 1,               // always run this one mode
+    GAME_MODE_STARE_DART = 2,
+    GAME_MODE_ZIGZAG = 3,
+};
+
+// Chase game modes (Main menu > Game modes).
+struct GameConfig {
+    int mode;                             // GameModeSelect
+    bool circling_enabled;                // in the auto rotation
+    bool stare_dart_enabled;
+    bool zigzag_enabled;
+    bool dodge_enabled;                   // dot jumps away when the cat goes for it (all modes)
+    bool rest_enabled;                    // a short still break about every 2 minutes
+    float switch_min_sec;                 // auto: time in a mode before the next one
+    float switch_max_sec;
+    float circling_laps_per_sec;          // average; varies with the speed variation
+    float circling_size;                  // orbit size, x the smallest orbit that clears the keep-out zone
+    float stare_min_sec;                  // stare & dart: how long the dot holds still
+    float stare_max_sec;
+    float dart_distance_bodies;           // furthest dart from the cat, in body lengths
+    float zigzag_shake_sec;               // zig-zag: shake time before running off
+    float zigzag_width_bodies;            // shake half-width, in cat body widths
+    float dodge_trigger_bodies_per_sec;   // cat speed toward the dot that sets off a dodge
+    float dodge_distance_bodies;          // average dodge jump, in body lengths
+};
+
 struct UiConfig {
     double menu_timeout_sec;              // idle time before menus return to the status screen
     double summary_sec;                   // how long the game summary stays up; 0 = do not show
@@ -133,6 +163,7 @@ struct GatoinoConfig {
     ScanConfig scan;
     EncoderConfig encoder;
     PlayConfig play;
+    GameConfig game;
     UiConfig ui;
 };
 

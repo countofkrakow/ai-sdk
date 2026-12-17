@@ -36,8 +36,18 @@ cv::Mat render_debug_view(const cv::Mat &frame, const DebugViewInfo *info) {
                       cat_color, 3);
     }
 
+    if (info->zones != NULL) {
+        const cv::Scalar zone_color(0, 220, 255);
+        for (int i = 0; i < info->zones->count; ++i) {
+            const cv::Rect2f &r = info->zones->zones[i].padded;
+            cv::rectangle(image, cv::Rect((int)r.x, (int)r.y, (int)r.width, (int)r.height), zone_color, 1);
+        }
+    }
+
     if (info->laser_detected) {
         cv::circle(image, info->laser, 8, cv::Scalar(0, 0, 255), 2);
+    } else if (info->zones != NULL) {
+        cv::circle(image, info->laser, 8, cv::Scalar(0, 0, 255), 1);   // estimated position
     }
     cv::drawMarker(image, info->target, target_color, cv::MARKER_CROSS, 16, 2);
 

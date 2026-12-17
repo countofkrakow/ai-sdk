@@ -70,6 +70,7 @@ struct GameTick {
     bool wave;
     bool laser_detected;
     cv::Point2f laser;             // detected dot, frame pixels
+    bool cat_on_dot;               // the cat's box reached the dot (the laser blanks)
     float engagement;              // CatPlayState::engagement_score
 };
 

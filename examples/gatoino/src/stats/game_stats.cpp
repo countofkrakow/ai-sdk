@@ -19,8 +19,7 @@ const float kSpeedSmoothingSec = 0.12f;
 // A jump of more than this many body lengths in one tick is a track switch.
 const float kMaxStepBodies = 1.5f;
 
-// A catch re-arms once the dot is this many catch radii away and some time has passed.
-const float kCatchRearmFactor = 1.6f;
+// A catch re-arms once the cat has been off the dot this long.
 const double kCatchRearmSec = 0.5;
 
 // Ticks longer than this (a stall) are not counted as play time.
@@ -117,18 +116,17 @@ void GameTracker::accumulate(const GameTick &tick, double dt) {
         pounce_armed_ = true;
     }
 
-    // Same catch radius as the chase behaviours use.
-    if (tick.laser_on && tick.laser_detected) {
-        const float radius = clampf(0.18f * (tick.cat.width + tick.cat.height), 10.0f, 42.0f);
-        const float d = distance(cat_center(tick.cat), tick.laser);
-        if (catch_armed_ && d <= radius) {
+    // A catch: the cat got onto the dot. The dot keeps off the cat, so this
+    // only happens when the cat outruns it; the laser blanks and the dot
+    // escapes. Re-arms once the dot has been clear for a moment.
+    if (tick.cat_on_dot) {
+        if (catch_armed_) {
             game_.catches++;
             catch_armed_ = false;
-            last_catch_sec_ = tick.now_sec;
-        } else if (!catch_armed_ && d > radius * kCatchRearmFactor &&
-                   tick.now_sec - last_catch_sec_ >= kCatchRearmSec) {
-            catch_armed_ = true;
         }
+        last_catch_sec_ = tick.now_sec;
+    } else if (!catch_armed_ && tick.now_sec - last_catch_sec_ >= kCatchRearmSec) {
+        catch_armed_ = true;
     }
 }
 
