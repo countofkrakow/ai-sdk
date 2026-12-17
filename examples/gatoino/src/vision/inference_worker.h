@@ -1,8 +1,11 @@
 #ifndef GATOINO_VISION_INFERENCE_WORKER_H_
 #define GATOINO_VISION_INFERENCE_WORKER_H_
 
-#include <pthread.h>
 #include <stdint.h>
+
+#include <condition_variable>
+#include <mutex>
+#include <thread>
 
 #include <opencv2/core.hpp>
 
@@ -34,10 +37,9 @@ typedef int (*DetectorFn)(void *user,
                           Yolov5SceneDetections *scene);
 
 struct InferenceWorker {
-    pthread_mutex_t mutex;
-    pthread_cond_t cond;
-    pthread_t thread;
-    int thread_started;
+    std::mutex mutex;
+    std::condition_variable cond;
+    std::thread thread;
 
     DetectorFn detect;
     void *detect_user;

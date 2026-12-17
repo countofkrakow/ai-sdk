@@ -2,6 +2,8 @@
 
 #include <stdio.h>
 
+#include "util/platform.h"
+
 namespace {
 
 int local_day(time_t t) {

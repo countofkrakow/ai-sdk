@@ -2,11 +2,11 @@
 
 #include <math.h>
 #include <string.h>
-#include <unistd.h>
 
 #include <opencv2/imgproc.hpp>
 
 #include "util/common.h"
+#include "util/platform.h"
 
 namespace {
 
@@ -34,11 +34,11 @@ float approach(float current, float target, float max_step) {
 
 class Lock {
 public:
-    explicit Lock(pthread_mutex_t *m) : m_(m) { pthread_mutex_lock(m_); }
-    ~Lock() { pthread_mutex_unlock(m_); }
+    explicit Lock(std::mutex *m) : m_(m) { m_->lock(); }
+    ~Lock() { m_->unlock(); }
 
 private:
-    pthread_mutex_t *m_;
+    std::mutex *m_;
 };
 
 }  // namespace
@@ -68,7 +68,6 @@ SimWorld::SimWorld(int width, int height, unsigned int seed)
       miswire_reverse_pan_(false),
       miswire_reverse_tilt_(false),
       miswire_swap_(false) {
-    pthread_mutex_init(&mutex_, NULL);
     memset(&stats_, 0, sizeof(stats_));
 
     // Static room drawn once: wall, floor, rug and a couch. No saturated reds
@@ -90,9 +89,7 @@ SimWorld::SimWorld(int width, int height, unsigned int seed)
                   cv::Scalar(95, 90, 85), cv::FILLED);
 }
 
-SimWorld::~SimWorld() {
-    pthread_mutex_destroy(&mutex_);
-}
+SimWorld::~SimWorld() {}
 
 float SimWorld::uniform(float lo, float hi) {
     std::uniform_real_distribution<float> dist(lo, hi);
@@ -390,7 +387,7 @@ int sim_detect(void *user,
 #endif
 
     const SimTruth t = world->truth();
-    *track = (Yolov5CatTrackInfo){0, 0, 0, 0, 0, 0};
+    *track = Yolov5CatTrackInfo();
     memset(scene, 0, sizeof(*scene));
 
     if (t.cat_visible && unit(rng) > 0.04f) {

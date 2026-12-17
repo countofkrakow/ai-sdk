@@ -80,14 +80,12 @@ int inference_worker_start(InferenceWorker *worker, DetectorFn detect, void *det
     memset(&worker->latest_scene, 0, sizeof(worker->latest_scene));
     worker->latest_scene_time_sec = 0.0;
     worker->publish_generation = 1;
-    worker->thread_started = 1;
     g_job.busy = false;
     return 0;
 }
 
 void inference_worker_stop(InferenceWorker *worker) {
     worker->stop = 1;
-    worker->thread_started = 0;
     g_job.busy = false;
 }
 

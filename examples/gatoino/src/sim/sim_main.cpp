@@ -3,7 +3,8 @@
  *
  * Runs the real control loop, supervisor and play behaviours against a
  * simulated room (sim/sim_world.cpp) so the app can be developed and tested
- * on a PC with no board, NPU or hat. Build with `make sim`.
+ * on a PC with no board, NPU or hat. Build with `make sim` on Linux, or with
+ * CMake on Windows (see windows/README.md).
  *
  *   gatoino-sim                      interactive window
  *   gatoino-sim --headless [--seconds N] [--snapshots DIR]
@@ -16,9 +17,9 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
-#include <sys/stat.h>
 #include <time.h>
 
+#include <algorithm>
 #include <deque>
 #include <string>
 
@@ -38,6 +39,7 @@
 #include "sim/sim_world.h"
 #include "ui/ui.h"
 #include "util/common.h"
+#include "util/platform.h"
 #include "vision/inference_worker.h"
 
 static volatile sig_atomic_t g_stop = 0;
@@ -74,7 +76,7 @@ public:
     // world is NULL while replaying a clip (set_replay).
     explicit DesktopFrontend(SimWorld *world)
         : world_(world), replay_(NULL), dragging_(false), aiming_(false), touching_(false), window_seen_(false),
-          live_view_(false), debug_width_(640) {
+          live_view_(false), debug_width_(640), display_scale_(1.0) {
         cv::namedWindow(kWindow, cv::WINDOW_AUTOSIZE);
         cv::setMouseCallback(kWindow, &DesktopFrontend::on_mouse, this);
     }
@@ -106,9 +108,9 @@ public:
             cv::rectangle(view, cv::Rect(at.x - 6, at.y - ts.height - 6, ts.width + 12, ts.height + 12),
                           cv::Scalar(43, 35, 31), cv::FILLED);
             cv::putText(view, hint, at, cv::FONT_HERSHEY_SIMPLEX, 0.5, cv::Scalar(239, 234, 232), 1, cv::LINE_AA);
-            cv::imshow(kWindow, view);
+            show(view);
         } else {
-            cv::imshow(kWindow, compose(view, screen));
+            show(compose(view, screen));
         }
 
         const int key = cv::waitKeyEx(1);
@@ -154,9 +156,32 @@ private:
         return true;
     }
 
+    // Shows a frame, shrunk to fit the desktop when it is bigger: the camera
+    // and screen side by side are 1360 px wide, more than a laptop at 150%
+    // scaling has, and a window cannot grow past the screen. on_mouse maps
+    // clicks back to full-size coordinates.
+    void show(const cv::Mat &image) {
+        int work_w = 0, work_h = 0;
+        display_scale_ = 1.0;
+        if (platform_desktop_work_area(&work_w, &work_h)) {
+            // Leave room for the window's title bar and borders.
+            display_scale_ = std::min(1.0, std::min((work_w - 32) / (double)image.cols,
+                                                   (work_h - 64) / (double)image.rows));
+        }
+        if (display_scale_ < 1.0) {
+            cv::Mat fitted;
+            cv::resize(image, fitted, cv::Size(), display_scale_, display_scale_, cv::INTER_AREA);
+            cv::imshow(kWindow, fitted);
+        } else {
+            cv::imshow(kWindow, image);
+        }
+    }
+
     static void on_mouse(int event, int x, int y, int flags, void *userdata) {
         (void)flags;
         DesktopFrontend *self = (DesktopFrontend *)userdata;
+        x = (int)(x / self->display_scale_);
+        y = (int)(y / self->display_scale_);
 
         // Aiming from the camera view: follows the mouse until the button is
         // let go, even past the edge (the UI clamps to the frame).
@@ -211,6 +236,7 @@ private:
     bool window_seen_;
     bool live_view_;
     int debug_width_;
+    double display_scale_;  // shown size / full size, below 1 on small screens
     std::deque<InputEvent> pending_;
 };
 
@@ -393,6 +419,18 @@ static void print_usage(const char *argv0) {
             argv0, kHelp);
 }
 
+// Where interactive runs keep settings and game history between runs: the
+// working directory on Linux, %APPDATA%\Gatoino on Windows (so it does not
+// matter where the .exe was unzipped). settings/history saving creates the
+// folder on first save.
+static std::string sim_data_path(const char *name) {
+#ifdef _WIN32
+    const char *appdata = getenv("APPDATA");
+    if (appdata != NULL && appdata[0] != '\0') return std::string(appdata) + "/Gatoino/" + name;
+#endif
+    return name;
+}
+
 static void print_dot_finder(const char *label, const DotFinderConfig &d) {
     fprintf(stderr,
             "%s: dot.min_saturation=%d dot.min_brightness=%d dot.hue_width=%d dot.min_area=%.0f "
@@ -479,11 +517,7 @@ static int run_replay(GatoinoConfig *config, const char *dir, bool headless, boo
 }
 
 int main(int argc, char **argv) {
-    struct sigaction sa;
-    memset(&sa, 0, sizeof(sa));
-    sa.sa_handler = handle_sigint;
-    sigemptyset(&sa.sa_mask);
-    sigaction(SIGINT, &sa, NULL);
+    signal(SIGINT, handle_sigint);
 
     bool headless = false;
     double seconds = 40.0;
@@ -554,10 +588,12 @@ int main(int argc, char **argv) {
         }
     }
 
-    // Interactive runs remember settings and game history next to the binary;
+    // Interactive runs remember settings and game history (see sim_data_path);
     // headless runs only touch a file when one is named, so runs stay repeatable.
-    if (!config_given) config.settings_path = headless ? NULL : "gatoino-sim.conf";
-    if (!history_given) config.history_path = headless ? NULL : "gatoino-sim-history.csv";
+    const std::string default_settings = sim_data_path("gatoino-sim.conf");
+    const std::string default_history = sim_data_path("gatoino-sim-history.csv");
+    if (!config_given) config.settings_path = headless ? NULL : default_settings.c_str();
+    if (!history_given) config.history_path = headless ? NULL : default_history.c_str();
     if (settings_load(&config, config.settings_path) < 0) return -1;
     // CLI flags win over the settings file.
     if (brightness_arg >= 0) config.laser.brightness_percent = (unsigned int)brightness_arg;

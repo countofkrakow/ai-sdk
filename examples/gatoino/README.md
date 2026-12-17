@@ -335,6 +335,9 @@ make sim-hwcheck              # every Hardware check test on a miswired rig
 ./gatoino-sim --replay CLIP   # play a clip recorded on the toy (see Clips)
 ```
 
+On Windows, download the ready-to-run `gatoino-sim.exe` (nothing to install)
+or build it with Visual Studio; see [windows/README.md](windows/README.md).
+
 | Key / mouse | Does |
 |---|---|
 | `a` / `d` or arrow keys | turn the knob (left/up scrolls up, right/down scrolls down) |

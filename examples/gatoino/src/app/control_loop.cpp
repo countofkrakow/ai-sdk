@@ -4,7 +4,6 @@
 #include <stdio.h>
 #include <string.h>
 #include <time.h>
-#include <unistd.h>
 
 #include <utility>
 
@@ -25,6 +24,7 @@
 #include "ui/debug_view.h"
 #include "ui/ui.h"
 #include "util/common.h"
+#include "util/platform.h"
 #include "vision/tracking_utils.h"
 
 // All behaviour state that is reset together when the deadman engages.

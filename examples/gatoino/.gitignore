@@ -2,4 +2,6 @@ gatoino
 gatoino-sim
 gatoino-sim.conf
 gatoino-sim-history.csv
+build-windows/
+dist/
 web-build/
