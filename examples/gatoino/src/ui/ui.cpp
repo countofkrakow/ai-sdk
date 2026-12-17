@@ -28,6 +28,7 @@ const cv::Scalar kActivityColors[GAME_ACTIVITY_COUNT] = {
     cv::Scalar(200, 120, 180),  // pause
     cv::Scalar(60, 210, 230),   // bait
     cv::Scalar(110, 110, 110),  // waiting
+    cv::Scalar(180, 105, 255),  // by hand
 };
 
 const int kTitleH = 34;
@@ -41,6 +42,8 @@ const cv::Rect kBtnOk(180, 236, 120, 64);
 const cv::Rect kBtnPlus(340, 236, 120, 64);
 const cv::Rect kBtnCancel(40, 236, 180, 64);
 const cv::Rect kBtnConfirm(260, 236, 180, 64);
+// Live view: top-left corner returns to the status screen.
+const cv::Rect kLiveBack(0, 0, 56, 44);
 
 const int kFont = cv::FONT_HERSHEY_SIMPLEX;
 
@@ -114,6 +117,11 @@ Ui::Ui(GatoinoConfig *config, GameHistory *history, double now_sec)
       edit_value_(0.0),
       touch_row_(-1),
       touch_active_(false),
+      aim_active_(false),
+      aim_touching_(false),
+      aim_release_sec_(0.0),
+      aim_point_(0.0f, 0.0f),
+      live_back_pressed_(false),
       toast_until_sec_(0.0),
       confirm_action_(ACTION_NONE),
       summary_(),
@@ -305,6 +313,37 @@ void Ui::answer_confirm(bool accept) {
     screen_ = SCREEN_MENU;
 }
 
+void Ui::enter_live() {
+    stack_.clear();
+    screen_ = SCREEN_LIVE;
+    aim_active_ = false;
+    aim_touching_ = false;
+    live_back_pressed_ = false;
+}
+
+bool Ui::screen_to_frame(const cv::Point &p, cv::Point2f *out) const {
+    if (live_rect_.width <= 0 || live_rect_.height <= 0 || live_size_.width <= 0) return false;
+    // Touches on the letterbox bars aim at the nearest edge of the picture.
+    const float fx = (float)(p.x - live_rect_.x) / (float)live_rect_.width;
+    const float fy = (float)(p.y - live_rect_.y) / (float)live_rect_.height;
+    out->x = std::max(0.0f, std::min(1.0f, fx)) * (float)(live_size_.width - 1);
+    out->y = std::max(0.0f, std::min(1.0f, fy)) * (float)(live_size_.height - 1);
+    return true;
+}
+
+cv::Point Ui::frame_to_screen(const cv::Point2f &p) const {
+    if (live_size_.width <= 0 || live_size_.height <= 0) return cv::Point(0, 0);
+    return cv::Point(live_rect_.x + (int)lround(p.x * live_rect_.width / live_size_.width),
+                     live_rect_.y + (int)lround(p.y * live_rect_.height / live_size_.height));
+}
+
+bool Ui::manual_target(double now_sec, cv::Point2f *target) const {
+    if (screen_ != SCREEN_LIVE || !aim_active_) return false;
+    if (!aim_touching_ && now_sec - aim_release_sec_ > config_->laser.touch_hold_sec) return false;
+    *target = aim_point_;
+    return true;
+}
+
 void Ui::show_game_over(const GameSummary &game, double now_sec) {
     // The game was just added to the history, so every history index moved by one.
     if (!stack_.empty() && stack_.back().menu == history_menu_) {
@@ -315,7 +354,9 @@ void Ui::show_game_over(const GameSummary &game, double now_sec) {
 
     if (config_->ui.summary_sec <= 0.0) return;
     summary_until_sec_ = now_sec + config_->ui.summary_sec;
-    if (screen_ == SCREEN_STATUS || screen_ == SCREEN_LIVE) {
+    cv::Point2f aim;
+    const bool aiming = manual_target(now_sec, &aim);
+    if (screen_ == SCREEN_STATUS || (screen_ == SCREEN_LIVE && !aiming)) {
         summary_ = game;
         summary_index_ = -1;
         stack_.clear();
@@ -402,8 +443,7 @@ void Ui::activate(const Item &item) {
                 stack_.clear();
                 screen_ = SCREEN_STATUS;
             } else if (item.action == ACTION_LIVE) {
-                stack_.clear();
-                screen_ = SCREEN_LIVE;
+                enter_live();
             } else if (item.action == ACTION_RESET_DEFAULTS || item.action == ACTION_CLEAR_HISTORY) {
                 ask_confirm(item.action);
             }
@@ -438,9 +478,35 @@ void Ui::handle_touch(const InputEvent &event) {
         case SCREEN_STATUS:
             if (event.type == INPUT_TOUCH_UP) open_menu(0);
             break;
-        case SCREEN_LIVE:
-            // Reserved for steering the laser by touch (next phase).
+        case SCREEN_LIVE: {
+            // The "<" corner goes back; anywhere else aims the laser.
+            if (event.type == INPUT_TOUCH_DOWN && kLiveBack.contains(p)) {
+                live_back_pressed_ = true;
+                break;
+            }
+            if (live_back_pressed_) {
+                if (event.type == INPUT_TOUCH_UP) {
+                    live_back_pressed_ = false;
+                    if (kLiveBack.contains(p)) {
+                        aim_active_ = false;
+                        screen_ = SCREEN_STATUS;
+                    }
+                }
+                break;
+            }
+            cv::Point2f frame_point;
+            if (event.type == INPUT_TOUCH_UP) {
+                if (aim_touching_) {
+                    aim_touching_ = false;
+                    aim_release_sec_ = now_sec_;
+                }
+            } else if (screen_to_frame(p, &frame_point)) {
+                aim_point_ = frame_point;
+                aim_touching_ = true;
+                aim_active_ = true;
+            }
             break;
+        }
         case SCREEN_MENU: {
             if (event.type == INPUT_TOUCH_DOWN) {
                 // The title bar acts as a back button.
@@ -499,7 +565,7 @@ void Ui::handle_input(const InputEvent &event, double now_sec) {
     switch (screen_) {
         case SCREEN_STATUS:
             if (event.type == INPUT_CLICK) open_menu(0);
-            else if (event.type == INPUT_ROTATE) screen_ = SCREEN_LIVE;
+            else if (event.type == INPUT_ROTATE) enter_live();
             break;
 
         case SCREEN_LIVE:
@@ -559,6 +625,8 @@ const char *Ui::activity_label(const UiStatus &s) {
     if (strcmp(a, "calm_pause") == 0) return "Chase: pause";
     if (strcmp(a, "bait") == 0) return "Bait: luring the cat";
     if (strcmp(a, "wake_scan") == 0) return "Looking around";
+    if (strcmp(a, "manual") == 0) return "Aiming by hand";
+    if (strcmp(a, "manual_person") == 0) return "Laser paused: person";
     const char *st = s.state ? s.state : "";
     if (strcmp(st, "IDLE") == 0) return "Waiting for a cat";
     if (strcmp(st, "DETECT") == 0) return "Something moved...";
@@ -627,7 +695,36 @@ void Ui::draw_game_lines(cv::Mat &screen, const UiStatus &s, int y) {
 }
 
 void Ui::draw_live(cv::Mat &screen, const UiStatus &s, const cv::Mat &live_view) {
-    blit_fit(screen, live_view, cv::Rect(0, 0, kWidth, kHeight));
+    live_rect_ = blit_fit(screen, live_view, cv::Rect(0, 0, kWidth, kHeight));
+    live_size_ = live_view.size();
+
+    // Back corner.
+    cv::rectangle(screen, kLiveBack, kPanel, cv::FILLED);
+    text_center(screen, "<", kLiveBack.x + kLiveBack.width / 2, kLiveBack.y + 31, 0.9, kText, 2);
+
+    // Where the finger is aiming, with a ring that shrinks as the hold runs out.
+    cv::Point2f aim;
+    if (manual_target(now_sec_, &aim)) {
+        // Red while the laser is paused because the aim point is on a person.
+        const bool paused = s.activity != NULL && strcmp(s.activity, "manual_person") == 0;
+        const cv::Scalar color = paused ? kBad : kAccent;
+        const cv::Point c = frame_to_screen(aim);
+        cv::circle(screen, c, 14, color, 2, cv::LINE_AA);
+        cv::line(screen, c - cv::Point(22, 0), c - cv::Point(8, 0), color, 2, cv::LINE_AA);
+        cv::line(screen, c + cv::Point(8, 0), c + cv::Point(22, 0), color, 2, cv::LINE_AA);
+        cv::line(screen, c - cv::Point(0, 22), c - cv::Point(0, 8), color, 2, cv::LINE_AA);
+        cv::line(screen, c + cv::Point(0, 8), c + cv::Point(0, 22), color, 2, cv::LINE_AA);
+        if (!aim_touching_ && config_->laser.touch_hold_sec > 0.0) {
+            const double left = 1.0 - (now_sec_ - aim_release_sec_) / config_->laser.touch_hold_sec;
+            cv::ellipse(screen, c, cv::Size(19, 19), -90.0, 0.0, 360.0 * std::max(0.0, left), kText, 2, cv::LINE_AA);
+        }
+    } else {
+        const std::string hint = "Touch to aim the laser";
+        const cv::Size hs = text_size(hint, 0.5, 1);
+        cv::rectangle(screen, cv::Rect(kLiveBack.width + 6, 6, hs.width + 12, 22), kPanel, cv::FILLED);
+        text(screen, hint, cv::Point(kLiveBack.width + 12, 22), 0.5, kDim, 1);
+    }
+
     // Small state chip so the screen still says what is going on.
     std::string label = activity_label(s);
     if (s.game != NULL) {
@@ -777,7 +874,7 @@ void Ui::draw_summary(cv::Mat &screen) {
         const int col = a % 2;
         const int row = a / 2;
         const int x = 14 + col * 236;
-        const int y = 196 + row * 24;
+        const int y = 194 + row * 22;
         const bool used = g.activity_sec[a] > 0.5;
         cv::rectangle(screen, cv::Rect(x, y - 11, 12, 12), kActivityColors[a], cv::FILLED);
         text(screen, game_activity_label((GameActivity)a), cv::Point(x + 20, y), 0.5, used ? kText : kDim, 1);

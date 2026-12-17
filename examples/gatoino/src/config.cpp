@@ -39,6 +39,7 @@ void config_set_defaults(GatoinoConfig *config) {
 
     config->laser.brightness_percent = 100;
     config->laser.pwm_cycle_ticks = 10;
+    config->laser.touch_hold_sec = 3.0;
 
     LoopConfig *loop = &config->loop;
     loop->control_dt_sec = 0.03f;

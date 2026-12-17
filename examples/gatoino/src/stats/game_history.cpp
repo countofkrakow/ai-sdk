@@ -9,7 +9,7 @@
 namespace {
 
 const char *const kActivityKeys[GAME_ACTIVITY_COUNT] = {
-    "circling_sec", "stare_dart_sec", "zigzag_sec", "pause_sec", "bait_sec", "waiting_sec",
+    "circling_sec", "stare_dart_sec", "zigzag_sec", "pause_sec", "bait_sec", "waiting_sec", "manual_sec",
 };
 const char *const kEndKeys[GAME_END_REASON_COUNT] = {
     "cat_left", "play_off", "camera_lost", "stopped",
@@ -45,7 +45,9 @@ bool parse_row(char *line, GameSummary *g) {
         if (n > kColumns) return false;
         fields[n++] = tok;
     }
-    if (n != kColumns) return false;
+    // Rows written before the manual_sec column existed have one column fewer.
+    if (n != kColumns && n != kColumns - 1) return false;
+    const int activities = (n == kColumns) ? GAME_ACTIVITY_COUNT : GAME_ACTIVITY_MANUAL;
 
     *g = GameSummary();
     struct tm t;
@@ -63,7 +65,7 @@ bool parse_row(char *line, GameSummary *g) {
     g->duration_sec = atof(fields[i++]);
     g->play_sec = atof(fields[i++]);
     g->laser_sec = atof(fields[i++]);
-    for (int a = 0; a < GAME_ACTIVITY_COUNT; ++a) g->activity_sec[a] = atof(fields[i++]);
+    for (int a = 0; a < activities; ++a) g->activity_sec[a] = atof(fields[i++]);
     g->catches = atoi(fields[i++]);
     g->pounces = atoi(fields[i++]);
     g->cat_seen_sec = atof(fields[i++]);

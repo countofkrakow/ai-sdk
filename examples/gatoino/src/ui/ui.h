@@ -17,7 +17,8 @@
  * style of Prusa printers, with touch as a second input:
  *
  *   Status screen  click -> main menu, turn -> live view
- *   Live view      click -> main menu, turn or long press -> status
+ *   Live view      click -> main menu, turn or long press -> status;
+ *                  touch the picture to aim the laser, "<" corner -> status
  *   Menus          turn = move, click = open / edit / toggle, long press = back,
  *                  "< Back" row on top of every submenu
  *   Value editor   turn = change, click = save, long press = cancel
@@ -52,6 +53,11 @@ public:
     void handle_input(const InputEvent &event, double now_sec);
     // A game just ended: show its summary now, or once the menus are closed.
     void show_game_over(const GameSummary &game, double now_sec);
+
+    // Touch aiming on the live view. True while a finger is on the picture
+    // and for laser.touch_hold_sec after it lifts; *target is in camera-frame
+    // pixels. Ends as soon as the live view is left.
+    bool manual_target(double now_sec, cv::Point2f *target) const;
     // Draws the current screen. live_view is the camera debug view (any size).
     void render(cv::Mat &screen, const UiStatus &status, const cv::Mat &live_view, double now_sec);
 
@@ -98,6 +104,9 @@ private:
     void answer_confirm(bool accept);
     void open_history_game(int index);
     void close_summary();
+    void enter_live();
+    bool screen_to_frame(const cv::Point &p, cv::Point2f *out) const;
+    cv::Point frame_to_screen(const cv::Point2f &p) const;
     void handle_touch(const InputEvent &event);
     int menu_row_at(int y) const;
 
@@ -127,6 +136,15 @@ private:
     // Touch tracking.
     int touch_row_;
     bool touch_active_;
+
+    // Touch aiming on the live view.
+    cv::Rect live_rect_;         // where the camera picture was drawn
+    cv::Size live_size_;         // camera picture size
+    bool aim_active_;
+    bool aim_touching_;
+    double aim_release_sec_;
+    cv::Point2f aim_point_;      // camera-frame pixels
+    bool live_back_pressed_;
 
     std::string toast_;
     double toast_until_sec_;

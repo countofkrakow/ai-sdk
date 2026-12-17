@@ -46,6 +46,7 @@ struct ServoConfig {
 struct LaserConfig {
     unsigned int brightness_percent;      // 0..100, software duty cycle
     unsigned int pwm_cycle_ticks;         // control ticks per software PWM cycle
+    double touch_hold_sec;                // touch aiming: dot stays put this long after lifting the finger
 };
 
 struct LoopConfig {
