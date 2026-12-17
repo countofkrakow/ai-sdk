@@ -29,8 +29,10 @@ The CLI is unchanged from the old demo. All other tunables live in
 |---|---|
 | `src/main.cpp` | Startup/shutdown and the ~30 ms control loop (frame, perception, supervisor, behaviour, actuation, debug window) |
 | `src/config.{h,cpp}` | `GatoinoConfig`: every tunable with its default, CLI parsing |
-| `src/hw/rig.{h,cpp}` | Laser rig: servo PWM, power rails, laser line; probe, `--test` circles, alignment routine |
-| `src/hw/servo_control.{h,cpp}` | libperiphery PWM/GPIO wrappers and the closed-loop servo step |
+| `src/hw/rig.{h,cpp}` | Laser rig: servos via PCA9685, power rails, laser line; probe, `--test` circles, alignment routine |
+| `src/hw/pca9685.{h,cpp}` | PCA9685 I2C PWM driver |
+| `src/hw/encoder.{h,cpp}` | EC11 encoder reader thread: rotate / click / long press events |
+| `src/hw/servo_control.{h,cpp}` | Angle to pulse mapping, MOSFET GPIO wrappers, closed-loop servo step |
 | `src/vision/inference_worker.{h,cpp}` | NPU inference thread; frames passed in memory, newest wins |
 | `src/vision/yolov5_{pre,post}_process.*` | Letterbox to 640x640; decode + NMS into cat/person detections |
 | `src/vision/tracking_utils.{h,cpp}` | Red laser dot detection/stabilisation, multi-cat target selection |
@@ -55,12 +57,36 @@ Safety: the laser is only on in `PLAY` with someone in the room; if the camera
 stalls for more than 2 s the deadman centres the servos and cuts the rails and
 laser until frames return.
 
-## Hardware status
+## Hardware: Gatoino v4 hat on a Radxa Cubie A7Z
 
-The pin map in `config.cpp` is still the earlier hardware iteration (servos on
-SoC `pwmchip10`, rails on gpiochip0 lines 32/33, laser on line 35). Support for
-the v4 hat (PCA9685 servos, rails on header pins 7/11, SPI display, EC11
-encoder) is the next phase.
+| Function | Header pin | SoC pad | Linux |
+|---|---|---|---|
+| PCA9685 SDA / SCL (servos) | 3 / 5 | PJ23 / PJ22 (TWI7) | `/dev/i2c-7`, address `0x40` |
+| Pan servo signal | - | PCA9685 LED1 | channel 1 |
+| Tilt servo signal | - | PCA9685 LED0 | channel 0 |
+| Pan servo rail MOSFET | 7 | PB0 | gpiochip0 line 32 |
+| Tilt servo rail MOSFET | 11 | PB1 | gpiochip0 line 33 |
+| Laser MOSFET | 31 | PB3 | gpiochip0 line 35 |
+| Encoder A / B | 36 / 38 | PB4 / PB8 | gpiochip0 lines 36 / 40 |
+| Encoder switch | 40 | PB7 | gpiochip0 line 39 |
+
+gpiochip0 line = 32 x bank + index (PA = 0, PB = 1, ...). All of these are
+defaults in `src/config.cpp`.
+
+Setup on the board:
+
+1. Enable the **TWI7** overlay in `rsetup` (header pins 3/5) and reboot.
+   `i2cdetect -y 7` should then show `40`.
+2. The encoder uses the SoC's internal pull-ups (the hat has none), which
+   needs the GPIO character device v2 API (kernel 5.10+) and a libperiphery
+   with bias support. If the pull-ups cannot be set the app logs a warning.
+3. Run as root (or give the user access to `/dev/gpiochip0` and `/dev/i2c-7`).
+
+The PCA9685's internal oscillator is only accurate to a few percent. If the
+servos do not centre, trim `pca9685_osc_hz` in `config.cpp`.
+
+Encoder events (rotate, click, long press) are logged as `input=...` lines
+for now. The menus that use them come in a later phase.
 
 ## Known limitations
 
@@ -69,9 +95,9 @@ encoder) is the next phase.
   so it blinks rather than dims.
 - The wave detector is a bbox-motion heuristic, not a pose model.
 
-### PWM troubleshooting
+### Servo driver troubleshooting
 
-If servo init fails at startup (`pwm_open` or `pwm_enable`), the program now logs detected `pwmchip*` devices and each `npwm` value from `/sys/class/pwm`. Use that output to set the correct channel mapping for your board overlay.
+If servo init fails at startup, the PCA9685 did not answer on `/dev/i2c-7`. Check that the TWI7 overlay is enabled and that `i2cdetect -y 7` shows a device at `0x40`.
 
 ### Power path troubleshooting
 
@@ -87,7 +113,7 @@ Use `--test` to run a dedicated smooth circular servo test (3 circles with a 1 s
 
 - `./gatoino <model.nbg> --test`
 - Optional args still work with test mode: `./gatoino <model.nbg> /dev/video0 100 --test`
-- Add `--analog` to keep the legacy 50 Hz PWM period for analog servos; digital servos now default to 333 Hz, e.g. `./gatoino <model.nbg> --analog --test`
+- Add `--analog` to run the PCA9685 at 50 Hz for analog servos; digital servos default to 333 Hz, e.g. `./gatoino <model.nbg> --analog --test`
 - Digital mode also uses a tighter tracking step limit (1.0°/tick vs 1.8°/tick for analog) to avoid over-travel at the higher refresh rate.
 
 This is useful for validating PWM + MOSFET power path behavior without running the full tracking loop.

@@ -13,19 +13,23 @@ void config_set_defaults(GatoinoConfig *config) {
 
     HardwareConfig *hw = &config->hardware;
     hw->camera_device = "/dev/video0";
-    hw->pan_pwm_chip = 10;
-    hw->pan_pwm_channel = 1;
-    hw->tilt_pwm_chip = 10;
-    hw->tilt_pwm_channel = 2;
+    hw->i2c_device = "/dev/i2c-7";
+    hw->pca9685_address = 0x40;     // A0..A5 tied to GND
+    hw->pca9685_osc_hz = 25000000;  // nominal internal oscillator
+    hw->pan_servo_channel = 1;      // LED1 -> SIG_PAN (J3)
+    hw->tilt_servo_channel = 0;     // LED0 -> SIG_TILT (J4)
     hw->gpiochip_path = "/dev/gpiochip0";
-    hw->pan_power_gpio_line = 32;   // A7Z pin 29 / PB0
-    hw->tilt_power_gpio_line = 33;  // A7Z pin 30 / PB1
-    hw->laser_gpio_line = 35;       // A7Z pin 31 / PB3
+    hw->pan_power_gpio_line = 32;   // header pin 7  / PB0
+    hw->tilt_power_gpio_line = 33;  // header pin 11 / PB1
+    hw->laser_gpio_line = 35;       // header pin 31 / PB3
+    hw->encoder_a_gpio_line = 36;       // header pin 36 / PB4
+    hw->encoder_b_gpio_line = 40;       // header pin 38 / PB8
+    hw->encoder_switch_gpio_line = 39;  // header pin 40 / PB7
 
     ServoConfig *servo = &config->servo;
     servo->analog_mode = false;
-    servo->digital_period_ns = 3003003ULL;  // 333 Hz
-    servo->analog_period_ns = 20000000ULL;  // 50 Hz
+    servo->digital_frequency_hz = 333;
+    servo->analog_frequency_hz = 50;
     servo->digital_max_step_deg = 1.0f;
     servo->analog_max_step_deg = 1.8f;
     servo->tracking_gain = 16.0f;
@@ -69,6 +73,11 @@ void config_set_defaults(GatoinoConfig *config) {
     config->scan.max_speed_deg_per_sec = 30.0f;
     config->scan.pan_range_deg = 45.0f;
     config->scan.tilt_range_deg = 30.0f;
+
+    config->encoder.transitions_per_detent = 4;
+    config->encoder.reverse = false;
+    config->encoder.switch_debounce_ms = 20;
+    config->encoder.long_press_ms = 800;
 }
 
 static int parse_brightness_percent(const char *arg, unsigned int *brightness_percent) {
@@ -148,13 +157,9 @@ int config_parse_args(GatoinoConfig *config, int argc, char **argv) {
     return 0;
 }
 
-unsigned long long config_servo_period_ns(const GatoinoConfig *config) {
-    return config->servo.analog_mode ? config->servo.analog_period_ns : config->servo.digital_period_ns;
-}
-
 unsigned int config_servo_frequency_hz(const GatoinoConfig *config) {
-    const unsigned long long period_ns = config_servo_period_ns(config);
-    return period_ns > 0 ? (unsigned int)(1000000000ULL / period_ns) : 0U;
+    return config->servo.analog_mode ? config->servo.analog_frequency_hz
+                                     : config->servo.digital_frequency_hz;
 }
 
 float config_servo_max_step_deg(const GatoinoConfig *config) {
