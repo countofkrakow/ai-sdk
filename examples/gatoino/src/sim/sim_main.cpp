@@ -461,7 +461,7 @@ static int run_replay(GatoinoConfig *config, const char *dir, bool headless, boo
     }
     fprintf(stderr, "Replay: %s, %zu frames over %.0f s, %dx%d%s\n", clip.dir.c_str(), clip.rows.size(),
             clip.seconds(), clip.size.width, clip.size.height,
-            clip.calibration.x_per_deg > 0.0f ? ", calibrated" : ", not calibrated");
+            clip.calibrated ? ", calibrated" : ", not calibrated");
 
     if (tune) {
         DotFinderConfig finder = config->dot;

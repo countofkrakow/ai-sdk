@@ -1,6 +1,7 @@
 #include "app/clip_recorder.h"
 
 #include <stdio.h>
+#include <string.h>
 #include <time.h>
 
 #include <algorithm>
@@ -33,6 +34,7 @@ ClipRecorder::ClipRecorder(const GatoinoConfig *config)
     : config_(config), quit_(false), recording_(false), opened_(false), start_sec_(0.0), last_frame_t_(0.0),
       frames_(0),
       skipped_(0), index_(NULL), failed_(false) {
+    memset(&calibration_, 0, sizeof(calibration_));
     thread_ = std::thread(&ClipRecorder::run, this);
 }
 
@@ -151,6 +153,7 @@ void ClipRecorder::add(const cv::Mat &frame, const ClipTick &tick) {
         open.finder = config_->dot;
         push(open);
         opened_ = true;
+        calibration_ = config_->calibration;
     }
     {
         std::lock_guard<std::mutex> lock(mutex_);
@@ -165,6 +168,12 @@ void ClipRecorder::add(const cv::Mat &frame, const ClipTick &tick) {
     job.dir = dir_;
     job.frame = frame.clone();
     job.text = clip_format_row(frames_, t, tick);
+    if (memcmp(&calibration_, &config_->calibration, sizeof(calibration_)) != 0) {
+        // Calibrated while recording (Calibrate aim, or a restored setting):
+        // the new calibration applies from this frame on.
+        calibration_ = config_->calibration;
+        job.text = clip_format_calibration(calibration_) + job.text;
+    }
     last_frame_t_ = t;
     frames_++;
     push(job);

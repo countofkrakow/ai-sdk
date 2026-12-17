@@ -37,7 +37,7 @@ private:
     struct Job {
         enum Kind { OPEN, FRAME, CLOSE } kind;
         std::string dir;        // the clip's folder
-        std::string text;       // FRAME: the clip.txt line
+        std::string text;       // FRAME: the clip.txt line(s)
         cv::Mat frame;
         int index;
         cv::Size size;
@@ -64,6 +64,7 @@ private:
     int frames_;
     int skipped_;
     std::string name_;
+    CalibrationConfig calibration_;   // the last calibration written into the clip
 
     // Writer side (guarded by mutex_ where shared).
     FILE *index_;
