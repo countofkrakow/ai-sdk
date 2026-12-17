@@ -8,8 +8,9 @@ Run it: double-click gatoino-sim.exe. Nothing to install.
   * A console window opens next to the simulator. It lists the keys and shows
     what the app is doing. Close the simulator window (or press q) to quit.
 
-The left half of the window is the camera view (drag the cat with the mouse),
-the right half is the hat's touchscreen (click it to touch). The keyboard
+The left half of the window is the camera view: drag the cat to move it, or
+click or drag anywhere else to aim the laser. The right half is the hat's
+touchscreen (click it to touch). The keyboard
 stands in for the knob: a/d or the arrow keys turn it, Enter clicks, Esc or b
 goes back.
 
