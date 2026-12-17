@@ -15,7 +15,7 @@
  * It is both the camera (FrameSource) and the rig (Actuators): servo angles
  * slew toward the commanded angles, the laser dot is drawn where they point,
  * and a cartoon cat wanders, chases the dot when it is close, pounces, and
- * gets bored. A person can be toggled in and made to wave. Ground truth for
+ * gets bored. A person can be toggled in. Ground truth for
  * the fake detector is read with truth().
  */
 struct SimTruth {
@@ -65,13 +65,11 @@ public:
     // Interactive controls (desktop keys / mouse, or a headless script).
     void set_cat_visible(bool visible);
     void set_person_visible(bool visible);
-    void set_person_waving(bool waving);
     void set_camera_stalled(bool stalled);
     void drag_cat_to(float x, float y);
     void release_cat();
     bool cat_visible();
     bool person_visible();
-    bool person_waving();
     bool camera_stalled();
 
     // Where the dot would land for the current servo angles (frame pixels).
@@ -111,7 +109,6 @@ private:
 
     // Person.
     bool person_visible_;
-    bool person_waving_;
 
     bool camera_stalled_;
     SimStats stats_;

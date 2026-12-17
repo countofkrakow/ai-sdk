@@ -11,7 +11,7 @@
  *
  *   IDLE -> DETECT -> WAKE -> PLAY -> DISENGAGE_TIMEOUT -> SLEEP -> IDLE
  *
- * Wake signals are a confirmed cat or a human wave. In PLAY the mode is CHASE
+ * The wake signal is a confirmed cat. In PLAY the mode is CHASE
  * while a cat is confirmed, or BAIT when a human is present and a cat was
  * seen within the bait window.
  */
@@ -53,7 +53,6 @@ struct SupervisorContext {
     int room_empty_confirmed;
     int cat_present_confirmed;
     int human_present_confirmed;
-    int wave_detected;
     cv::Point2f last_cat_center;
     Yolov5CatTrackInfo last_cat_track;
 };
@@ -65,7 +64,6 @@ const char *supervisor_state_name(enum SupervisorState state);
 void update_supervisor_presence(SupervisorContext *ctx,
                                 const Yolov5SceneDetections *scene,
                                 const Yolov5CatTrackInfo *tracked_cat,
-                                int wave_active,
                                 double now_sec,
                                 const PresenceConfig *config);
 

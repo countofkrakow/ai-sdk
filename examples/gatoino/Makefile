@@ -23,7 +23,6 @@ COMMON_SRCS = \
 	src/behavior/supervisor.cpp \
 	src/behavior/play_algorithms.cpp \
 	src/behavior/servo_tracking.cpp \
-	src/behavior/wave_detector.cpp \
 	src/behavior/bait.cpp \
 	src/behavior/keep_out.cpp \
 	src/behavior/random_scan.cpp \

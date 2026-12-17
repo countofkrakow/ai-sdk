@@ -64,7 +64,6 @@ SimWorld::SimWorld(int width, int height, unsigned int seed)
       cat_pin_armed_(true),
       pounce_goal_(0.0f, 0.0f),
       person_visible_(false),
-      person_waving_(false),
       camera_stalled_(false) {
     memset(&stats_, 0, sizeof(stats_));
 
@@ -130,8 +129,7 @@ void SimWorld::step(double dt) {
         const cv::Rect2f cat_box(cat_pos_.x - kCatWidth * 0.5f, cat_pos_.y - kCatHeight * 0.5f - 15.0f,
                                  kCatWidth, kCatHeight);
         if (cat_visible_ && cat_box.contains(dot)) stats_.laser_on_cat_frames++;
-        const float sway = person_waving_ ? 40.0f * sinf((float)sim_time_sec_ * 2.0f * 3.14159f * 1.6f) : 0.0f;
-        const cv::Rect2f person_box(width_ * 0.82f + sway - 50.0f, height_ * 0.12f + 5.0f, 100.0f, 355.0f);
+        const cv::Rect2f person_box(width_ * 0.82f - 50.0f, height_ * 0.12f + 5.0f, 100.0f, 355.0f);
         if (person_visible_ && person_box.contains(dot)) stats_.laser_on_person_frames++;
     }
     if (cat_visible_ &&
@@ -241,8 +239,7 @@ void SimWorld::render(cv::Mat &frame) {
     frame = background_.clone();
 
     if (person_visible_) {
-        const float sway = person_waving_ ? 40.0f * sinf((float)sim_time_sec_ * 2.0f * 3.14159f * 1.6f) : 0.0f;
-        const int cx = (int)(width_ * 0.82f + sway);
+        const int cx = (int)(width_ * 0.82f);
         const int top = (int)(height_ * 0.12f);
         cv::rectangle(frame, cv::Rect(cx - 45, top + 70, 90, 170), cv::Scalar(150, 95, 60), cv::FILLED);
         cv::rectangle(frame, cv::Rect(cx - 40, top + 240, 35, 120), cv::Scalar(80, 70, 60), cv::FILLED);
@@ -315,8 +312,7 @@ SimTruth SimWorld::truth() {
     t.cat = cv::Rect2f(cat_pos_.x - kCatWidth * 0.5f, cat_pos_.y - kCatHeight * 0.5f - 15.0f,
                        kCatWidth, kCatHeight);
     t.person_visible = person_visible_;
-    const float sway = person_waving_ ? 40.0f * sinf((float)sim_time_sec_ * 2.0f * 3.14159f * 1.6f) : 0.0f;
-    t.person = cv::Rect2f(width_ * 0.82f + sway - 50.0f, height_ * 0.12f + 5.0f, 100.0f, 355.0f);
+    t.person = cv::Rect2f(width_ * 0.82f - 50.0f, height_ * 0.12f + 5.0f, 100.0f, 355.0f);
     return t;
 }
 
@@ -341,11 +337,9 @@ const char *SimWorld::cat_mode_name() {
 
 void SimWorld::set_cat_visible(bool visible) { Lock lock(&mutex_); cat_visible_ = visible; }
 void SimWorld::set_person_visible(bool visible) { Lock lock(&mutex_); person_visible_ = visible; }
-void SimWorld::set_person_waving(bool waving) { Lock lock(&mutex_); person_waving_ = waving; }
 void SimWorld::set_camera_stalled(bool stalled) { Lock lock(&mutex_); camera_stalled_ = stalled; }
 bool SimWorld::cat_visible() { Lock lock(&mutex_); return cat_visible_; }
 bool SimWorld::person_visible() { Lock lock(&mutex_); return person_visible_; }
-bool SimWorld::person_waving() { Lock lock(&mutex_); return person_waving_; }
 bool SimWorld::camera_stalled() { Lock lock(&mutex_); return camera_stalled_; }
 
 void SimWorld::drag_cat_to(float x, float y) {

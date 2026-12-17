@@ -65,11 +65,6 @@ void config_set_defaults(GatoinoConfig *config) {
     sup->disengage_timeout_sec = 10.0;
     sup->sleep_to_idle_sec = 0.1;
 
-    config->wave.min_motion_fraction = 0.035f;
-    config->wave.flip_window_sec = 1.25;
-    config->wave.flips_to_trigger = 2;
-    config->wave.latch_sec = 1.5;
-
     config->bait.default_radius_x = 48.0f;
     config->bait.default_radius_y = 24.0f;
     config->bait.orbit_speed = 2.8f;

@@ -47,7 +47,6 @@ GameTracker::GameTracker()
       engagement_sum_(0.0),
       mode_engagement_sum_(),
       mode_sec_(),
-      wave_since_idle_(false),
       catch_armed_(true),
       last_catch_sec_(0.0),
       have_prev_cat_(false),
@@ -59,7 +58,6 @@ void GameTracker::start(const GameTick &tick) {
     active_ = true;
     game_ = GameSummary();
     game_.started_at = time(NULL);
-    game_.started_by_wave = wave_since_idle_ && tick.cats == 0;
     game_.end_reason = GAME_END_CAT_LEFT;
     start_sec_ = tick.now_sec;
     chase_sec_ = 0.0;
@@ -151,7 +149,6 @@ void GameTracker::accumulate(const GameTick &tick, double dt) {
 bool GameTracker::finish(GameEndReason reason, GameSummary *finished) {
     if (!active_) return false;
     active_ = false;
-    wave_since_idle_ = false;
     game_.end_reason = reason;
     if (game_.play_sec < kMinGamePlaySec) return false;
     if (finished != NULL) *finished = game_;
@@ -164,9 +161,6 @@ bool GameTracker::update(const GameTick &tick, GameSummary *finished) {
     last_tick_sec_ = tick.now_sec;
 
     track_cat_motion(tick, dt);
-
-    if (tick.state == SUPERVISOR_IDLE) wave_since_idle_ = false;
-    if (tick.wave) wave_since_idle_ = true;
 
     if (!active_) {
         if (tick.state == SUPERVISOR_PLAY && tick.play_enabled && !tick.deadman) {

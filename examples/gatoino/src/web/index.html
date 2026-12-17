@@ -105,7 +105,6 @@
     <span class="label">Room</span>
     <button id="room-cat" data-room="0" aria-pressed="false">Cat</button>
     <button id="room-person" data-room="1" aria-pressed="false">Person</button>
-    <button id="room-wave" data-room="2" aria-pressed="false">Wave</button>
   </div>
   <div class="group">
     <button id="help-btn" class="icon" aria-label="How it works">?</button>
@@ -122,10 +121,10 @@
       <li><b>Camera</b> (left or top) is the live feed: what the toy sees. The boxes mark the cat and any person, and the red dot is the laser. Tap or click anywhere to aim the laser yourself, or drag the cat to move it.</li>
       <li><b>Toy screen</b> is the toy's touchscreen, with its status and menus. Tap it, or use the knob buttons. The wheel over it turns the knob too.</li>
       <li>Turn the knob on the status page, or pick <b>Live view</b>, to see the feed full size. <b>Back</b> returns to the menus. Try <b>Game modes</b> to pick or mix play styles, and <b>Game history</b> to see which modes the cat liked.</li>
-      <li><b>Room</b> buttons bring the cat or a person in and out. A person who waves wakes the toy up. The laser steers around the cat and people and switches off when it gets close.</li>
+      <li><b>Room</b> buttons bring the cat or a person in and out. The toy wakes up when it sees the cat. The laser steers around the cat and people and switches off when it gets close.</li>
     </ul>
     <p>Settings and game history are kept in this browser.</p>
-    <p class="keys">Keys: arrows turn the knob, Enter presses, Esc goes back, and C, P and W bring in the cat, a person and a wave.</p>
+    <p class="keys">Keys: arrows turn the knob, Enter presses, Esc goes back, and C and P bring the cat and a person in and out.</p>
     <button class="go" id="overlay-go">Play</button>
   </div>
 </div>
@@ -274,7 +273,7 @@
   document.querySelectorAll('[data-room]').forEach(function (b) {
     b.addEventListener('click', function () { call('gatoino_room', Number(b.dataset.room)); refreshRoom(); });
   });
-  var roomButtons = [document.getElementById('room-cat'), document.getElementById('room-person'), document.getElementById('room-wave')];
+  var roomButtons = [document.getElementById('room-cat'), document.getElementById('room-person')];
   function refreshRoom() {
     var s = call('gatoino_room_state');
     roomButtons.forEach(function (b, i) { b.setAttribute('aria-pressed', (s >> i) & 1 ? 'true' : 'false'); });
@@ -296,7 +295,6 @@
       case 'Escape': case 'Backspace': case 'b': case 'B': call('gatoino_knob', 2, 0); break;
       case 'c': case 'C': call('gatoino_room', 0); break;
       case 'p': case 'P': call('gatoino_room', 1); break;
-      case 'w': case 'W': call('gatoino_room', 2); break;
       default: handled = false;
     }
     if (handled) { e.preventDefault(); refreshRoom(); }

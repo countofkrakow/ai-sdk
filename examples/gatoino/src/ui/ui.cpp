@@ -205,7 +205,7 @@ void Ui::build_menus() {
     item.help.clear();
 
     item.kind = ITEM_SUBMENU; item.label = "Settings"; item.submenu = settings;
-    item.help = "Laser, motion, timing, detection, bait, wave, knob and screen settings.";
+    item.help = "Laser, motion, timing, detection, bait, knob and screen settings.";
     menus_[root].items.push_back(item);
     item.label = "Info"; item.submenu = info;
     item.help = "Where settings and games are saved, servo timing and the camera.";
@@ -795,7 +795,6 @@ void Ui::draw_status(cv::Mat &screen, const UiStatus &s, const cv::Mat &live_vie
     text(screen, line, cv::Point(14, 134), 0.6, kText, 1);
     text(screen, "Laser", cv::Point(14, 164), 0.6, kText, 1);
     text(screen, s.laser_on ? "ON" : "off", cv::Point(80, 164), 0.6, s.laser_on ? kBad : kDim, s.laser_on ? 2 : 1);
-    if (s.wave) text(screen, "Wave!", cv::Point(150, 164), 0.6, kWarn, 2);
     draw_game_lines(screen, s, 196);
 
     // Live thumbnail, bottom right (left out when the camera is on show
@@ -1071,9 +1070,8 @@ void Ui::draw_summary(cv::Mat &screen) {
         text_right(screen, buf, x + 222, y, 0.5, used ? kText : kDim, 1);
     }
 
-    // How it started and ended.
-    snprintf(buf, sizeof(buf), "Started by %s  -  Ended: %s",
-             g.started_by_wave ? "a wave" : "the cat", game_end_reason_label(g.end_reason));
+    // How it ended.
+    snprintf(buf, sizeof(buf), "Ended: %s", game_end_reason_label(g.end_reason));
     if (g.max_cats > 1) {
         char cats[24];
         snprintf(cats, sizeof(cats), "  -  %d cats", g.max_cats);
