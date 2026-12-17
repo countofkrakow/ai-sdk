@@ -11,12 +11,13 @@ namespace {
 
 const char *const kPlayModes[] = {"Auto", "Off", NULL};
 const char *const kOnOff[] = {"Off", "On", NULL};
+const char *const kGameModes[] = {"Auto (rotate)", "Circling", "Stare & dart", "Zig-zag", NULL};
 
 #define CFG(field) offsetof(GatoinoConfig, field)
 
 // key, group, label, type, offset, min, max, step, decimals, unit, choices, needs_restart, help
 const SettingDef kSettings[] = {
-    {"play.mode", "Play", "Play mode", SETTING_CHOICE, CFG(play.mode), 0, 1, 1, 0, "", kPlayModes, false,
+    {"play.mode", "Play", "Play", SETTING_CHOICE, CFG(play.mode), 0, 1, 1, 0, "", kPlayModes, false,
      "Auto plays when a cat shows up. Off keeps the laser off and the servos centred, but still watches."},
 
     {"laser.brightness_percent", "Laser", "Brightness", SETTING_UINT, CFG(laser.brightness_percent),
@@ -25,16 +26,22 @@ const SettingDef kSettings[] = {
     {"laser.touch_hold_sec", "Laser", "Touch hold", SETTING_DOUBLE, CFG(laser.touch_hold_sec),
      0, 30, 1, 0, "s", NULL, false,
      "After you lift your finger on the live view, the dot stays put this long before the toy takes over."},
+    {"laser.keep_out_margin_px", "Laser", "Keep-out margin", SETTING_FLOAT, CFG(laser.keep_out_margin_px),
+     8, 80, 2, 0, "px", NULL, false,
+     "The dot and its path stay at least this far outside every cat and person box."},
 
     {"servo.tracking_gain", "Motion", "Tracking gain", SETTING_FLOAT, CFG(servo.tracking_gain),
      2, 40, 1, 0, "", NULL, false,
      "How hard the laser corrects toward its target. Higher is snappier; too high makes it wobble."},
-    {"servo.digital_speed_deg_per_sec", "Motion", "Speed (digital)", SETTING_FLOAT, CFG(servo.digital_speed_deg_per_sec),
+    {"servo.digital_speed_deg_per_sec", "Motion", "Avg speed (digital)", SETTING_FLOAT, CFG(servo.digital_speed_deg_per_sec),
      20, 600, 10, 0, "deg/s", NULL, false,
-     "Top speed of the laser with digital servos. Higher moves faster and dodges quicker."},
-    {"servo.analog_speed_deg_per_sec", "Motion", "Speed (analog)", SETTING_FLOAT, CFG(servo.analog_speed_deg_per_sec),
+     "Average laser speed while playing, digital servos. The speed varies around it (Speed variation)."},
+    {"servo.analog_speed_deg_per_sec", "Motion", "Avg speed (analog)", SETTING_FLOAT, CFG(servo.analog_speed_deg_per_sec),
      20, 600, 10, 0, "deg/s", NULL, false,
-     "Top speed of the laser with analog servos. Higher moves faster and dodges quicker."},
+     "Average laser speed while playing, analog servos. The speed varies around it (Speed variation)."},
+    {"servo.speed_variation_percent", "Motion", "Speed variation", SETTING_FLOAT, CFG(servo.speed_variation_percent),
+     0, 100, 5, 0, "%", NULL, false,
+     "How much the play speed wanders around the average, from slow creeps to fast bursts. 0 = steady."},
     {"servo.limit_deg", "Motion", "Travel limit", SETTING_FLOAT, CFG(servo.limit_deg),
      10, 45, 1, 0, "deg", NULL, false,
      "How far the servos may turn from centre, each way. Lower keeps the dot in a smaller area."},
@@ -107,6 +114,62 @@ const SettingDef kSettings[] = {
      300, 3000, 100, 0, "ms", NULL, true,
      "How long to hold the knob for 'back'. Takes effect after a restart."},
 
+    // Main menu > Game modes.
+    {"game.mode", "Game modes", "Mode", SETTING_CHOICE, CFG(game.mode), 0, 3, 1, 0, "", kGameModes, false,
+     "Auto rotates through the modes that are on. Pick one mode to run only that one."},
+    {"game.switch_min_sec", "Game modes", "Switch after (min)", SETTING_FLOAT, CFG(game.switch_min_sec),
+     3, 120, 1, 0, "s", NULL, false,
+     "Auto: the shortest time a mode runs before the next one takes over."},
+    {"game.switch_max_sec", "Game modes", "Switch after (max)", SETTING_FLOAT, CFG(game.switch_max_sec),
+     3, 120, 1, 0, "s", NULL, false,
+     "Auto: the longest time a mode runs before the next one takes over."},
+    {"game.rest_enabled", "Game modes", "Rest breaks", SETTING_BOOL, CFG(game.rest_enabled),
+     0, 1, 1, 0, "", kOnOff, false,
+     "A still break of 5-12 s about every 2 minutes, so the cat does not get overtired."},
+
+    {"game.circling_enabled", "Circling", "In rotation", SETTING_BOOL, CFG(game.circling_enabled),
+     0, 1, 1, 0, "", kOnOff, false,
+     "Use circling when the mode is Auto. The dot orbits the cat."},
+    {"game.circling_laps_per_sec", "Circling", "Speed", SETTING_FLOAT, CFG(game.circling_laps_per_sec),
+     0.1, 2, 0.05, 2, "laps/s", NULL, false,
+     "Average laps a second around the cat. It varies with Settings > Motion > Speed variation."},
+    {"game.circling_size", "Circling", "Size", SETTING_FLOAT, CFG(game.circling_size),
+     1, 2.5, 0.05, 2, "x", NULL, false,
+     "Orbit size. 1.00 is the tightest orbit that still keeps clear of the cat."},
+
+    {"game.stare_dart_enabled", "Stare & dart", "In rotation", SETTING_BOOL, CFG(game.stare_dart_enabled),
+     0, 1, 1, 0, "", kOnOff, false,
+     "Use stare & dart when the mode is Auto. The dot holds still, then darts somewhere new."},
+    {"game.stare_min_sec", "Stare & dart", "Hold min", SETTING_FLOAT, CFG(game.stare_min_sec),
+     0.5, 30, 0.5, 1, "s", NULL, false,
+     "Shortest time the dot holds still before it darts."},
+    {"game.stare_max_sec", "Stare & dart", "Hold max", SETTING_FLOAT, CFG(game.stare_max_sec),
+     0.5, 30, 0.5, 1, "s", NULL, false,
+     "Longest time the dot holds still before it darts."},
+    {"game.dart_distance_bodies", "Stare & dart", "Dart distance", SETTING_FLOAT, CFG(game.dart_distance_bodies),
+     1.5, 6, 0.5, 1, "bodies", NULL, false,
+     "Furthest a dart lands from the cat, in cat body lengths."},
+
+    {"game.zigzag_enabled", "Zig-zag", "In rotation", SETTING_BOOL, CFG(game.zigzag_enabled),
+     0, 1, 1, 0, "", kOnOff, false,
+     "Use zig-zag when the mode is Auto. The dot shakes in front of the cat, then runs off."},
+    {"game.zigzag_shake_sec", "Zig-zag", "Shake time", SETTING_FLOAT, CFG(game.zigzag_shake_sec),
+     0.5, 10, 0.5, 1, "s", NULL, false,
+     "How long the dot shakes in front of the cat before it runs off."},
+    {"game.zigzag_width_bodies", "Zig-zag", "Shake width", SETTING_FLOAT, CFG(game.zigzag_width_bodies),
+     0.1, 1.5, 0.05, 2, "bodies", NULL, false,
+     "How far the shake swings each way, in cat body widths."},
+
+    {"game.dodge_enabled", "Dodge", "Dodge", SETTING_BOOL, CFG(game.dodge_enabled),
+     0, 1, 1, 0, "", kOnOff, false,
+     "The dot jumps away when the cat goes for it. Works on top of every mode."},
+    {"game.dodge_trigger_bodies_per_sec", "Dodge", "Trigger speed", SETTING_FLOAT, CFG(game.dodge_trigger_bodies_per_sec),
+     0.3, 4, 0.1, 1, "bodies/s", NULL, false,
+     "How fast the cat must move toward the dot to set off a dodge. Lower dodges more often."},
+    {"game.dodge_distance_bodies", "Dodge", "Jump distance", SETTING_FLOAT, CFG(game.dodge_distance_bodies),
+     0.8, 4, 0.1, 1, "bodies", NULL, false,
+     "Average length of a dodge jump, in cat body lengths."},
+
     {"ui.menu_timeout_sec", "Screen", "Menu timeout", SETTING_DOUBLE, CFG(ui.menu_timeout_sec),
      5, 600, 5, 0, "s", NULL, false,
      "Menus go back to the status screen after this long without input."},
@@ -119,6 +182,11 @@ const SettingDef kSettings[] = {
 
 const char *const kGroups[] = {
     "Laser", "Motion", "Timing", "Detection", "Bait", "Wave gesture", "Knob", "Screen",
+};
+
+// Submenus of Main menu > Game modes (whose own rows are group "Game modes").
+const char *const kGameGroups[] = {
+    "Circling", "Stare & dart", "Zig-zag", "Dodge",
 };
 
 void *field_ptr(GatoinoConfig *config, const SettingDef *def) {
@@ -158,12 +226,17 @@ int settings_groups(const char *const **groups) {
     return (int)(sizeof(kGroups) / sizeof(kGroups[0]));
 }
 
+int settings_game_groups(const char *const **groups) {
+    *groups = kGameGroups;
+    return (int)(sizeof(kGameGroups) / sizeof(kGameGroups[0]));
+}
+
 const char *settings_group_help(const char *group) {
     static const struct {
         const char *group;
         const char *help;
     } kGroupHelp[] = {
-        {"Laser", "Brightness and touch aiming."},
+        {"Laser", "Brightness, touch aiming and how far the dot keeps off cats and people."},
         {"Motion", "How fast and how far the laser moves."},
         {"Timing", "When play starts, stops and cools down."},
         {"Detection", "How sure the camera must be before reacting."},
@@ -171,6 +244,10 @@ const char *settings_group_help(const char *group) {
         {"Wave gesture", "Waking the toy by waving at it."},
         {"Knob", "Scroll direction and long-press time."},
         {"Screen", "Menu timeout and the game summary."},
+        {"Circling", "The dot orbits the cat. On/off, speed and size."},
+        {"Stare & dart", "The dot holds still, then darts. On/off, hold time, dart distance."},
+        {"Zig-zag", "The dot shakes in front of the cat, then runs. On/off, shake time and width."},
+        {"Dodge", "The dot jumps away when the cat goes for it. On/off, trigger and jump."},
     };
     for (size_t i = 0; i < sizeof(kGroupHelp) / sizeof(kGroupHelp[0]); ++i) {
         if (strcmp(kGroupHelp[i].group, group) == 0) return kGroupHelp[i].help;

@@ -31,8 +31,10 @@ half of the simulator window.
 
 - **Status screen**: what the toy is doing ("Chase: zig-zag", "Bait: luring
   the cat", "Waiting for a cat", ...), the supervisor state, cats/people in
-  view, laser on/off and a live thumbnail. During a game it shows the play
-  time, catches and pounces so far; between games, the last game.
+  view, laser on/off and a live thumbnail. Under the activity it says which
+  game mode is set ("Game mode: Auto (rotate)" or "Game mode: Zig-zag
+  (fixed)"). During a game it shows the play time, catches and pounces so
+  far; between games, the last game.
 - **Live view**: the camera with cat/person boxes, the laser dot and the target.
   Touch the picture to aim the laser (see below); the `<` corner goes back.
 - **Knob, Prusa style**: on the status screen click opens the menu and
@@ -50,9 +52,9 @@ half of the simulator window.
   row does, and the value editor shows the setting's description above the
   value. Descriptions live in the settings table next to each setting.
 
-Main menu: Status screen, Live view, Game history, Play mode (Auto / Off),
-Laser brightness, Settings (Laser, Motion, Timing, Detection, Bait, Wave
-gesture, Knob, Screen, Restore defaults), Info.
+Main menu: Status screen, Live view, Game modes, Play (Auto / Off), Laser
+brightness, Game history, Settings (Laser, Motion, Timing, Detection, Bait,
+Wave gesture, Knob, Screen, Restore defaults), Info.
 
 Settings are saved on every change to `/etc/gatoino/settings.conf`
 (`--config FILE` to move it, `--config none` to disable), one
@@ -69,33 +71,80 @@ follows as you drag. After you lift your finger the dot stays put for 3 s
 then the toy goes back to playing on its own. Leaving the live view (knob,
 or the `<` corner) hands control back straight away.
 
-- It works whatever the toy is doing, including with Play mode Off; only a
+- It works whatever the toy is doing, including with Play Off; only a
   camera stall stops it.
-- The laser switches off while the aim point is on the head or upper body of
-  a detected person, and for half a second after (the crosshair turns red and
-  the chip reads "Laser paused: person").
+- The dot never goes onto a cat or person, even by hand: aim at one and the
+  dot stops at the nearest spot outside its keep-out zone (the crosshair turns
+  yellow and the chip reads "Keeping off cat/person").
 - Aiming uses the same closed loop as play: the servos step until the dot
   the camera sees sits on the touch point.
 - Time spent aiming by hand during a game shows as "By hand" in the game's
   mode mix.
 
+## Game modes
+
+Main menu > Game modes picks and tunes the chase games. The menu row shows
+the mode in force, and the status screen repeats it.
+
+| Row | Does |
+|---|---|
+| Mode | **Auto (rotate)** runs one mode at a time and switches between the modes that are on. **Circling**, **Stare & dart** or **Zig-zag** runs only that mode. |
+| Switch after (min / max) | Auto: how long a mode runs before the next one (10-25 s) |
+| Rest breaks | a 5-12 s still break about every 2 minutes |
+| Circling > | In rotation, Speed (laps a second, 0.65), Size (1.00 = tightest orbit that clears the cat) |
+| Stare & dart > | In rotation, Hold min / max (1.5-6 s), Dart distance (up to 3 body lengths) |
+| Zig-zag > | In rotation, Shake time (2.5 s), Shake width (0.45 body widths) |
+| Dodge > | On/off, Trigger speed (1 body length a second), Jump distance (1.6 body lengths) |
+
+Each submenu row shows whether that mode is on ("Circling   On >"). With
+every mode switched off, Auto falls back to circling.
+
 ## How it plays
 
-While a cat is in view the toy runs one chase mode at a time and switches
-every 10-25 s, or sooner when the cat loses interest:
-
-- **Circling**: an oval around the cat, about two laps every three seconds.
-- **Stare & dart**: the dot sits still near the cat for 1.5-6 s, then darts
-  to a new spot 1-3 body lengths away.
-- **Zig-zag**: quick side-to-side shakes, then a run away from the cat.
-- **Pause**: the dot goes still for a moment.
+- **Circling**: the dot orbits the cat, outside its keep-out zone.
+- **Stare & dart**: the dot sits still near the cat, then darts to a new
+  spot.
+- **Zig-zag**: quick side-to-side shakes in front of the cat, then a run to
+  the far corner, around the cat.
+- **Pause**: with Rest breaks on, the dot goes still for a few seconds about
+  every 2 minutes.
 
 On top of every mode runs a **dodge reflex**: the cat's movement is tracked
-frame to frame, and when it closes on the dot fast (more than one body length
-a second, within 1.5 body lengths) or reaches it, the dot jumps 1.2-2 body
-lengths away, off to one side, so the cat has to chase again. The status
-screen shows "Chase: dodge!" while it happens. All timing uses the measured
+frame to frame, and when it closes on the dot fast or reaches it, the dot
+jumps away, off to one side, so the cat has to chase again. The status
+screen shows "Chase: dodge!" while it happens.
+
+**Speed varies.** Settings > Motion > Avg speed is the average, not a
+fixed speed: every 0.4-1.5 s a new speed is drawn from a log-normal
+distribution around it, from slow creeps to fast bursts, and the dot eases
+into it. Speed variation (40 %) is the spread (standard deviation as a share
+of the average); 0 gives a steady speed. The circling and shaking patterns
+speed up and slow down with it, dodges never go below 1.4x the average, and
+the speed shows in the log line (`speed=`). All timing uses the measured
 loop time, so the play speed does not depend on how fast the loop runs.
+
+## Keeping the laser off cats and people
+
+Every detected cat and person box, grown by a margin (Settings > Laser >
+Keep-out margin, 24 px), is a keep-out zone (thin yellow boxes in the debug
+view). Before the servos move, each target goes through a planner:
+
+- a target inside a zone moves to the nearest point outside it;
+- if the straight path to the target crosses a zone, the dot first goes to
+  a corner of that zone, so it travels around the cat or person, not over;
+- if a cat or person moves onto the dot, the laser switches off while the
+  dot is on their box and the dot heads straight out of the zone;
+- person boxes from the last second all count, so a waving arm or a
+  swaying person does not open a gap.
+
+Where the dot is comes from the camera when it is visible and is
+dead-reckoned from the servo angles otherwise (laser off, dot hidden), with
+the pixels-per-degree mapping learned from earlier sightings.
+
+Limits: the camera and detector see a cat or person a frame or two late, so
+a cat pouncing faster than the dot can move, or someone stepping straight
+into the beam, can be lit for those frames before the laser switches off.
+The simulator counts these frames (see below).
 
 ## Game stats
 
@@ -107,7 +156,7 @@ games with under 5 s of play are not kept. For each game it records:
 | Stat | Meaning |
 |---|---|
 | Play time | time spent playing (cool-downs excluded) |
-| Catches | times the dot reached the cat's centre (re-arms once the dot gets away) |
+| Catches | times the cat got onto the dot (the laser switches off and the dot escapes; re-arms after 0.5 s clear) |
 | Pounces | bursts of fast cat movement (over 2.5 body lengths a second) |
 | Cat active | share of the time the cat was moving rather than sitting or watching |
 | Engagement | the chase behaviours' engagement score, averaged over chase time |
@@ -161,8 +210,10 @@ Interactive runs keep settings in `gatoino-sim.conf` and games in
 `gatoino-sim-history.csv`; headless runs only use files named with
 `--config` and `--history`. The run prints a `Game over:` line for every game
 and ends with a `SIM SUMMARY` line: laser-on time, time the dot was near the
-cat, time the cat spent chasing, and the simulated cat's real pounces and
-catches, to compare with the game stats.
+cat, time the cat spent chasing, the simulated cat's real pounces and
+catches, to compare with the game stats, and `dot_on_cat_frames` /
+`dot_on_person_frames`: frames where the lit dot was on the cat's or the
+person's true box.
 
 ## Source layout
 
@@ -187,7 +238,9 @@ catches, to compare with the game stats.
 | `src/vision/yolov5_{pre,post}_process.*` | Letterbox to 640x640; decode + NMS into cat/person detections |
 | `src/vision/tracking_utils.{h,cpp}` | Red laser dot detection/stabilisation, multi-cat target selection |
 | `src/behavior/supervisor.{h,cpp}` | `IDLE/DETECT/WAKE/PLAY/DISENGAGE_TIMEOUT/SLEEP` state machine and presence debouncing |
-| `src/behavior/play_algorithms.{h,cpp}` | Chase algorithms: oval, stare-dart, zig-zag retreat, dodge reflex |
+| `src/behavior/play_algorithms.{h,cpp}` | Chase algorithms: oval, stare-dart, zig-zag retreat, dodge reflex; game mode selection |
+| `src/behavior/keep_out.{h,cpp}` | Keep-out zones around cats and people, target and path planning around them, dot position estimate |
+| `src/behavior/speed_profile.{h,cpp}` | Variable play speed around the average setting |
 | `src/behavior/bait.{h,cpp}` | Lure orbit near the last-seen cat |
 | `src/behavior/wave_detector.{h,cpp}` | Coarse person "wave" wake heuristic |
 | `src/behavior/random_scan.{h,cpp}` | Random sweeps while waking |
@@ -266,7 +319,7 @@ Use `--test` to run a dedicated smooth circular servo test (3 circles with a 1 s
 - `./gatoino <model.nbg> --test`
 - Optional args still work with test mode: `./gatoino <model.nbg> /dev/video0 100 --test`
 - Add `--analog` to run the PCA9685 at 50 Hz for analog servos; digital servos default to 333 Hz, e.g. `./gatoino <model.nbg> --analog --test`
-- Laser speed is set in degrees per second (Settings > Motion; 200 deg/s digital, 150 deg/s analog by default) and scaled by the measured loop time, so it moves the same on a fast or slow loop.
+- Laser speed is set in degrees per second (Settings > Motion; an average of 200 deg/s digital, 150 deg/s analog by default, varied around it while playing) and scaled by the measured loop time, so it moves the same on a fast or slow loop.
 
 This is useful for validating PWM + MOSFET power path behavior without running the full tracking loop.
 

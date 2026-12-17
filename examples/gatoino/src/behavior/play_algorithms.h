@@ -2,6 +2,8 @@
 #define GATOINO_BEHAVIOR_PLAY_ALGORITHMS_H_
 
 #include <opencv2/core.hpp>
+
+#include "config.h"
 #include "vision/yolov5_post_process.h"
 
 enum CatPlayAlgorithm {
@@ -58,19 +60,30 @@ struct CatPlayState {
 
     enum ZigZagPhase zigzag_phase;
     float zigzag_phase_time_sec;
+    float zigzag_shake_clock;          // advances with the speed factor
     cv::Point2f zigzag_front_point;
     cv::Point2f zigzag_retreat_point;
 };
 
 void init_cat_play_state(struct CatPlayState *state);
+
+// One chase tick: where the dot should go next. speed_factor (around 1.0)
+// scales the moving patterns along with the servo speed; keep_out_margin is
+// how far the dot stays off the cat's box, so patterns are laid out clear of
+// it (the keep-out planner still checks every target).
 cv::Point2f build_cat_play_target(
     struct CatPlayState *state,
     const Yolov5CatTrackInfo &cat,
     const cv::Point2f &laser,
-    int frame_index,
     int frame_w,
     int frame_h,
     float dt_sec,
+    float speed_factor,
+    const GameConfig *game,
+    float keep_out_margin,
     const char **algo_name_out);
+
+// The chase mode that runs now: the fixed one, or in Auto the current pick.
+const char *cat_play_algorithm_name(enum CatPlayAlgorithm algorithm);
 
 #endif

@@ -1,0 +1,327 @@
+#include "behavior/keep_out.h"
+
+#include <float.h>
+#include <math.h>
+
+#include "util/common.h"
+
+// A point pushed out of a zone lands this far past its edge, and the dot only
+// counts as inside a zone once it is this far in, so it does not dither on
+// the border.
+static const float kPushOutPx = 3.0f;
+static const float kInsidePx = 2.0f;
+// Detour corners sit this far outside the padded box.
+static const float kCornerPx = 6.0f;
+// The laser is off while the dot is within this share of the margin of a box.
+static const float kBlankMarginShare = 0.5f;
+
+static cv::Rect2f grow(const cv::Rect2f &r, float by) {
+    return cv::Rect2f(r.x - by, r.y - by, r.width + 2.0f * by, r.height + 2.0f * by);
+}
+
+static bool strictly_inside(const cv::Rect2f &r, const cv::Point2f &p, float inset) {
+    return p.x > r.x + inset && p.x < r.x + r.width - inset &&
+           p.y > r.y + inset && p.y < r.y + r.height - inset;
+}
+
+static bool in_frame(const cv::Point2f &p, int frame_w, int frame_h) {
+    return p.x >= 0.0f && p.y >= 0.0f && p.x <= (float)frame_w - 1.0f && p.y <= (float)frame_h - 1.0f;
+}
+
+static float dist(const cv::Point2f &a, const cv::Point2f &b) {
+    const float dx = a.x - b.x, dy = a.y - b.y;
+    return sqrtf(dx * dx + dy * dy);
+}
+
+static void add_zone(KeepOutZones *out, float x, float y, float w, float h, KeepOutKind kind) {
+    if (out->count >= KEEP_OUT_MAX_ZONES || w <= 0.0f || h <= 0.0f) return;
+    KeepOutZone &z = out->zones[out->count++];
+    z.box = cv::Rect2f(x, y, w, h);
+    z.padded = grow(z.box, out->margin);
+    z.kind = kind;
+}
+
+// How long a person box stays a keep-out zone after it was seen.
+static const double kPeopleMemorySec = 1.0;
+
+void init_people_history(PeopleHistory *history) {
+    history->count = 0;
+}
+
+void remember_people(PeopleHistory *history, const Yolov5SceneDetections *scene, double scene_sec) {
+    if (scene == NULL) return;
+    if (history->count > 0 && history->scene_sec[0] >= scene_sec) return;   // already have it
+    const int keep = history->count < KEEP_OUT_PEOPLE_HISTORY ? history->count : KEEP_OUT_PEOPLE_HISTORY - 1;
+    for (int i = keep; i > 0; --i) {
+        history->scene_sec[i] = history->scene_sec[i - 1];
+        history->person_count[i] = history->person_count[i - 1];
+        for (int j = 0; j < history->person_count[i]; ++j) history->people[i][j] = history->people[i - 1][j];
+    }
+    history->scene_sec[0] = scene_sec;
+    history->person_count[0] = scene->person_count < YOLOV5_MAX_SCENE_PEOPLE ? scene->person_count
+                                                                              : YOLOV5_MAX_SCENE_PEOPLE;
+    for (int j = 0; j < history->person_count[0]; ++j) history->people[0][j] = scene->people[j];
+    history->count = keep + 1;
+}
+
+void build_keep_out_zones(KeepOutZones *out, const Yolov5SceneDetections *scene,
+                          const Yolov5CatTrackInfo *cat, const PeopleHistory *history,
+                          double now_sec, float margin_px) {
+    out->count = 0;
+    out->margin = fmaxf(margin_px, 0.0f);
+    if (scene != NULL) {
+        for (int i = 0; i < scene->cat_count; ++i) {
+            const Yolov5TrackedBox &b = scene->cats[i];
+            add_zone(out, b.x, b.y, b.width, b.height, KEEP_OUT_CAT);
+        }
+        for (int i = 0; i < scene->person_count; ++i) {
+            const Yolov5TrackedBox &b = scene->people[i];
+            add_zone(out, b.x, b.y, b.width, b.height, KEEP_OUT_PERSON);
+        }
+    }
+    // The smoothed track can lag or lead the raw boxes; keep both clear.
+    if (cat != NULL && cat->has_cat) {
+        add_zone(out, cat->x, cat->y, cat->width, cat->height, KEEP_OUT_CAT);
+    }
+    if (history != NULL) {
+        for (int i = 0; i < history->count; ++i) {
+            if (now_sec - history->scene_sec[i] > kPeopleMemorySec) break;
+            for (int j = 0; j < history->person_count[i]; ++j) {
+                const Yolov5TrackedBox &b = history->people[i][j];
+                add_zone(out, b.x, b.y, b.width, b.height, KEEP_OUT_PERSON);
+            }
+        }
+    }
+}
+
+bool keep_out_contains(const KeepOutZones *zones, const cv::Point2f &p) {
+    for (int i = 0; i < zones->count; ++i) {
+        if (strictly_inside(zones->zones[i].padded, p, 0.0f)) return true;
+    }
+    return false;
+}
+
+static int zone_containing(const KeepOutZones *zones, const cv::Point2f &p, float inset) {
+    for (int i = 0; i < zones->count; ++i) {
+        if (strictly_inside(zones->zones[i].padded, p, inset)) return i;
+    }
+    return -1;
+}
+
+// Moves p to the nearest point outside every padded zone, inside the frame.
+// Overlapping zones take a few rounds. Returns false if there is no such point
+// nearby (p is buried in zones or the zones fill the frame there).
+static bool push_out(const KeepOutZones *zones, const cv::Point2f &p, int frame_w, int frame_h,
+                     cv::Point2f *out) {
+    cv::Point2f q = p;
+    for (int round = 0; round < 6; ++round) {
+        const int zi = zone_containing(zones, q, 0.0f);
+        if (zi < 0) {
+            *out = q;
+            return true;
+        }
+        const cv::Rect2f &r = zones->zones[zi].padded;
+        const cv::Point2f candidates[4] = {
+            cv::Point2f(r.x - kPushOutPx, q.y),
+            cv::Point2f(r.x + r.width + kPushOutPx, q.y),
+            cv::Point2f(q.x, r.y - kPushOutPx),
+            cv::Point2f(q.x, r.y + r.height + kPushOutPx),
+        };
+        int best_free = -1, best_any = -1;
+        float best_free_d = FLT_MAX, best_any_d = FLT_MAX;
+        for (int i = 0; i < 4; ++i) {
+            if (!in_frame(candidates[i], frame_w, frame_h)) continue;
+            const float d = dist(q, candidates[i]);
+            if (d < best_any_d) { best_any_d = d; best_any = i; }
+            if (d < best_free_d && zone_containing(zones, candidates[i], 0.0f) < 0) {
+                best_free_d = d;
+                best_free = i;
+            }
+        }
+        if (best_free >= 0) {
+            *out = candidates[best_free];
+            return true;
+        }
+        if (best_any < 0) return false;
+        q = candidates[best_any];   // inside another zone: push again from there
+    }
+    return false;
+}
+
+// Where a segment first enters the open rectangle r, as a fraction of a->b.
+// Touching the edge or a corner does not count.
+static bool segment_enters(const cv::Point2f &a, const cv::Point2f &b, const cv::Rect2f &r, float *t_enter) {
+    float t0 = 0.0f, t1 = 1.0f;
+    const float d[2] = {b.x - a.x, b.y - a.y};
+    const float start[2] = {a.x, a.y};
+    const float lo[2] = {r.x, r.y};
+    const float hi[2] = {r.x + r.width, r.y + r.height};
+    for (int axis = 0; axis < 2; ++axis) {
+        if (fabsf(d[axis]) < 1e-6f) {
+            if (start[axis] <= lo[axis] || start[axis] >= hi[axis]) return false;
+            continue;
+        }
+        float ta = (lo[axis] - start[axis]) / d[axis];
+        float tb = (hi[axis] - start[axis]) / d[axis];
+        if (ta > tb) { const float tmp = ta; ta = tb; tb = tmp; }
+        if (ta > t0) t0 = ta;
+        if (tb < t1) t1 = tb;
+        if (t0 >= t1) return false;
+    }
+    *t_enter = t0;
+    return true;
+}
+
+// True when a->b crosses no padded zone.
+static bool path_clear(const KeepOutZones *zones, const cv::Point2f &a, const cv::Point2f &b) {
+    float t;
+    for (int i = 0; i < zones->count; ++i) {
+        if (segment_enters(a, b, zones->zones[i].padded, &t)) return false;
+    }
+    return true;
+}
+
+void init_dot_estimate(DotEstimate *e, int frame_w, int frame_h) {
+    e->pos = cv::Point2f((float)frame_w * 0.5f, (float)frame_h * 0.5f);
+    e->observed = false;
+    e->last_seen_sec = 0.0;
+    e->anchor_pos = e->pos;
+    e->anchor_pan_deg = 0.0f;
+    e->anchor_tilt_deg = 0.0f;
+    // About a 60 degree field of view until real sightings say otherwise.
+    e->px_per_deg_x = (float)frame_w / 60.0f;
+    e->px_per_deg_y = (float)frame_h / 45.0f;
+    e->learn_pos = e->pos;
+    e->learn_pan_deg = 0.0f;
+    e->learn_tilt_deg = 0.0f;
+    e->learn_sec = 0.0;
+}
+
+void update_dot_estimate(DotEstimate *e, bool observed, const cv::Point2f &observed_pos,
+                         float pan_deg, float tilt_deg, double now_sec) {
+    e->observed = observed;
+    if (!observed) {
+        e->pos = cv::Point2f(e->anchor_pos.x + (pan_deg - e->anchor_pan_deg) * e->px_per_deg_x,
+                             e->anchor_pos.y + (tilt_deg - e->anchor_tilt_deg) * e->px_per_deg_y);
+        return;
+    }
+
+    // Learn pixels per degree from two sightings a few degrees apart. The
+    // servos lag their commands a little, so the ratio is smoothed and clamped.
+    if (e->learn_sec > 0.0 && now_sec - e->learn_sec <= 0.6) {
+        const float dpan = pan_deg - e->learn_pan_deg;
+        const float dtilt = tilt_deg - e->learn_tilt_deg;
+        bool used = false;
+        if (fabsf(dpan) >= 2.0f) {
+            const float r = (observed_pos.x - e->learn_pos.x) / dpan;
+            if (r >= 1.0f && r <= 60.0f) e->px_per_deg_x += 0.15f * (r - e->px_per_deg_x);
+            used = true;
+        }
+        if (fabsf(dtilt) >= 2.0f) {
+            const float r = (observed_pos.y - e->learn_pos.y) / dtilt;
+            if (r >= 1.0f && r <= 60.0f) e->px_per_deg_y += 0.15f * (r - e->px_per_deg_y);
+            used = true;
+        }
+        if (used) {
+            e->learn_pos = observed_pos;
+            e->learn_pan_deg = pan_deg;
+            e->learn_tilt_deg = tilt_deg;
+            e->learn_sec = now_sec;
+        }
+    } else {
+        e->learn_pos = observed_pos;
+        e->learn_pan_deg = pan_deg;
+        e->learn_tilt_deg = tilt_deg;
+        e->learn_sec = now_sec;
+    }
+
+    e->pos = observed_pos;
+    e->anchor_pos = observed_pos;
+    e->anchor_pan_deg = pan_deg;
+    e->anchor_tilt_deg = tilt_deg;
+    e->last_seen_sec = now_sec;
+}
+
+KeepOutPlan plan_keep_out(const KeepOutZones *zones, const cv::Point2f &dot, const cv::Point2f &desired,
+                          int frame_w, int frame_h) {
+    KeepOutPlan plan;
+    plan.target = desired;
+    plan.blank = false;
+    plan.on_cat = false;
+    plan.on_person = false;
+    plan.adjusted = false;
+    plan.rerouted = false;
+    if (zones->count == 0) return plan;
+
+    // On a box (or nearly): laser off until the dot is clear of it.
+    for (int i = 0; i < zones->count; ++i) {
+        const KeepOutZone &z = zones->zones[i];
+        if (strictly_inside(grow(z.box, kBlankMarginShare * zones->margin), dot, 0.0f)) {
+            plan.blank = true;
+            if (z.kind == KEEP_OUT_CAT) plan.on_cat = true;
+            else plan.on_person = true;
+        }
+    }
+
+    // Inside a zone: the shortest way out comes first.
+    if (zone_containing(zones, dot, kInsidePx) >= 0) {
+        plan.adjusted = true;
+        if (!push_out(zones, dot, frame_w, frame_h, &plan.target)) {
+            plan.target = dot;
+            plan.blank = true;
+        }
+        return plan;
+    }
+
+    // A target inside a zone moves to the nearest safe point.
+    cv::Point2f goal;
+    if (!push_out(zones, desired, frame_w, frame_h, &goal)) {
+        plan.target = dot;   // nowhere safe near the target: stay put
+        plan.adjusted = true;
+        return plan;
+    }
+    if (goal != desired) plan.adjusted = true;
+
+    // Go around the first zone in the way, via its cheapest visible corner.
+    int first = -1;
+    float first_t = FLT_MAX;
+    for (int i = 0; i < zones->count; ++i) {
+        float t;
+        if (segment_enters(dot, goal, zones->zones[i].padded, &t) && t < first_t) {
+            first_t = t;
+            first = i;
+        }
+    }
+    if (first < 0) {
+        plan.target = goal;
+        return plan;
+    }
+
+    const cv::Rect2f r = grow(zones->zones[first].padded, kCornerPx);
+    const cv::Point2f corners[4] = {
+        cv::Point2f(r.x, r.y),
+        cv::Point2f(r.x + r.width, r.y),
+        cv::Point2f(r.x, r.y + r.height),
+        cv::Point2f(r.x + r.width, r.y + r.height),
+    };
+    int best = -1;
+    float best_cost = FLT_MAX;
+    for (int i = 0; i < 4; ++i) {
+        const cv::Point2f &c = corners[i];
+        if (!in_frame(c, frame_w, frame_h) || keep_out_contains(zones, c)) continue;
+        if (!path_clear(zones, dot, c)) continue;
+        const float cost = dist(dot, c) + dist(c, goal);
+        if (cost < best_cost) {
+            best_cost = cost;
+            best = i;
+        }
+    }
+    plan.adjusted = true;
+    if (best < 0) {
+        plan.target = dot;   // boxed in for now: hold until the way clears
+        return plan;
+    }
+    plan.target = corners[best];
+    plan.rerouted = true;
+    return plan;
+}
