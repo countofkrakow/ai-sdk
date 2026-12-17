@@ -8,6 +8,7 @@
  *   gatoino-sim                      interactive window
  *   gatoino-sim --headless [--seconds N] [--snapshots DIR]
  *                                    scripted run, prints a summary
+ *   gatoino-sim --replay CLIP_DIR    plays a clip recorded on the toy
  */
 
 #include <math.h>
@@ -26,11 +27,14 @@
 #include <opencv2/imgcodecs.hpp>
 #include <opencv2/imgproc.hpp>
 
+#include "app/clip.h"
+#include "app/clip_recorder.h"
 #include "app/control_loop.h"
 #include "app/hw_check.h"
 #include "app/ports.h"
 #include "config.h"
 #include "settings.h"
+#include "sim/replay.h"
 #include "sim/sim_world.h"
 #include "ui/ui.h"
 #include "util/common.h"
@@ -67,8 +71,9 @@ static const char *kHelp =
 // controls, and lets the mouse drag the cat or aim the laser in the camera view.
 class DesktopFrontend : public Frontend {
 public:
+    // world is NULL while replaying a clip (set_replay).
     explicit DesktopFrontend(SimWorld *world)
-        : world_(world), dragging_(false), aiming_(false), touching_(false), window_seen_(false),
+        : world_(world), replay_(NULL), dragging_(false), aiming_(false), touching_(false), window_seen_(false),
           live_view_(false), debug_width_(640) {
         cv::namedWindow(kWindow, cv::WINDOW_AUTOSIZE);
         cv::setMouseCallback(kWindow, &DesktopFrontend::on_mouse, this);
@@ -78,17 +83,22 @@ public:
     // shows its menus, and alone while the toy's live view is open.
     bool shows_camera() const override { return true; }
     void set_live_view_open(bool open) override { live_view_ = open; }
+    void set_replay(const ReplaySource *replay) { replay_ = replay; }
 
     bool present(const cv::Mat &debug_view, const cv::Mat &screen) override {
         debug_width_ = debug_view.cols;
         cv::Mat view = debug_view.clone();
-        char line[160];
-        snprintf(line, sizeof(line), "cat: %s  person: %s%s",
-                 world_->cat_mode_name(),
-                 world_->person_visible() ? "in" : "out",
-                 world_->camera_stalled() ? "  CAMERA STALLED" : "");
-        cv::putText(view, line, cv::Point(8, view.rows - 10), cv::FONT_HERSHEY_SIMPLEX, 0.5,
-                    cv::Scalar(30, 30, 30), 1);
+        if (replay_ != NULL) {
+            replay_->draw_overlay(view);
+        } else {
+            char line[160];
+            snprintf(line, sizeof(line), "cat: %s  person: %s%s",
+                     world_->cat_mode_name(),
+                     world_->person_visible() ? "in" : "out",
+                     world_->camera_stalled() ? "  CAMERA STALLED" : "");
+            cv::putText(view, line, cv::Point(8, view.rows - 10), cv::FONT_HERSHEY_SIMPLEX, 0.5,
+                        cv::Scalar(30, 30, 30), 1);
+        }
         if (live_view_) {
             const char *hint = "LIVE VIEW   Esc/b or a/d: back to the menu";
             const cv::Size ts = cv::getTextSize(hint, cv::FONT_HERSHEY_SIMPLEX, 0.5, 1, NULL);
@@ -136,9 +146,9 @@ private:
             case 'd': case 65363: case 2555904: case 65364: case 2621440: push(INPUT_ROTATE, +1); break;
             case 13: case 10: case ' ': push(INPUT_CLICK, 0); break;
             case 27: case 'b': case 8: push(INPUT_BACK, 0); break;   // Esc, b, Backspace
-            case 'c': world_->set_cat_visible(!world_->cat_visible()); break;
-            case 'p': world_->set_person_visible(!world_->person_visible()); break;
-            case 'x': world_->set_camera_stalled(!world_->camera_stalled()); break;
+            case 'c': if (world_) world_->set_cat_visible(!world_->cat_visible()); break;
+            case 'p': if (world_) world_->set_person_visible(!world_->person_visible()); break;
+            case 'x': if (world_) world_->set_camera_stalled(!world_->camera_stalled()); break;
             default: break;
         }
         return true;
@@ -178,8 +188,8 @@ private:
 
         // Camera view: a press on the cat grabs it, anywhere else aims the laser.
         if (event == cv::EVENT_LBUTTONDOWN) {
-            const SimTruth t = self->world_->truth();
-            if (t.cat_visible && t.cat.contains(cv::Point2f((float)x, (float)y))) {
+            const SimTruth t = self->world_ ? self->world_->truth() : SimTruth();
+            if (self->world_ && t.cat_visible && t.cat.contains(cv::Point2f((float)x, (float)y))) {
                 self->dragging_ = true;
             } else {
                 self->aiming_ = true;
@@ -194,6 +204,7 @@ private:
     }
 
     SimWorld *world_;
+    const ReplaySource *replay_;
     bool dragging_;
     bool aiming_;
     bool touching_;
@@ -368,11 +379,103 @@ static void print_usage(const char *argv0) {
             "Usage: %s [--headless] [--seconds N] [--snapshots DIR] [--snapshot-every S] [--config FILE|none]\n"
             "          [--history FILE|none] [--analog] [--seed N] [--brightness P]\n"
             "          [--miswire pan,tilt,swap] [--hw-check [--touch-turned N]]\n"
+            "          [--clips DIR|none] [--record] [--replay CLIP_DIR [--tune-dot]]\n"
             "  --miswire: pretend the servos turn the wrong way (pan, tilt) or are plugged into\n"
             "             each other's sockets (swap), for Hardware check > Calibrate aim.\n"
             "  --hw-check: headless only; run every Hardware check test instead of the play script.\n"
-            "  --touch-turned: how that run's pretend touch panel is turned (0-7, as Touch orientation).\n%s",
+            "  --touch-turned: how that run's pretend touch panel is turned (0-7, as Touch orientation).\n"
+            "  --clips: where Record a clip saves (default gatoino-sim-clips; headless: none).\n"
+            "  --record: start recording a clip right away.\n"
+            "  --replay: play a clip recorded on the toy (a clip-... folder) and score the Dot finder\n"
+            "            settings on it; with --headless, just print the score.\n"
+            "  --tune-dot: with --replay, search for the Dot finder settings that suit the clip best,\n"
+            "              print them and save them to the --config file if one is given.\n%s",
             argv0, kHelp);
+}
+
+static void print_dot_finder(const char *label, const DotFinderConfig &d) {
+    fprintf(stderr,
+            "%s: dot.min_saturation=%d dot.min_brightness=%d dot.hue_width=%d dot.min_area=%.0f "
+            "dot.max_area=%.0f dot.min_roundness=%.2f dot.min_redness=%.0f\n",
+            label, d.min_saturation, d.min_brightness, d.hue_width, d.min_area, d.max_area, d.min_roundness,
+            d.min_redness);
+}
+
+static void print_dot_score(const char *label, const DotScore &s) {
+    fprintf(stderr,
+            "%s: found %.0f%% of %d laser-on frames%s, false dot in %.0f%% of %d laser-off frames%s\n", label,
+            100.0f * s.found_rate(), s.on_frames, s.calibrated ? " near the aim" : "", 100.0f * s.false_rate(),
+            s.off_frames, s.calibrated ? "" : " (clip not calibrated: positions not checked)");
+}
+
+static void tune_progress(float done, void *user) {
+    int *last = (int *)user;
+    const int pct = (int)(done * 100.0f);
+    if (pct / 10 != *last / 10) fprintf(stderr, "Tuning... %d%%\n", pct);
+    *last = pct;
+}
+
+// --replay: score or tune the Dot finder on a recorded clip, or play it
+// through the control loop in the window.
+static int run_replay(GatoinoConfig *config, const char *dir, bool headless, bool tune, bool save_tuned) {
+    Clip clip;
+    std::string error;
+    if (!clip_load(dir, &clip, &error)) {
+        fprintf(stderr, "Replay: %s\n", error.c_str());
+        return -1;
+    }
+    fprintf(stderr, "Replay: %s, %zu frames over %.0f s, %dx%d%s\n", clip.dir.c_str(), clip.rows.size(),
+            clip.seconds(), clip.size.width, clip.size.height,
+            clip.calibrated ? ", calibrated" : ", not calibrated");
+
+    if (tune) {
+        DotFinderConfig finder = config->dot;
+        DotScore before, after;
+        int last = -1;
+        if (!clip_tune_dot_finder(clip, &finder, &before, &after, &error, tune_progress, &last)) {
+            fprintf(stderr, "Replay: can't tune on this clip: %s\n", error.c_str());
+            return -1;
+        }
+        print_dot_finder("DOT FINDER BEFORE", config->dot);
+        print_dot_score("DOT FINDER SCORE BEFORE", before);
+        print_dot_finder("DOT FINDER AFTER", finder);
+        print_dot_score("DOT FINDER SCORE AFTER", after);
+        config->dot = finder;
+        // Saved only to a settings file named with --config: give it a copy
+        // of the toy's own settings file, then copy that back to the toy.
+        if (save_tuned && config->settings_path != NULL) {
+            if (settings_save(config, config->settings_path) != 0) return -1;
+            fprintf(stderr, "Saved to %s. Copy it back to the toy (/etc/gatoino/settings.conf) and restart the app.\n",
+                    config->settings_path);
+        } else {
+            fprintf(stderr, "Not saved (no --config file). Set these in the toy's Settings > Dot finder.\n");
+        }
+        if (after.found_rate() < 0.5f) {
+            fprintf(stderr, "The dot finder still misses the dot in most frames. Is the laser bright enough for the "
+                            "camera, and does the clip show the dot?\n");
+        }
+        return 0;
+    }
+    if (headless) {
+        print_dot_finder("DOT FINDER", config->dot);
+        print_dot_score("DOT FINDER SCORE", clip_score_dot_finder(clip, config->dot));
+        return 0;
+    }
+
+    ReplaySource replay(&clip, config);
+    InferenceWorker worker;
+    if (inference_worker_start(&worker, ReplaySource::detect, &replay) < 0) {
+        fprintf(stderr, "Failed to start inference thread.\n");
+        return -1;
+    }
+    fputs("Replay: the clip loops. Change Settings > Dot finder on the right and watch the score at the bottom\n"
+          "        of the camera view. The servo and laser commands go nowhere.\n", stderr);
+    DesktopFrontend frontend(NULL);
+    frontend.set_replay(&replay);
+    const int rc = run_control_loop(config, replay, &worker, replay, frontend, &g_stop);
+    cv::destroyAllWindows();
+    inference_worker_stop(&worker);
+    return rc;
 }
 
 int main(int argc, char **argv) {
@@ -395,6 +498,10 @@ int main(int argc, char **argv) {
     bool hw_check = false;
     bool seconds_given = false;
     int touch_turned = 0;
+    const char *clips_arg = NULL;
+    bool record = false;
+    const char *replay_dir = NULL;
+    bool tune_dot = false;
 
     GatoinoConfig config;
     config_set_defaults(&config);
@@ -412,6 +519,14 @@ int main(int argc, char **argv) {
             miswire = argv[++i];
         } else if (strcmp(arg, "--hw-check") == 0) {
             hw_check = true;
+        } else if (strcmp(arg, "--clips") == 0 && i + 1 < argc) {
+            clips_arg = argv[++i];
+        } else if (strcmp(arg, "--record") == 0) {
+            record = true;
+        } else if (strcmp(arg, "--replay") == 0 && i + 1 < argc) {
+            replay_dir = argv[++i];
+        } else if (strcmp(arg, "--tune-dot") == 0) {
+            tune_dot = true;
         } else if (strcmp(arg, "--touch-turned") == 0 && i + 1 < argc) {
             touch_turned = atoi(argv[++i]) & (TOUCH_ORIENTATION_COUNT - 1);
         } else if (strcmp(arg, "--snapshots") == 0 && i + 1 < argc) {
@@ -447,6 +562,15 @@ int main(int argc, char **argv) {
     // CLI flags win over the settings file.
     if (brightness_arg >= 0) config.laser.brightness_percent = (unsigned int)brightness_arg;
     if (analog_arg) config.servo.analog_mode = true;
+    // Clips go next to the binary; headless runs only record when asked.
+    config.clips_dir = (headless && !record) ? NULL : "gatoino-sim-clips";
+    if (clips_arg != NULL) config.clips_dir = strcmp(clips_arg, "none") == 0 ? NULL : clips_arg;
+
+    if (replay_dir != NULL) return run_replay(&config, replay_dir, headless, tune_dot, config_given) == 0 ? 0 : 1;
+    if (tune_dot) {
+        fprintf(stderr, "--tune-dot needs --replay CLIP_DIR\n");
+        return 1;
+    }
 
     srand(seed);
     fprintf(stderr, "Gatoino sim: seed=%u %s\n", seed, headless ? "headless" : "interactive");
@@ -465,16 +589,23 @@ int main(int argc, char **argv) {
         return -1;
     }
 
+    ClipRecorder recorder(&config);
+    ClipRecorder *clips = config.clips_dir != NULL ? &recorder : NULL;
+    if (record && (clips == NULL || !clips->start(monotonic_time_sec()))) {
+        fprintf(stderr, "%s\n", clips ? clips->last_result().c_str() : "Can't record: --clips none");
+    }
+
     int rc;
     if (headless) {
         HeadlessFrontend frontend(&world, seconds, snapshot_dir, snapshot_every, hw_check, touch_turned);
-        rc = run_control_loop(&config, world, &worker, world, frontend, &g_stop);
+        rc = run_control_loop(&config, world, &worker, world, frontend, &g_stop, clips);
     } else {
         DesktopFrontend frontend(&world);
-        rc = run_control_loop(&config, world, &worker, world, frontend, &g_stop);
+        rc = run_control_loop(&config, world, &worker, world, frontend, &g_stop, clips);
         cv::destroyAllWindows();
     }
     inference_worker_stop(&worker);
+    if (clips != NULL && clips->recording()) clips->stop();
 
     if (headless && hw_check) {
         fprintf(stderr,

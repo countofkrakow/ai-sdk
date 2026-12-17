@@ -53,8 +53,9 @@ half of the simulator window.
   value. Descriptions live in the settings table next to each setting.
 
 Main menu: Status screen, Live view, Game modes, Play (Auto / Off), Laser
-brightness, Game history, Settings (Laser, Motion, Timing, Detection, Bait,
-Knob, Screen, Restore defaults), Hardware check, Info.
+brightness, Game history, Settings (Laser, Motion, Timing, Detection, Dot
+finder, Bait, Knob, Screen, Clips, Restore defaults), Hardware check, Info,
+Record a clip.
 
 Settings are saved on every change to `/etc/gatoino/settings.conf`
 (`--config FILE` to move it, `--config none` to disable), one
@@ -90,6 +91,52 @@ Without the fixes a miswired rig steers the wrong way: in the simulator
 with the pan servo reversed and the channels swapped, the dot was on the
 cat for 21 frames and on the person for 4 in a 40 s run; after Calibrate aim,
 0 and 0, the same as a correctly wired rig.
+
+## Clips: tuning the dot finder on real footage
+
+The laser-dot finder (`detect_laser_dot`) looks for a small, round, bright
+red blob. Its thresholds are in Settings > Dot finder, and their defaults
+were chosen on the simulator's drawn dot, so a real laser on a real floor,
+or a red toy in the room, may need them changed. Clips let you tune them on
+footage from your own room.
+
+1. **Record on the toy.** Main menu > Record a clip goes back to the status
+   screen and records while the toy plays as usual (60 s, Settings > Clips >
+   Clip length). A red `REC 0:12` chip shows meanwhile; the same row stops it
+   early. Running Hardware check > Calibrate aim while recording makes the
+   best footage, because it switches the laser on and off at known spots.
+   Each clip is a folder in `/var/lib/gatoino/clips` (`--clips DIR`,
+   `--clips none` turns recording off): `clip.txt` plus up to 15 JPEG frames
+   a second, very roughly 20 to 40 MB a minute from a real camera. The newest
+   5 are kept (Clips kept); recording another deletes the oldest. Clips stay on the toy and only record when
+   started from the menu; they include whoever is in view.
+2. **Copy it to a PC**, for example
+   `scp -r toy:/var/lib/gatoino/clips/clip-20261217-113042 .`
+3. **Replay it in the simulator**: `./gatoino-sim --replay clip-20261217-113042`.
+   The clip loops through the real control loop, with the cats and people the
+   toy detected (the PC has no NPU) and the servo and laser commands going
+   nowhere. The bar under the camera view says whether the laser was on, and
+   how the current Dot finder settings score on the clip so far: how often
+   they find the dot while the laser was on (near where the servos pointed,
+   if the toy was calibrated, shown as a white cross and ring) and how often
+   they "find" one while it was off. Change Settings > Dot finder on the
+   right and the count starts again. `--headless` just prints the score.
+4. **Or let it search**: `./gatoino-sim --replay CLIP --tune-dot --config toy.conf`
+   tries the Dot finder settings one at a time (about a minute), prints the
+   score before and after, and saves the best into `toy.conf`. Start from a
+   copy of the toy's own `/etc/gatoino/settings.conf` and copy it back
+   afterwards (then restart the app), or type the printed values into
+   Settings > Dot finder on the toy. Without `--config` nothing is saved.
+
+A frame counts only when the laser had held its state for 0.3 s, so the
+camera's lag doesn't count against the finder. The search first clears
+look-alikes while still finding the dot in most frames, so it does not
+"fix" false dots by losing the real one. In the simulator, with a dim red
+toy mouse and a pink sticker painted into a recorded clip, the defaults
+found a dot in all 51 laser-off frames; after `--tune-dot` (min colour depth
+140, min brightness 180, min roundness 0.5) they found none, and still found
+the dot in 92% of the 348 laser-on frames, the same as the defaults on the
+clip without the look-alikes (the dot was out of the picture in the rest).
 
 ## Aiming the laser by touch
 
@@ -244,6 +291,7 @@ make sim
 ./gatoino-sim                 # interactive window
 make sim-check                # 40 s scripted run, no window, prints a summary
 make sim-hwcheck              # every Hardware check test on a miswired rig
+./gatoino-sim --replay CLIP   # play a clip recorded on the toy (see Clips)
 ```
 
 | Key / mouse | Does |
@@ -277,7 +325,9 @@ simulated servos turn the wrong way or swaps their channels, and
 `--headless --hw-check` runs every Hardware check test instead of the play
 script (a person walks through mid-calibration; `--touch-turned N` turns the
 pretend touch panel) and ends with a `HW CHECK RESULT` line of the fixes it
-saved. The play run prints a `Game over:` line for every game
+saved. `--record` starts recording a clip at once (into `gatoino-sim-clips`,
+or `--clips DIR`), which makes clips for trying `--replay` and `--tune-dot`
+without a toy. The play run prints a `Game over:` line for every game
 and ends with a `SIM SUMMARY` line: laser-on time, time the dot was near the
 cat, time the cat spent chasing, the simulated cat's real pounces and
 catches, to compare with the game stats, and `dot_on_cat_frames` /
@@ -332,8 +382,11 @@ PlayDrop.
 |---|---|
 | `src/main.cpp` | Device startup/shutdown: camera, NPU, rig, knob wired into the control loop |
 | `src/app/control_loop.{h,cpp}` | The ~30 ms control loop (frame, perception, supervisor, behaviour, actuation, deadman) |
-| `src/app/ports.h` | `FrameSource`, `Actuators`, `Frontend`: the loop's only links to the outside world |
+| `src/app/ports.h` | `FrameSource`, `Actuators`, `Frontend` (and the optional `ClipSink`): the loop's only links to the outside world |
 | `src/app/hw_check.{h,cpp}` | Hardware check tests: aim calibration, servo jog, laser and camera, touch, knob |
+| `src/app/clip.{h,cpp}` | Clip format, scoring the dot finder on a clip and searching its settings |
+| `src/app/clip_recorder.{h,cpp}` | Record a clip: writes frames and what the toy did on a thread of its own |
+| `src/sim/replay.{h,cpp}` | `--replay`: a clip as the simulator's camera and detector, with the score overlay |
 | `src/ui/input.h` | Device-independent input events (knob and touch) |
 | `src/sim/` | Desktop simulator: simulated room, fake detector, keyboard/mouse frontend |
 | `src/web/` | Browser build of the simulator: page, wasm entry point, threadless inference worker, PlayDrop listing |
@@ -409,7 +462,10 @@ rewire them or change channels in `config.cpp`.
 
 ## Known limitations
 
-- Laser-dot CV thresholds are hard-coded in `tracking_utils.cpp`.
+- The laser-dot finder's defaults were tuned on the simulator's drawn dot;
+  tune them on a clip from your room (see Clips).
+- Replaying a clip can't re-run cat and person detection on the PC: it uses
+  what the toy's NPU found while recording.
 - "Brightness" below 100% is a software on/off cycle at the control tick rate,
   so it blinks rather than dims.
 

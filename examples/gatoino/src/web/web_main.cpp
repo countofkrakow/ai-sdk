@@ -213,10 +213,12 @@ int main() {
     config.hardware.camera_device = "sim";
     config.settings_path = "/data/gatoino-sim.conf";
     config.history_path = "/data/gatoino-sim-history.csv";
+    config.clips_dir = NULL;   // no Record a clip in the browser
     if (settings_load(&config, config.settings_path) < 0) {
         config_set_defaults(&config);
         config.settings_path = "/data/gatoino-sim.conf";
         config.history_path = "/data/gatoino-sim-history.csv";
+        config.clips_dir = NULL;
     }
     // The frontend paces the loop (and yields to the browser), not usleep.
     config.loop.loop_sleep_us = 0;

@@ -26,6 +26,7 @@
 
 #include <awnn_lib.h>
 
+#include "app/clip_recorder.h"
 #include "app/control_loop.h"
 #include "app/ports.h"
 #include "config.h"
@@ -201,7 +202,10 @@ int main(int argc, char **argv) {
             CameraSource frames(camera);
             RigActuators actuators(&rig);
             DeviceFrontend frontend(&encoder);
-            rc = run_control_loop(&config, frames, &worker, actuators, frontend, &g_sigint_received);
+            // Main menu > Record a clip saves under config.clips_dir (--clips).
+            ClipRecorder recorder(&config);
+            rc = run_control_loop(&config, frames, &worker, actuators, frontend, &g_sigint_received,
+                                  config.clips_dir != NULL ? &recorder : NULL);
             inference_worker_stop(&worker);
         }
         encoder_close(&encoder);

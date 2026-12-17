@@ -1,9 +1,13 @@
 #ifndef GATOINO_APP_PORTS_H_
 #define GATOINO_APP_PORTS_H_
 
+#include <string>
+
 #include <opencv2/core.hpp>
 
 #include "ui/input.h"
+#include "vision/tracking_utils.h"
+#include "vision/yolov5_post_process.h"
 
 /*
  * The control loop talks to the outside world only through these three
@@ -42,6 +46,33 @@ public:
     virtual bool shows_camera() const { return false; }
     // Called each tick before present(): whether the toy's live view is open.
     virtual void set_live_view_open(bool open) { (void)open; }
+};
+
+// One control-loop tick, saved with its camera frame in a clip.
+struct ClipTick {
+    double now_sec;
+    float pan_deg;                       // aim in camera terms, before the wiring fixes
+    float tilt_deg;
+    bool laser;                          // laser meant to be on (brightness flicker aside)
+    const char *state;                   // supervisor state, e.g. "PLAY"
+    const LaserDotObservation *dot;      // what the dot finder saw; NULL: not run
+    const Yolov5SceneDetections *scene;  // cats and people the toy knew of; NULL: none recent
+};
+
+// Optional: records clips (Main menu > Record a clip). The device and the
+// desktop simulator save them to disk; the browser build has none.
+class ClipSink {
+public:
+    virtual ~ClipSink() {}
+    // Starts a clip of config->clip.seconds. False if it can't (message in last_result()).
+    virtual bool start(double now_sec) = 0;
+    virtual void stop() = 0;
+    virtual bool recording() const = 0;
+    virtual double recorded_sec(double now_sec) const = 0;
+    // Called every tick while recording; stops by itself when the time is up.
+    virtual void add(const cv::Mat &frame, const ClipTick &tick) = 0;
+    // "Clip saved: clip-..." or why recording failed, for a toast.
+    virtual std::string last_result() const = 0;
 };
 
 #endif

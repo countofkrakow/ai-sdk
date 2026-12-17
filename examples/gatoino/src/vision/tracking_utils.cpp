@@ -1,23 +1,38 @@
 #include "vision/tracking_utils.h"
 
 #include <math.h>
+#include <algorithm>
 #include <vector>
 #include <opencv2/imgproc.hpp>
 
 #include "util/common.h"
 
-LaserDotObservation detect_laser_dot(const cv::Mat &frame_bgr) {
-    LaserDotObservation observation = {0, cv::Point2f(0.0f, 0.0f), 0.0f};
+LaserDotObservation detect_laser_dot(const cv::Mat &frame_bgr, const DotFinderConfig &finder) {
     if (frame_bgr.empty()) {
+        LaserDotObservation none = {0, cv::Point2f(0.0f, 0.0f), 0.0f};
+        return none;
+    }
+    cv::Mat hsv;
+    cv::cvtColor(frame_bgr, hsv, cv::COLOR_BGR2HSV);
+    return detect_laser_dot_hsv(frame_bgr, hsv, finder);
+}
+
+LaserDotObservation detect_laser_dot_hsv(const cv::Mat &frame_bgr, const cv::Mat &hsv,
+                                         const DotFinderConfig &finder, float *score_out, int *passing) {
+    LaserDotObservation observation = {0, cv::Point2f(0.0f, 0.0f), 0.0f};
+    if (score_out != NULL) *score_out = -1.0f;
+    if (passing != NULL) *passing = 0;
+    if (frame_bgr.empty() || hsv.size() != frame_bgr.size()) {
         return observation;
     }
 
-    cv::Mat hsv;
-    cv::cvtColor(frame_bgr, hsv, cv::COLOR_BGR2HSV);
-
+    // Red wraps around hue 0: [0, w] and [182 - w, 179]. The defaults (w = 12)
+    // give the original 0..12 and 170..179.
+    const int w = finder.hue_width < 1 ? 1 : (finder.hue_width > 60 ? 60 : finder.hue_width);
+    const cv::Scalar lo_sv(0, finder.min_saturation, finder.min_brightness);
     cv::Mat mask_low, mask_high, red_mask;
-    cv::inRange(hsv, cv::Scalar(0, 120, 170), cv::Scalar(12, 255, 255), mask_low);
-    cv::inRange(hsv, cv::Scalar(170, 120, 170), cv::Scalar(179, 255, 255), mask_high);
+    cv::inRange(hsv, cv::Scalar(0, lo_sv[1], lo_sv[2]), cv::Scalar(w, 255, 255), mask_low);
+    cv::inRange(hsv, cv::Scalar(std::min(179, 182 - w), lo_sv[1], lo_sv[2]), cv::Scalar(179, 255, 255), mask_high);
     cv::bitwise_or(mask_low, mask_high, red_mask);
 
     cv::GaussianBlur(red_mask, red_mask, cv::Size(3, 3), 0.0);
@@ -33,7 +48,7 @@ LaserDotObservation detect_laser_dot(const cv::Mat &frame_bgr) {
     float best_area = 0.0f;
     for (size_t i = 0; i < contours.size(); ++i) {
         const float area = (float)cv::contourArea(contours[i]);
-        if (area < 2.0f || area > 250.0f) {
+        if (area < finder.min_area || area > finder.max_area) {
             continue;
         }
 
@@ -43,7 +58,7 @@ LaserDotObservation detect_laser_dot(const cv::Mat &frame_bgr) {
         }
         // Circularity near 1.0 indicates a dot-like blob.
         const float circularity = 4.0f * 3.1415926f * area / (perimeter * perimeter);
-        if (circularity < 0.35f) {
+        if (circularity < finder.min_roundness) {
             continue;
         }
 
@@ -61,10 +76,11 @@ LaserDotObservation detect_laser_dot(const cv::Mat &frame_bgr) {
         const cv::Vec3b pix = frame_bgr.at<cv::Vec3b>(ci);
         // Additional robustness under bright scenes: require red channel dominance.
         const float red_dominance = (float)pix[2] - 0.5f * ((float)pix[1] + (float)pix[0]);
-        if (red_dominance < 25.0f) {
+        if (red_dominance < finder.min_redness) {
             continue;
         }
 
+        if (passing != NULL) ++*passing;
         // Prefer small bright circular red blobs.
         const float score = area * 0.35f + circularity * 80.0f + red_dominance;
         if (score > best_score) {
@@ -75,6 +91,7 @@ LaserDotObservation detect_laser_dot(const cv::Mat &frame_bgr) {
     }
 
     if (best_score > 0.0f) {
+        if (score_out != NULL) *score_out = best_score;
         observation.detected = 1;
         observation.center = best_center;
         observation.area = best_area;

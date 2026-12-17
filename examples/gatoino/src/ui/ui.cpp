@@ -140,6 +140,9 @@ Ui::Ui(GatoinoConfig *config, GameHistory *history, double now_sec)
       history_menu_(-1),
       hw_menu_(-1),
       hw_(NULL),
+      clips_(NULL),
+      was_recording_(false),
+      settings_menu_(-1),
       last_input_sec_(now_sec),
       now_sec_(now_sec),
       edit_def_(NULL),
@@ -174,6 +177,7 @@ int Ui::add_menu(const std::string &title) {
 void Ui::build_menus() {
     const int root = add_menu("Main menu");
     const int settings = add_menu("Settings");
+    settings_menu_ = settings;
     const int info = add_menu("Info");
     history_menu_ = add_menu("Game history");  // filled in each time it opens
     hw_menu_ = add_menu("Hardware check");      // likewise
@@ -232,6 +236,7 @@ void Ui::build_menus() {
     int setting_count = 0;
     const SettingDef *table = settings_table(&setting_count);
     for (int g = 0; g < group_count; ++g) {
+        if (strcmp(groups[g], "Clips") == 0) continue;   // added by set_clips()
         const int sub = add_menu(std::string("Settings > ") + groups[g]);
         Item back;
         back.kind = ITEM_BACK; back.label = "< Back";
@@ -604,6 +609,8 @@ void Ui::activate(const Item &item) {
                 ask_confirm(item.action);
             } else if (item.action == ACTION_HW_TEST) {
                 open_check(item.test);
+            } else if (item.action == ACTION_RECORD) {
+                toggle_recording();
             }
             break;
         case ITEM_GAME:
@@ -843,13 +850,109 @@ const char *Ui::activity_label(const UiStatus &s) {
 void Ui::draw_title_bar(cv::Mat &screen, const std::string &title, const UiStatus *status) {
     cv::rectangle(screen, cv::Rect(0, 0, kWidth, kTitleH), kPanel, cv::FILLED);
     text(screen, title, cv::Point(10, 23), 0.6, kText, 1);
+    int right = kWidth - 8;
     if (status != NULL && status->state != NULL) {
         const std::string chip = status->state;
         const cv::Size sz = text_size(chip, 0.5, 1);
         const cv::Rect r(kWidth - sz.width - 22, 6, sz.width + 14, 22);
         cv::rectangle(screen, r, state_color(status->state), cv::FILLED);
         text(screen, chip, cv::Point(r.x + 7, r.y + 16), 0.5, kAccentText, 1);
+        right = r.x - 6;
     }
+    draw_rec_chip(screen, right, 6);
+}
+
+// A red "REC 0:12" chip, right-aligned at right_x, while a clip records.
+void Ui::draw_rec_chip(cv::Mat &screen, int right_x, int y) {
+    if (clips_ == NULL || !clips_->recording()) return;
+    const int sec = (int)clips_->recorded_sec(now_sec_);
+    char chip[24];
+    snprintf(chip, sizeof(chip), "REC %d:%02d", sec / 60, sec % 60);
+    const cv::Size sz = text_size(chip, 0.5, 1);
+    const cv::Rect r(right_x - sz.width - 30, y, sz.width + 30, 22);
+    cv::rectangle(screen, r, cv::Scalar(40, 40, 200), cv::FILLED);
+    cv::circle(screen, cv::Point(r.x + 10, r.y + 11), 4, cv::Scalar(255, 255, 255), cv::FILLED, cv::LINE_AA);
+    text(screen, chip, cv::Point(r.x + 20, r.y + 16), 0.5, cv::Scalar(255, 255, 255), 1);
+}
+
+// ---- Record a clip
+
+void Ui::set_clips(ClipSink *clips) {
+    if (clips == NULL || clips_ != NULL) {
+        clips_ = clips;
+        return;
+    }
+    clips_ = clips;
+    Item item;
+    item.kind = ITEM_ACTION;
+    item.label = "Record a clip";
+    item.action = ACTION_RECORD;
+    item.help = "Saves the camera picture and what the toy did while it plays, for tuning in the simulator. "
+                "Stays on the toy.";
+    menus_[0].items.push_back(item);
+
+    // Settings > Clips, before Restore defaults.
+    const int sub = add_menu("Settings > Clips");
+    Item back;
+    back.kind = ITEM_BACK;
+    back.label = "< Back";
+    menus_[sub].items.push_back(back);
+    int count = 0;
+    const SettingDef *table = settings_table(&count);
+    for (int i = 0; i < count; ++i) {
+        if (strcmp(table[i].group, "Clips") != 0) continue;
+        Item row = back;
+        row.kind = ITEM_SETTING;
+        row.label = table[i].label;
+        row.setting = &table[i];
+        menus_[sub].items.push_back(row);
+    }
+    Item open = back;
+    open.kind = ITEM_SUBMENU;
+    open.label = "Clips";
+    open.submenu = sub;
+    open.help = settings_group_help("Clips");
+    std::vector<Item> &rows = menus_[settings_menu_].items;
+    rows.insert(rows.end() - 1, open);
+}
+
+void Ui::update_record_row() {
+    if (clips_ == NULL) return;
+    std::vector<Item> &rows = menus_[0].items;
+    for (size_t i = 0; i < rows.size(); ++i) {
+        if (rows[i].action != ACTION_RECORD) continue;
+        if (clips_->recording()) {
+            const int sec = (int)clips_->recorded_sec(now_sec_);
+            char info[24];
+            snprintf(info, sizeof(info), "REC %d:%02d", sec / 60, sec % 60);
+            rows[i].label = "Stop recording";
+            rows[i].info = info;
+        } else {
+            char info[24];
+            snprintf(info, sizeof(info), "%.0f s", config_->clip.seconds);
+            rows[i].label = "Record a clip";
+            rows[i].info = info;
+        }
+    }
+}
+
+void Ui::toggle_recording() {
+    if (clips_ == NULL) return;
+    if (clips_->recording()) {
+        clips_->stop();   // render() shows how it went
+        return;
+    }
+    if (!clips_->start(now_sec_)) {
+        show_toast(clips_->last_result(), now_sec_);
+        return;
+    }
+    was_recording_ = true;
+    // Back to the status screen so the toy plays while it records.
+    stack_.clear();
+    screen_ = SCREEN_STATUS;
+    char msg[48];
+    snprintf(msg, sizeof(msg), "Recording for %.0f s", config_->clip.seconds);
+    show_toast(msg, now_sec_);
 }
 
 void Ui::draw_status(cv::Mat &screen, const UiStatus &s, const cv::Mat &live_view) {
@@ -910,6 +1013,7 @@ void Ui::draw_game_lines(cv::Mat &screen, const UiStatus &s, int y) {
 void Ui::draw_live(cv::Mat &screen, const UiStatus &s, const cv::Mat &live_view) {
     live_rect_ = blit_fit(screen, live_view, cv::Rect(0, 0, kWidth, kHeight));
     live_size_ = live_view.size();
+    draw_rec_chip(screen, kWidth - 6, 6);
 
     // Back corner.
     cv::rectangle(screen, kLiveBack, kPanel, cv::FILLED);
@@ -1180,6 +1284,12 @@ void Ui::render(cv::Mat &screen, const UiStatus &status, const cv::Mat &live_vie
         summary_until_sec_ = now_sec + config_->ui.summary_sec;  // full display time from now
         screen_ = SCREEN_SUMMARY;
     }
+
+    // A clip that stopped by itself (time up, disk full) says how it went.
+    const bool recording = clips_ != NULL && clips_->recording();
+    if (was_recording_ && !recording) show_toast(clips_->last_result(), now_sec);
+    was_recording_ = recording;
+    update_record_row();
 
     screen.create(kHeight, kWidth, CV_8UC3);
     screen.setTo(kBg);

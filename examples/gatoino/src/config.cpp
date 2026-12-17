@@ -12,6 +12,7 @@ void config_set_defaults(GatoinoConfig *config) {
     config->servo_test_mode = false;
     config->settings_path = "/etc/gatoino/settings.conf";
     config->history_path = "/var/lib/gatoino/history.csv";
+    config->clips_dir = "/var/lib/gatoino/clips";
 
     HardwareConfig *hw = &config->hardware;
     hw->camera_device = "/dev/video0";
@@ -50,6 +51,18 @@ void config_set_defaults(GatoinoConfig *config) {
     config->laser.pwm_cycle_ticks = 10;
     config->laser.touch_hold_sec = 3.0;
     config->laser.keep_out_margin_px = 24.0f;
+
+    DotFinderConfig *dot = &config->dot;
+    dot->min_saturation = 120;
+    dot->min_brightness = 170;
+    dot->hue_width = 12;
+    dot->min_area = 2.0f;
+    dot->max_area = 250.0f;
+    dot->min_roundness = 0.35f;
+    dot->min_redness = 25.0f;
+
+    config->clip.seconds = 60.0;
+    config->clip.keep = 5;
 
     LoopConfig *loop = &config->loop;
     loop->control_dt_sec = 0.03f;
@@ -132,13 +145,15 @@ static int parse_brightness_percent(const char *arg, unsigned int *brightness_pe
 static void print_usage(const char *argv0) {
     fprintf(stderr,
             "Usage: %s <nbg> [camera_device] [laser_brightness_percent] [--analog] [--test] [--config FILE] [--history FILE]\n"
+            "       [--clips DIR]\n"
             "  nbg: path to YOLOv5 .nb model\n"
             "  camera_device: optional V4L2 node (default: /dev/video0)\n"
             "  laser_brightness_percent: optional integer 0..100 (default: 100)\n"
             "  --analog: use 50 Hz PWM timing for analog servos (default: 333 Hz for digital servos)\n"
             "  --test: run a 3-cycle smooth circular servo test and exit\n"
             "  --config FILE: settings file (default /etc/gatoino/settings.conf; 'none' disables)\n"
-            "  --history FILE: game history CSV (default /var/lib/gatoino/history.csv; 'none' disables)\n",
+            "  --history FILE: game history CSV (default /var/lib/gatoino/history.csv; 'none' disables)\n"
+            "  --clips DIR: where Record a clip saves (default /var/lib/gatoino/clips; 'none' disables)\n",
             argv0);
 }
 
@@ -177,6 +192,15 @@ int config_parse_args(GatoinoConfig *config, int argc, char **argv) {
             }
             const char *path = argv[++i];
             config->history_path = (strcmp(path, "none") == 0) ? NULL : path;
+            continue;
+        }
+        if (strcmp(arg, "--clips") == 0) {
+            if (i + 1 >= argc) {
+                print_usage(argv[0]);
+                return -1;
+            }
+            const char *path = argv[++i];
+            config->clips_dir = (strcmp(path, "none") == 0) ? NULL : path;
             continue;
         }
 
