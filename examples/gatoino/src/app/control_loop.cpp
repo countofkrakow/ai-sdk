@@ -243,9 +243,11 @@ int run_control_loop(GatoinoConfig *config,
             const bool scene_recent = snapshot.has_scene_info &&
                 (now_sec - snapshot.scene_time_sec) <= kKeepOutSceneSec;
             const Yolov5SceneDetections *scene_ptr = scene_recent ? &snapshot.scene : NULL;
-            const bool person_in_view = scene_ptr != NULL && scene_ptr->person_count > 0;
+            // The laser test lights must never land on a cat or a person.
+            const bool someone_in_view =
+                scene_ptr != NULL && (scene_ptr->person_count > 0 || scene_ptr->cat_count > 0);
             const LaserDotObservation seen = detect_laser_dot(frame, config->dot);
-            const HwOutput out = hw_check.tick(now_sec, frame.size(), seen, person_in_view);
+            const HwOutput out = hw_check.tick(now_sec, frame.size(), seen, someone_in_view);
             if (out.raw) actuators.set_angles(out.pan_deg, out.tilt_deg);
             else send_angles(actuators, config, out.pan_deg, out.tilt_deg);
             // Same brightness as play, so the tests see the dot as play will.

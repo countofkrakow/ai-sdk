@@ -339,12 +339,15 @@ private:
 
     // Scenario, as fractions of the run: cat plays alone, a person arrives,
     // the cat leaves (bait), then everyone leaves. The Hardware check run
-    // keeps the cat in and has a person walk through mid-calibration.
+    // starts with the room empty, as the tests ask, and has the cat and then
+    // a person walk through mid-calibration.
     void run_script(double t) {
         if (hw_check_) {
-            if (script_step_ == 0) { log_step(t, "cat in"); world_->set_cat_visible(true); script_step_++; }
-            if (script_step_ == 1 && t >= 7.0) { log_step(t, "person in"); world_->set_person_visible(true); script_step_++; }
-            if (script_step_ == 2 && t >= 8.5) { log_step(t, "person out"); world_->set_person_visible(false); script_step_++; }
+            if (script_step_ == 0) { log_step(t, "cat out"); world_->set_cat_visible(false); script_step_++; }
+            if (script_step_ == 1 && t >= 5.0) { log_step(t, "cat in"); world_->set_cat_visible(true); script_step_++; }
+            if (script_step_ == 2 && t >= 6.5) { log_step(t, "cat out"); world_->set_cat_visible(false); script_step_++; }
+            if (script_step_ == 3 && t >= 7.0) { log_step(t, "person in"); world_->set_person_visible(true); script_step_++; }
+            if (script_step_ == 4 && t >= 8.5) { log_step(t, "person out"); world_->set_person_visible(false); script_step_++; }
             return;
         }
         const double f = t / seconds_;

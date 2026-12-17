@@ -1468,7 +1468,7 @@ void Ui::draw_check(cv::Mat &screen, const cv::Mat &live_view) {
     if (hw_->laser_blocked()) {
         const cv::Rect r(0, kTitleH, kWidth, 26);
         cv::rectangle(screen, r, kBad, cv::FILLED);
-        text_center(screen, "Laser off: someone is in view of the camera", kWidth / 2, r.y + 18, 0.5, kText, 1);
+        text_center(screen, "Laser off: a cat or person is in view", kWidth / 2, r.y + 18, 0.5, kText, 1);
     }
 }
 
