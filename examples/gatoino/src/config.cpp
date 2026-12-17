@@ -95,6 +95,7 @@ void config_set_defaults(GatoinoConfig *config) {
     game->rest_enabled = true;
     game->switch_min_sec = 10.0f;
     game->switch_max_sec = 25.0f;
+    game->engagement_bias_percent = 50.0f;
     game->circling_laps_per_sec = 0.65f;
     game->circling_size = 1.15f;
     game->stare_min_sec = 1.5f;

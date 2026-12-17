@@ -30,6 +30,10 @@ enum GameActivity {
     GAME_ACTIVITY_COUNT = 8,
 };
 
+// The three chase game modes, in GameActivity / CatPlayAlgorithm order
+// (circling, stare & dart, zig-zag).
+#define GAME_CHASE_MODE_COUNT 3
+
 enum GameEndReason {
     GAME_END_CAT_LEFT = 0,         // normal end: nobody to play with, toy went to sleep
     GAME_END_PLAY_OFF = 1,         // play mode switched off from the menu
@@ -50,6 +54,9 @@ struct GameSummary {
     double cat_active_sec;         // ...of which the cat was moving faster than a stroll
     float engagement_avg;          // 0..1, chase engagement averaged over chase time
     float engagement_peak;         // 0..1
+    // 0..1, engagement averaged over the time each chase mode ran (its dodges
+    // included); -1 when the mode did not run.
+    float mode_engagement[GAME_CHASE_MODE_COUNT];
     int max_cats;
     int max_people;
     bool started_by_wave;          // a person waved to start it (else a cat showed up)
@@ -72,6 +79,7 @@ struct GameTick {
     cv::Point2f laser;             // detected dot, frame pixels
     bool cat_on_dot;               // the cat's box reached the dot (the laser blanks)
     float engagement;              // CatPlayState::engagement_score
+    int chase_mode;                // chase mode running (0..2, dodges included), -1 = none
 };
 
 const double kMinGamePlaySec = 5.0;
@@ -101,6 +109,8 @@ private:
     double last_tick_sec_;
     double chase_sec_;
     double engagement_sum_;
+    double mode_engagement_sum_[GAME_CHASE_MODE_COUNT];
+    double mode_sec_[GAME_CHASE_MODE_COUNT];
 
     // Wake signal seen since the toy was last idle.
     bool wave_since_idle_;

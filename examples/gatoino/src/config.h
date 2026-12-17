@@ -130,6 +130,7 @@ struct GameConfig {
     bool rest_enabled;                    // a short still break about every 2 minutes
     float switch_min_sec;                 // auto: time in a mode before the next one
     float switch_max_sec;
+    float engagement_bias_percent;        // auto: lean toward modes the cat engages with (0 = random)
     float circling_laps_per_sec;          // average; varies with the speed variation
     float circling_size;                  // orbit size, x the smallest orbit that clears the keep-out zone
     float stare_min_sec;                  // stare & dart: how long the dot holds still

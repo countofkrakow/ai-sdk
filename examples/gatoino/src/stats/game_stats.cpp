@@ -45,6 +45,8 @@ GameTracker::GameTracker()
       last_tick_sec_(0.0),
       chase_sec_(0.0),
       engagement_sum_(0.0),
+      mode_engagement_sum_(),
+      mode_sec_(),
       wave_since_idle_(false),
       catch_armed_(true),
       last_catch_sec_(0.0),
@@ -62,6 +64,11 @@ void GameTracker::start(const GameTick &tick) {
     start_sec_ = tick.now_sec;
     chase_sec_ = 0.0;
     engagement_sum_ = 0.0;
+    for (int m = 0; m < GAME_CHASE_MODE_COUNT; ++m) {
+        mode_engagement_sum_[m] = 0.0;
+        mode_sec_[m] = 0.0;
+        game_.mode_engagement[m] = -1.0f;
+    }
     catch_armed_ = true;
     last_catch_sec_ = 0.0;
     pounce_armed_ = true;
@@ -101,6 +108,14 @@ void GameTracker::accumulate(const GameTick &tick, double dt) {
         engagement_sum_ += tick.engagement * dt;
         game_.engagement_avg = (float)(engagement_sum_ / chase_sec_);
         if (tick.engagement > game_.engagement_peak) game_.engagement_peak = tick.engagement;
+    }
+    // Per chase mode, with the mode's dodges counted toward it: a lunge is
+    // the cat answering that mode.
+    if (tick.chase_mode >= 0 && tick.chase_mode < GAME_CHASE_MODE_COUNT) {
+        const int m = tick.chase_mode;
+        mode_sec_[m] += dt;
+        mode_engagement_sum_[m] += tick.engagement * dt;
+        game_.mode_engagement[m] = (float)(mode_engagement_sum_[m] / mode_sec_[m]);
     }
 
     if (tick.cats > game_.max_cats) game_.max_cats = tick.cats;
