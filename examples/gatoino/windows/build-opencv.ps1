@@ -24,7 +24,7 @@ param(
 $ErrorActionPreference = 'Stop'
 $ProgressPreference = 'SilentlyContinue'
 
-$OpenCVVersion = '4.12.0'
+$OpenCVVersion = '4.13.0'
 
 $src = Join-Path $DepsDir "opencv-$OpenCVVersion"
 $build = Join-Path $DepsDir 'opencv-build'

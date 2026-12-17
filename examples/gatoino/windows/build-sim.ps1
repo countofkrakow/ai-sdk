@@ -54,10 +54,17 @@ if (-not (Test-Path $cmake)) {
     $cmake = $onPath.Source
 }
 
-$vsMajor = [int]($vs.installationVersion.Split('.')[0])
-$vsYear = $vs.catalog.productLineVersion
-$generator = @('-G', "Visual Studio $vsMajor $vsYear", '-A', 'x64', "-DCMAKE_GENERATOR_INSTANCE=$($vs.installationPath)")
-Write-Host "Using $($vs.displayName) ($($vs.installationVersion))"
+# Pick the generator for this Visual Studio ("Visual Studio 17 2022",
+# "Visual Studio 18 2026", ...) from the ones this CMake knows.
+$vsMajor = $vs.installationVersion.Split('.')[0]
+$vsGenerator = & $cmake --help | ForEach-Object {
+    if ($_ -match "^\*?\s*(Visual Studio $vsMajor \d{4})\b") { $Matches[1] }
+} | Select-Object -First 1
+if (-not $vsGenerator) {
+    throw "$cmake does not support Visual Studio $vsMajor ($($vs.displayName)). Update Visual Studio or install a newer CMake."
+}
+$generator = @('-G', $vsGenerator, '-A', 'x64', "-DCMAKE_GENERATOR_INSTANCE=$($vs.installationPath)")
+Write-Host "Using $($vs.displayName) ($($vs.installationVersion)), generator '$vsGenerator'"
 Write-Host "Using $cmake"
 
 # --- OpenCV (static, built once) --------------------------------------------
