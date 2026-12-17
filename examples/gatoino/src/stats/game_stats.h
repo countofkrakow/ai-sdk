@@ -26,7 +26,8 @@ enum GameActivity {
     GAME_ACTIVITY_BAIT = 4,        // bait: luring a cat that left
     GAME_ACTIVITY_WAITING = 5,     // in play, but no cat to chase this tick
     GAME_ACTIVITY_MANUAL = 6,      // someone aiming the laser by touch
-    GAME_ACTIVITY_COUNT = 7,
+    GAME_ACTIVITY_DODGE = 7,       // chase: the dot jumping away from a lunge
+    GAME_ACTIVITY_COUNT = 8,
 };
 
 enum GameEndReason {
@@ -115,6 +116,8 @@ private:
 };
 
 GameActivity game_activity_for(const char *algo, enum SupervisorState state);
+// The chase modes (circling, stare & dart, zig-zag, pause, dodge).
+bool game_activity_is_chase(GameActivity activity);
 const char *game_activity_label(GameActivity activity);   // "Circling"
 const char *game_end_reason_label(GameEndReason reason);  // "Cat left"
 

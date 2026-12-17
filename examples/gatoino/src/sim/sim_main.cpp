@@ -55,8 +55,8 @@ static cv::Mat compose(const cv::Mat &debug_view, const cv::Mat &screen) {
 }
 
 static const char *kHelp =
-    "Keys: a/d or arrows = turn knob, Enter/space = click, b/Backspace = long press (back)\n"
-    "      c = cat in/out, p = person in/out, w = person waves, x = stall camera, q/Esc = quit\n"
+    "Keys: a/d or arrows = turn knob, Enter/space = click, Esc/b/Backspace = long press (back)\n"
+    "      c = cat in/out, p = person in/out, w = person waves, x = stall camera, q or close window = quit\n"
     "Mouse: drag the cat in the camera view; click/tap on the screen panel (right) = touch.\n";
 
 // Interactive window: shows the debug view, maps keys to knob events and sim
@@ -64,7 +64,7 @@ static const char *kHelp =
 class DesktopFrontend : public Frontend {
 public:
     explicit DesktopFrontend(SimWorld *world)
-        : world_(world), dragging_(false), touching_(false), debug_width_(640) {
+        : world_(world), dragging_(false), touching_(false), window_seen_(false), debug_width_(640) {
         cv::namedWindow(kWindow, cv::WINDOW_AUTOSIZE);
         cv::setMouseCallback(kWindow, &DesktopFrontend::on_mouse, this);
     }
@@ -83,6 +83,11 @@ public:
         cv::imshow(kWindow, compose(view, screen));
 
         const int key = cv::waitKeyEx(1);
+        // Closing the window quits (once the backend has reported it visible,
+        // so a backend without the property never quits by itself).
+        const double visible = cv::getWindowProperty(kWindow, cv::WND_PROP_VISIBLE);
+        if (visible >= 1) window_seen_ = true;
+        if (window_seen_ && visible < 1) return false;
         return handle_key(key);
     }
 
@@ -106,11 +111,12 @@ private:
     bool handle_key(int key) {
         if (key < 0) return true;
         switch (key) {
-            case 'q': case 'Q': case 27: return false;
-            case 'a': case 65361: case 2424832: push(INPUT_ROTATE, -1); break;   // left arrow (GTK / Win)
-            case 'd': case 65363: case 2555904: push(INPUT_ROTATE, +1); break;   // right arrow
+            case 'q': case 'Q': return false;
+            // Left/up scroll up a menu, right/down scroll down (GTK / Windows key codes).
+            case 'a': case 65361: case 2424832: case 65362: case 2490368: push(INPUT_ROTATE, -1); break;
+            case 'd': case 65363: case 2555904: case 65364: case 2621440: push(INPUT_ROTATE, +1); break;
             case 13: case 10: case ' ': push(INPUT_CLICK, 0); break;
-            case 'b': case 8: push(INPUT_BACK, 0); break;
+            case 27: case 'b': case 8: push(INPUT_BACK, 0); break;   // Esc, b, Backspace
             case 'c': world_->set_cat_visible(!world_->cat_visible()); break;
             case 'p': world_->set_person_visible(!world_->person_visible()); break;
             case 'w':
@@ -159,6 +165,7 @@ private:
     SimWorld *world_;
     bool dragging_;
     bool touching_;
+    bool window_seen_;
     int debug_width_;
     std::deque<InputEvent> pending_;
 };

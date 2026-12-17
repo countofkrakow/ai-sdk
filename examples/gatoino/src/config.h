@@ -37,9 +37,9 @@ struct ServoConfig {
     bool analog_mode;                     // 50 Hz analog servos instead of 333 Hz digital
     unsigned int digital_frequency_hz;
     unsigned int analog_frequency_hz;
-    float digital_max_step_deg;           // per-tick tracking step limit
-    float analog_max_step_deg;
-    float tracking_gain;                  // degrees per full-frame error, both axes
+    float digital_speed_deg_per_sec;      // top laser speed while tracking, per axis
+    float analog_speed_deg_per_sec;
+    float tracking_gain;                  // degrees per full-frame error per 30 ms, both axes
     float limit_deg;                      // mechanical clamp for pan and tilt
 };
 
@@ -50,7 +50,7 @@ struct LaserConfig {
 };
 
 struct LoopConfig {
-    float control_dt_sec;                 // nominal control tick used by behaviours
+    float control_dt_sec;                 // nominal control tick; behaviours use the measured tick
     unsigned int loop_sleep_us;
     double camera_deadman_sec;            // camera stall before rails are cut
     int inference_divider_idle;           // run inference every Nth frame in IDLE/SLEEP
@@ -142,6 +142,6 @@ void config_set_defaults(GatoinoConfig *config);
 int config_parse_args(GatoinoConfig *config, int argc, char **argv);
 
 unsigned int config_servo_frequency_hz(const GatoinoConfig *config);
-float config_servo_max_step_deg(const GatoinoConfig *config);
+float config_servo_speed_deg_per_sec(const GatoinoConfig *config);
 
 #endif

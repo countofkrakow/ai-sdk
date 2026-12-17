@@ -126,6 +126,7 @@ int run_control_loop(GatoinoConfig *config,
     SupervisorContext &supervisor = behavior.supervisor;
 
     double person_guard_until_sec = 0.0;
+    double last_tick_sec = 0.0;
 
     // Deadman: if the camera stream stalls, centre servos and cut power.
     time_t last_frame_time = time(NULL);
@@ -181,7 +182,15 @@ int run_control_loop(GatoinoConfig *config,
 
         const double now_sec = monotonic_time_sec();
         const double state_elapsed_sec = now_sec - supervisor.state_since_sec;
-        const float servo_max_step_deg = config_servo_max_step_deg(config);
+        // Behaviours and the servo step use the measured tick, so motion speed
+        // does not depend on how fast the loop runs (slower boards, Windows
+        // timers, a busy detector). Clamped so a stall does not cause a jump.
+        const float tick_dt = last_tick_sec > 0.0
+            ? clampf((float)(now_sec - last_tick_sec), 0.005f, 0.1f)
+            : loop->control_dt_sec;
+        last_tick_sec = now_sec;
+        const float servo_max_step_deg = config_servo_speed_deg_per_sec(config) * tick_dt;
+        const float tracking_gain = config->servo.tracking_gain * (tick_dt / loop->control_dt_sec);
         const unsigned int laser_pwm_on_ticks =
             (config->laser.brightness_percent * config->laser.pwm_cycle_ticks) / 100;
         const bool play_enabled = config->play.mode == PLAY_MODE_AUTO;
@@ -262,18 +271,18 @@ int run_control_loop(GatoinoConfig *config,
             supervisor.play_mode == PLAY_LOOP_CHASE && smoothed.has_cat) {
             target_point = build_cat_play_target(&behavior.play, smoothed, current_laser,
                                                  (int)frame_tick, frame.cols, frame.rows,
-                                                 loop->control_dt_sec, &algo_name);
+                                                 tick_dt, &algo_name);
             laser_enabled = true;
         } else if (outputs_allowed && in_play &&
                    supervisor.play_mode == PLAY_LOOP_BAIT &&
                    (now_sec - supervisor.cat_last_seen_sec) <= config->supervisor.bait_window_sec) {
             target_point = build_bait_target(&behavior.bait, &supervisor.last_cat_track,
-                                             frame.cols, frame.rows, loop->control_dt_sec, &config->bait);
+                                             frame.cols, frame.rows, tick_dt, &config->bait);
             algo_name = "bait";
             laser_enabled = true;
         } else if (outputs_allowed &&
                    (supervisor.state == SUPERVISOR_WAKE || supervisor.state == SUPERVISOR_DETECT)) {
-            update_random_scan_servo(&servo_state, &behavior.random_scan, loop->control_dt_sec,
+            update_random_scan_servo(&servo_state, &behavior.random_scan, tick_dt,
                                      &config->scan, config->servo.limit_deg);
             algo_name = "wake_scan";
         } else {
@@ -284,7 +293,7 @@ int run_control_loop(GatoinoConfig *config,
         // ---- actuation
         if ((in_play && laser_enabled) || manual) {
             update_servo_state(&servo_state, current_laser, target_point, frame.cols, frame.rows,
-                               servo_max_step_deg, config->servo.tracking_gain, config->servo.limit_deg);
+                               servo_max_step_deg, tracking_gain, config->servo.limit_deg);
         }
         actuators.set_angles(servo_state.pan_deg, servo_state.tilt_deg);
 

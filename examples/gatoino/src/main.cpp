@@ -150,10 +150,10 @@ int main(int argc, char **argv) {
     config_parse_args(&config, argc, argv);
 
     fprintf(stderr,
-            "Runtime config: camera=%s laser_brightness=%u%% servo_pwm=%uHz (%s) max_step=%.1fdeg\n",
+            "Runtime config: camera=%s laser_brightness=%u%% servo_pwm=%uHz (%s) speed=%.0fdeg/s\n",
             config.hardware.camera_device, config.laser.brightness_percent,
             config_servo_frequency_hz(&config),
-            config.servo.analog_mode ? "analog" : "digital", config_servo_max_step_deg(&config));
+            config.servo.analog_mode ? "analog" : "digital", config_servo_speed_deg_per_sec(&config));
 
     srand((unsigned int)time(NULL));
 
