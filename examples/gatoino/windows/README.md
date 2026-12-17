@@ -57,7 +57,8 @@ copy its `opencv_world*.dll` next to the .exe.
 
 - `CMakeLists.txt` builds only the simulator, on Windows or Linux. It compiles
   everything under `src/` except the device-only parts (`main.cpp`, `hw/`, the
-  NPU detector), so new shared sources need no build edits. The device build
+  NPU detector) and the browser frontend in `src/web/`, so new shared sources
+  need no build edits. The device build
   stays in the `Makefile`.
 - `src/util/platform.h` covers the few POSIX calls the shared code uses
   (`usleep`, `mkdir`, `localtime_r`, `strtok_r`, `strcasecmp`, and `rename`

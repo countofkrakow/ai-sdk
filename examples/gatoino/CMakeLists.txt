@@ -20,10 +20,11 @@ find_package(OpenCV 4 REQUIRED COMPONENTS core imgproc imgcodecs highgui)
 find_package(Threads REQUIRED)
 
 # Everything under src/ except the device-only parts (entry point, hat
-# drivers, NPU detector), so new shared sources build here without edits.
+# drivers, NPU detector) and other frontends (src/web/, the browser build),
+# so new shared sources build here without edits.
 file(GLOB_RECURSE GATOINO_SIM_SOURCES CONFIGURE_DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/src/*.cpp")
 list(FILTER GATOINO_SIM_SOURCES EXCLUDE REGEX
-     "/src/(main\\.cpp|hw/.*|vision/npu_detector\\.cpp|vision/yolov5_[^/]*\\.cpp)$")
+     "/src/(main\\.cpp|hw/.*|web/.*|vision/npu_detector\\.cpp|vision/yolov5_[^/]*\\.cpp)$")
 if(NOT WIN32)
     list(FILTER GATOINO_SIM_SOURCES EXCLUDE REGEX "_win32\\.cpp$")
 endif()
