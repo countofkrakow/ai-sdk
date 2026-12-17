@@ -26,7 +26,7 @@
  *   Touch           tap 5 crosses; finds how the touch panel is turned.
  *   Knob            counts turns each way and clicks.
  *
- * The laser only comes on while nobody is in view of the camera.
+ * The laser only comes on while no cat or person is in view of the camera.
  */
 
 enum HwTest {
@@ -95,12 +95,12 @@ public:
     // Touch: a tap, in raw touch pixels (before ui.touch_orientation).
     void tap(const cv::Point &raw);
 
-    // Once per control tick while a test is open. person_in_view keeps the
-    // laser off.
-    HwOutput tick(double now_sec, const cv::Size &frame, const LaserDotObservation &dot, bool person_in_view);
+    // Once per control tick while a test is open. someone_in_view (a cat or
+    // a person) keeps the laser off.
+    HwOutput tick(double now_sec, const cv::Size &frame, const LaserDotObservation &dot, bool someone_in_view);
 
     // ---- for the screens
-    // The laser is held off because someone is in view.
+    // The laser is held off because a cat or person is in view.
     bool laser_blocked() const { return blocked_; }
 
     // Calibrate aim.
