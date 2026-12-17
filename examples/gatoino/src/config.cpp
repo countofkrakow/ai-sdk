@@ -37,6 +37,14 @@ void config_set_defaults(GatoinoConfig *config) {
     servo->speed_variation_percent = 40.0f;
     servo->tracking_gain = 16.0f;
     servo->limit_deg = 45.0f;
+    servo->reverse_pan = false;
+    servo->reverse_tilt = false;
+    servo->swap_axes = false;
+
+    config->calibration.x_per_deg = 0.0f;   // not calibrated
+    config->calibration.y_per_deg = 0.0f;
+    config->calibration.center_x = 0.5f;
+    config->calibration.center_y = 0.5f;
 
     config->laser.brightness_percent = 100;
     config->laser.pwm_cycle_ticks = 10;
@@ -102,6 +110,7 @@ void config_set_defaults(GatoinoConfig *config) {
     game->dodge_distance_bodies = 1.6f;
     config->ui.menu_timeout_sec = 30.0;
     config->ui.summary_sec = 120.0;
+    config->ui.touch_orientation = 0;
 }
 
 static int parse_brightness_percent(const char *arg, unsigned int *brightness_percent) {

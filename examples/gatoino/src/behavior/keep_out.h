@@ -22,6 +22,7 @@
 
 #include <opencv2/core.hpp>
 
+#include "config.h"
 #include "vision/yolov5_post_process.h"
 
 // Person boxes kept for the last second: one slot per 0.1 s, so at any
@@ -87,8 +88,9 @@ struct DotEstimate {
     double learn_sec;
 };
 
-// Starts with the dot in the middle of the frame at centred servos.
-void init_dot_estimate(DotEstimate *estimate, int frame_w, int frame_h);
+// Starts with the dot where Calibrate aim measured it at centred servos (or
+// mid-frame when cal is NULL or not calibrated).
+void init_dot_estimate(DotEstimate *estimate, int frame_w, int frame_h, const CalibrationConfig *cal);
 
 // observed: the camera saw the dot this tick, at observed_pos. pan/tilt are
 // the angles the servos were last commanded to (the frame shows them).

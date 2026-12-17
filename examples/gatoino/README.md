@@ -54,7 +54,7 @@ half of the simulator window.
 
 Main menu: Status screen, Live view, Game modes, Play (Auto / Off), Laser
 brightness, Game history, Settings (Laser, Motion, Timing, Detection, Bait,
-Knob, Screen, Restore defaults), Info.
+Knob, Screen, Restore defaults), Hardware check, Info.
 
 Settings are saved on every change to `/etc/gatoino/settings.conf`
 (`--config FILE` to move it, `--config none` to disable), one
@@ -62,6 +62,34 @@ Settings are saved on every change to `/etc/gatoino/settings.conf`
 flags. Settings marked `*` (analog servos, knob direction and long press)
 take effect after a restart. To add a setting, add a row to the table in
 `src/settings.cpp`; the menu and the file pick it up automatically.
+
+## Hardware check
+
+Main menu > Hardware check is for the first power-up of a new toy (and
+after rebuilding one). While it is open the toy stops playing and holds
+still; each test drives the servos and laser itself. The laser only comes on
+while nobody is in view of the camera (a red bar says when it is waiting).
+
+| Test | What it does |
+|---|---|
+| Calibrate aim | Lights the laser at 9 spots (pan +-20, tilt +-12 deg) and finds the dot with the camera, after checking that nothing red shows up with the laser off. From where the spots land it works out whether each servo turns the right way, whether the two servos are plugged into each other's sockets, how many pixels the dot moves per degree and where it sits with the servos centred. Click saves. |
+| Servos | Turn the knob to move pan, click for tilt, click again to sweep both. Touching the square points both at once. Laser off. |
+| Laser & camera | Click switches the laser on and off, turning the knob pans. Shows how often the camera sees the dot with the laser on, and how often it "sees" one with the laser off. |
+| Touch | Tap 5 crosses. If the taps line up better with the panel turned or mirrored, click applies that orientation; if they are off anyway, it says by how much. |
+| Knob | Counts turns each way and clicks; the marker should follow the knob. Holding the knob leaves, which tests the long press. |
+
+Below the tests are the fixes they set, which can also be changed by hand:
+Reverse pan, Reverse tilt, Swap pan & tilt, Touch orientation and Reverse
+knob. The control code works in camera terms (+pan moves the dot right,
++tilt moves it down) and these map that onto the servo channels as they are
+mounted. The calibration also seeds the dot position estimate at startup,
+so the toy knows roughly where the dot is before the camera first sees it.
+Restore defaults keeps all of these.
+
+Without the fixes a miswired rig steers the wrong way: in the simulator
+with the pan servo reversed and the channels swapped, the dot was on the
+cat for 21 frames and on the person for 4 in a 40 s run; after Calibrate aim,
+0 and 0, the same as a correctly wired rig.
 
 ## Aiming the laser by touch
 
@@ -215,6 +243,7 @@ sudo apt install g++ make pkg-config libopencv-dev   # Debian/Ubuntu
 make sim
 ./gatoino-sim                 # interactive window
 make sim-check                # 40 s scripted run, no window, prints a summary
+make sim-hwcheck              # every Hardware check test on a miswired rig
 ```
 
 On Windows, download the ready-to-run `gatoino-sim.exe` (nothing to install)
@@ -246,7 +275,12 @@ dragged across the live view) and saves the
 camera view and screen side by side every 2 s (`--snapshot-every S`).
 Interactive runs keep settings in `gatoino-sim.conf` and games in
 `gatoino-sim-history.csv`; headless runs only use files named with
-`--config` and `--history`. The run prints a `Game over:` line for every game
+`--config` and `--history`. `--miswire pan,tilt,swap` (any of them) makes the
+simulated servos turn the wrong way or swaps their channels, and
+`--headless --hw-check` runs every Hardware check test instead of the play
+script (a person walks through mid-calibration; `--touch-turned N` turns the
+pretend touch panel) and ends with a `HW CHECK RESULT` line of the fixes it
+saved. The play run prints a `Game over:` line for every game
 and ends with a `SIM SUMMARY` line: laser-on time, time the dot was near the
 cat, time the cat spent chasing, the simulated cat's real pounces and
 catches, to compare with the game stats, and `dot_on_cat_frames` /
@@ -302,6 +336,7 @@ PlayDrop.
 | `src/main.cpp` | Device startup/shutdown: camera, NPU, rig, knob wired into the control loop |
 | `src/app/control_loop.{h,cpp}` | The ~30 ms control loop (frame, perception, supervisor, behaviour, actuation, deadman) |
 | `src/app/ports.h` | `FrameSource`, `Actuators`, `Frontend`: the loop's only links to the outside world |
+| `src/app/hw_check.{h,cpp}` | Hardware check tests: aim calibration, servo jog, laser and camera, touch, knob |
 | `src/ui/input.h` | Device-independent input events (knob and touch) |
 | `src/sim/` | Desktop simulator: simulated room, fake detector, keyboard/mouse frontend |
 | `src/web/` | Browser build of the simulator: page, wasm entry point, threadless inference worker, PlayDrop listing |
@@ -370,8 +405,10 @@ Setup on the board:
 The PCA9685's internal oscillator is only accurate to a few percent. If the
 servos do not centre, trim `pca9685_osc_hz` in `config.cpp`.
 
-Encoder events (rotate, click, long press) are logged as `input=...` lines
-for now. The menus that use them come in a later phase.
+First power-up: run Main menu > Hardware check > Knob, then Servos, then
+Laser & camera, then Calibrate aim (and Touch once the display is on the
+hat). Calibrate aim fixes reversed or swapped servos, so there is no need to
+rewire them or change channels in `config.cpp`.
 
 ## Known limitations
 

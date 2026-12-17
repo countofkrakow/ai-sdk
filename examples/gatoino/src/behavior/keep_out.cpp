@@ -399,16 +399,19 @@ static bool exit_toward(const KeepOutZones *zones, const Waypoints *w, int zi, c
     return true;
 }
 
-void init_dot_estimate(DotEstimate *e, int frame_w, int frame_h) {
-    e->pos = cv::Point2f((float)frame_w * 0.5f, (float)frame_h * 0.5f);
+void init_dot_estimate(DotEstimate *e, int frame_w, int frame_h, const CalibrationConfig *cal) {
+    const bool calibrated = cal != NULL && cal->x_per_deg > 0.0f && cal->y_per_deg > 0.0f;
+    e->pos = calibrated ? cv::Point2f(cal->center_x * (float)frame_w, cal->center_y * (float)frame_h)
+                        : cv::Point2f((float)frame_w * 0.5f, (float)frame_h * 0.5f);
     e->observed = false;
     e->last_seen_sec = 0.0;
     e->anchor_pos = e->pos;
     e->anchor_pan_deg = 0.0f;
     e->anchor_tilt_deg = 0.0f;
-    // About a 60 degree field of view until real sightings say otherwise.
-    e->px_per_deg_x = (float)frame_w / 60.0f;
-    e->px_per_deg_y = (float)frame_h / 45.0f;
+    // Calibrate aim's measurement, or about a 60 degree field of view;
+    // sightings refine it either way.
+    e->px_per_deg_x = calibrated ? cal->x_per_deg * (float)frame_w : (float)frame_w / 60.0f;
+    e->px_per_deg_y = calibrated ? cal->y_per_deg * (float)frame_h : (float)frame_h / 45.0f;
     e->learn_pos = e->pos;
     e->learn_pan_deg = 0.0f;
     e->learn_tilt_deg = 0.0f;

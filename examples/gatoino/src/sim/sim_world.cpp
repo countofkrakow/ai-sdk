@@ -64,7 +64,10 @@ SimWorld::SimWorld(int width, int height, unsigned int seed)
       cat_pin_armed_(true),
       pounce_goal_(0.0f, 0.0f),
       person_visible_(false),
-      camera_stalled_(false) {
+      camera_stalled_(false),
+      miswire_reverse_pan_(false),
+      miswire_reverse_tilt_(false),
+      miswire_swap_(false) {
     memset(&stats_, 0, sizeof(stats_));
 
     // Static room drawn once: wall, floor, rug and a couch. No saturated reds
@@ -288,9 +291,21 @@ bool SimWorld::read(cv::Mat &frame) {
 
 int SimWorld::set_angles(float pan_deg, float tilt_deg) {
     Lock lock(&mutex_);
-    cmd_pan_deg_ = clampf(pan_deg, -45.0f, 45.0f);
-    cmd_tilt_deg_ = clampf(tilt_deg, -45.0f, 45.0f);
+    // The channels as wired: a miswired rig sends each one to the wrong place.
+    float pan = miswire_swap_ ? tilt_deg : pan_deg;
+    float tilt = miswire_swap_ ? pan_deg : tilt_deg;
+    if (miswire_reverse_pan_) pan = -pan;
+    if (miswire_reverse_tilt_) tilt = -tilt;
+    cmd_pan_deg_ = clampf(pan, -45.0f, 45.0f);
+    cmd_tilt_deg_ = clampf(tilt, -45.0f, 45.0f);
     return 0;
+}
+
+void SimWorld::set_miswired(bool reverse_pan, bool reverse_tilt, bool swap) {
+    Lock lock(&mutex_);
+    miswire_reverse_pan_ = reverse_pan;
+    miswire_reverse_tilt_ = reverse_tilt;
+    miswire_swap_ = swap;
 }
 
 int SimWorld::set_rails(bool powered) {

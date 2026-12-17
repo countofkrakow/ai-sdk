@@ -11,6 +11,7 @@
  *                                    scripted run, prints a summary
  */
 
+#include <math.h>
 #include <signal.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -27,10 +28,12 @@
 #include <opencv2/imgproc.hpp>
 
 #include "app/control_loop.h"
+#include "app/hw_check.h"
 #include "app/ports.h"
 #include "config.h"
 #include "settings.h"
 #include "sim/sim_world.h"
+#include "ui/ui.h"
 #include "util/common.h"
 #include "util/platform.h"
 #include "vision/inference_worker.h"
@@ -227,13 +230,16 @@ private:
 };
 
 // No window: plays a fixed scenario (room script plus a knob walk through the
-// menus) for regression runs and CI, optionally saving snapshots.
+// menus) for regression runs and CI, optionally saving snapshots. With
+// hw_check it runs every Hardware check test instead; touch_turned is how
+// its pretend touch panel is turned (TouchOrientation bits).
 class HeadlessFrontend : public Frontend {
 public:
-    HeadlessFrontend(SimWorld *world, double seconds, const char *snapshot_dir, double snapshot_every)
+    HeadlessFrontend(SimWorld *world, double seconds, const char *snapshot_dir, double snapshot_every,
+                     bool hw_check, int touch_turned)
         : world_(world), seconds_(seconds), snapshot_dir_(snapshot_dir), snapshot_every_(snapshot_every),
           start_sec_(monotonic_time_sec()), next_snapshot_sec_(0.0), script_step_(0),
-          knob_index_(0), live_view_(false) {}
+          knob_index_(0), live_view_(false), hw_check_(hw_check), touch_turned_(touch_turned) {}
 
     // Snapshots look like the desktop window.
     bool shows_camera() const override { return true; }
@@ -281,12 +287,48 @@ public:
             {32.4, INPUT_CLICK, 0, 0, 0}, {32.8, INPUT_ROTATE, 2, 0, 0}, {33.6, INPUT_BACK, 0, 0, 0},
             {34.0, INPUT_BACK, 0, 0, 0},  {34.4, INPUT_BACK, 0, 0, 0},
         };
+        // Hardware check: calibrate the aim (a person walks through mid-way)
+        // and save, laser on and off, tap the touch crosses (x = -1 - cross),
+        // apply the orientation found and tap again, the knob, then the servos.
+        static const Step kHwCheck[] = {
+            {1.0, INPUT_CLICK, 0, 0, 0},  {1.3, INPUT_ROTATE, 7, 0, 0}, {1.6, INPUT_CLICK, 0, 0, 0},
+            {1.9, INPUT_ROTATE, 1, 0, 0}, {2.2, INPUT_CLICK, 0, 0, 0},  {2.5, INPUT_CLICK, 0, 0, 0},
+            {22.0, INPUT_CLICK, 0, 0, 0}, {23.0, INPUT_BACK, 0, 0, 0},
+            {23.3, INPUT_ROTATE, 2, 0, 0}, {23.6, INPUT_CLICK, 0, 0, 0}, {24.0, INPUT_CLICK, 0, 0, 0},
+            {26.5, INPUT_CLICK, 0, 0, 0}, {28.0, INPUT_BACK, 0, 0, 0},
+            {28.3, INPUT_ROTATE, 1, 0, 0}, {28.6, INPUT_CLICK, 0, 0, 0},
+            {29.0, INPUT_TOUCH_DOWN, 0, -1, 0}, {29.1, INPUT_TOUCH_UP, 0, -1, 0},
+            {29.4, INPUT_TOUCH_DOWN, 0, -2, 0}, {29.5, INPUT_TOUCH_UP, 0, -2, 0},
+            {29.8, INPUT_TOUCH_DOWN, 0, -3, 0}, {29.9, INPUT_TOUCH_UP, 0, -3, 0},
+            {30.2, INPUT_TOUCH_DOWN, 0, -4, 0}, {30.3, INPUT_TOUCH_UP, 0, -4, 0},
+            {30.6, INPUT_TOUCH_DOWN, 0, -5, 0}, {30.7, INPUT_TOUCH_UP, 0, -5, 0},
+            {31.2, INPUT_CLICK, 0, 0, 0},
+            {31.6, INPUT_TOUCH_DOWN, 0, -1, 0}, {31.7, INPUT_TOUCH_UP, 0, -1, 0},
+            {32.0, INPUT_TOUCH_DOWN, 0, -2, 0}, {32.1, INPUT_TOUCH_UP, 0, -2, 0},
+            {32.4, INPUT_TOUCH_DOWN, 0, -3, 0}, {32.5, INPUT_TOUCH_UP, 0, -3, 0},
+            {32.8, INPUT_TOUCH_DOWN, 0, -4, 0}, {32.9, INPUT_TOUCH_UP, 0, -4, 0},
+            {33.2, INPUT_TOUCH_DOWN, 0, -5, 0}, {33.3, INPUT_TOUCH_UP, 0, -5, 0},
+            {33.8, INPUT_BACK, 0, 0, 0},
+            {34.1, INPUT_ROTATE, 1, 0, 0}, {34.4, INPUT_CLICK, 0, 0, 0}, {34.7, INPUT_ROTATE, 2, 0, 0},
+            {35.0, INPUT_ROTATE, -1, 0, 0}, {35.3, INPUT_CLICK, 0, 0, 0}, {35.8, INPUT_BACK, 0, 0, 0},
+            {36.1, INPUT_ROTATE, -3, 0, 0}, {36.4, INPUT_CLICK, 0, 0, 0}, {36.7, INPUT_ROTATE, 3, 0, 0},
+            {37.0, INPUT_CLICK, 0, 0, 0}, {37.3, INPUT_ROTATE, -2, 0, 0}, {37.6, INPUT_CLICK, 0, 0, 0},
+            {39.6, INPUT_BACK, 0, 0, 0},  {40.0, INPUT_BACK, 0, 0, 0},  {40.3, INPUT_BACK, 0, 0, 0},
+        };
+        const Step *steps = hw_check_ ? kHwCheck : kKnob;
+        const size_t count = hw_check_ ? sizeof(kHwCheck) / sizeof(kHwCheck[0]) : sizeof(kKnob) / sizeof(kKnob[0]);
         const double t = monotonic_time_sec() - start_sec_;
-        if (knob_index_ >= sizeof(kKnob) / sizeof(kKnob[0]) || t < kKnob[knob_index_].t) return false;
-        event.type = kKnob[knob_index_].type;
-        event.delta = kKnob[knob_index_].delta;
-        event.x = kKnob[knob_index_].x;
-        event.y = kKnob[knob_index_].y;
+        if (knob_index_ >= count || t < steps[knob_index_].t) return false;
+        event.type = steps[knob_index_].type;
+        event.delta = steps[knob_index_].delta;
+        event.x = steps[knob_index_].x;
+        event.y = steps[knob_index_].y;
+        if ((event.type == INPUT_TOUCH_DOWN || event.type == INPUT_TOUCH_UP) && event.x < 0) {
+            // A finger on a Hardware check touch cross, as a turned panel reports it.
+            const cv::Point raw = untouch(HwCheck::touch_target(-1 - event.x));
+            event.x = raw.x;
+            event.y = raw.y;
+        }
         fprintf(stderr, "SIM t=%.1fs: input %s %d (%d,%d)\n", t, input_event_name(event.type), event.delta,
                 event.x, event.y);
         knob_index_++;
@@ -294,9 +336,32 @@ public:
     }
 
 private:
+    // Where a panel turned by touch_turned_ reports a touch on screen point p
+    // (the inverse of touch_orient: mirror, then swap).
+    cv::Point untouch(const cv::Point &p) const {
+        const float w = (float)Ui::kWidth, h = (float)Ui::kHeight;
+        float x = (float)p.x, y = (float)p.y;
+        if (touch_turned_ & TOUCH_MIRROR_X) x = w - 1.0f - x;
+        if (touch_turned_ & TOUCH_MIRROR_Y) y = h - 1.0f - y;
+        if (touch_turned_ & TOUCH_SWAP_XY) {
+            const float nx = y * w / h;
+            const float ny = x * h / w;
+            x = nx;
+            y = ny;
+        }
+        return cv::Point((int)lroundf(x), (int)lroundf(y));
+    }
+
     // Scenario, as fractions of the run: cat plays alone, a person arrives,
-    // the cat leaves (bait), then everyone leaves.
+    // the cat leaves (bait), then everyone leaves. The Hardware check run
+    // keeps the cat in and has a person walk through mid-calibration.
     void run_script(double t) {
+        if (hw_check_) {
+            if (script_step_ == 0) { log_step(t, "cat in"); world_->set_cat_visible(true); script_step_++; }
+            if (script_step_ == 1 && t >= 7.0) { log_step(t, "person in"); world_->set_person_visible(true); script_step_++; }
+            if (script_step_ == 2 && t >= 8.5) { log_step(t, "person out"); world_->set_person_visible(false); script_step_++; }
+            return;
+        }
         const double f = t / seconds_;
         if (script_step_ == 0 && f >= 0.0) { log_step(t, "cat in"); world_->set_cat_visible(true); script_step_++; }
         if (script_step_ == 1 && f >= 0.45) { log_step(t, "person in"); world_->set_person_visible(true); script_step_++; }
@@ -317,12 +382,19 @@ private:
     int script_step_;
     size_t knob_index_;
     bool live_view_;
+    bool hw_check_;
+    int touch_turned_;
 };
 
 static void print_usage(const char *argv0) {
     fprintf(stderr,
             "Usage: %s [--headless] [--seconds N] [--snapshots DIR] [--snapshot-every S] [--config FILE|none]\n"
-            "          [--history FILE|none] [--analog] [--seed N] [--brightness P]\n%s",
+            "          [--history FILE|none] [--analog] [--seed N] [--brightness P]\n"
+            "          [--miswire pan,tilt,swap] [--hw-check [--touch-turned N]]\n"
+            "  --miswire: pretend the servos turn the wrong way (pan, tilt) or are plugged into\n"
+            "             each other's sockets (swap), for Hardware check > Calibrate aim.\n"
+            "  --hw-check: headless only; run every Hardware check test instead of the play script.\n"
+            "  --touch-turned: how that run's pretend touch panel is turned (0-7, as Touch orientation).\n%s",
             argv0, kHelp);
 }
 
@@ -350,6 +422,10 @@ int main(int argc, char **argv) {
     bool config_given = false;
     bool history_given = false;
     unsigned int seed = (unsigned int)time(NULL);
+    const char *miswire = "";
+    bool hw_check = false;
+    bool seconds_given = false;
+    int touch_turned = 0;
 
     GatoinoConfig config;
     config_set_defaults(&config);
@@ -362,6 +438,13 @@ int main(int argc, char **argv) {
             headless = true;
         } else if (strcmp(arg, "--seconds") == 0 && i + 1 < argc) {
             seconds = atof(argv[++i]);
+            seconds_given = true;
+        } else if (strcmp(arg, "--miswire") == 0 && i + 1 < argc) {
+            miswire = argv[++i];
+        } else if (strcmp(arg, "--hw-check") == 0) {
+            hw_check = true;
+        } else if (strcmp(arg, "--touch-turned") == 0 && i + 1 < argc) {
+            touch_turned = atoi(argv[++i]) & (TOUCH_ORIENTATION_COUNT - 1);
         } else if (strcmp(arg, "--snapshots") == 0 && i + 1 < argc) {
             snapshot_dir = argv[++i];
             mkdir(snapshot_dir, 0755);
@@ -404,6 +487,10 @@ int main(int argc, char **argv) {
 
     SimWorld world(640, 480, seed);
     world.set_rails(true);  // the device powers the rails during rig bring-up
+    world.set_miswired(strstr(miswire, "pan") != NULL, strstr(miswire, "tilt") != NULL,
+                       strstr(miswire, "swap") != NULL);
+    if (miswire[0]) fprintf(stderr, "Gatoino sim: servos miswired (%s)\n", miswire);
+    if (hw_check && !seconds_given) seconds = 42.0;
 
     InferenceWorker worker;
     if (inference_worker_start(&worker, sim_detect, &world) < 0) {
@@ -413,7 +500,7 @@ int main(int argc, char **argv) {
 
     int rc;
     if (headless) {
-        HeadlessFrontend frontend(&world, seconds, snapshot_dir, snapshot_every);
+        HeadlessFrontend frontend(&world, seconds, snapshot_dir, snapshot_every, hw_check, touch_turned);
         rc = run_control_loop(&config, world, &worker, world, frontend, &g_stop);
     } else {
         DesktopFrontend frontend(&world);
@@ -421,6 +508,15 @@ int main(int argc, char **argv) {
         cv::destroyAllWindows();
     }
     inference_worker_stop(&worker);
+
+    if (headless && hw_check) {
+        fprintf(stderr,
+                "HW CHECK RESULT reverse_pan=%d reverse_tilt=%d swap_axes=%d calibration=(%.5f, %.5f, %.3f, %.3f) "
+                "touch_orientation=%d\n",
+                config.servo.reverse_pan, config.servo.reverse_tilt, config.servo.swap_axes,
+                config.calibration.x_per_deg, config.calibration.y_per_deg, config.calibration.center_x,
+                config.calibration.center_y, config.ui.touch_orientation);
+    }
 
     const SimStats s = world.stats();
     const double denom = s.frames > 0 ? (double)s.frames : 1.0;
