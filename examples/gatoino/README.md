@@ -34,6 +34,7 @@ half of the simulator window.
   view, laser on/off and a live thumbnail. During a game it shows the play
   time, catches and pounces so far; between games, the last game.
 - **Live view**: the camera with cat/person boxes, the laser dot and the target.
+  Touch the picture to aim the laser (see below); the `<` corner goes back.
 - **Knob, Prusa style**: on the status screen click opens the menu and
   turning shows the live view. In menus turn moves, click opens / edits /
   toggles, long press goes back, and every submenu starts with `< Back`.
@@ -41,11 +42,10 @@ half of the simulator window.
   long press cancels. Menus return to the status screen after 30 s idle.
 - **Game over**: when a game ends its summary comes up for 2 minutes
   (Settings > Screen > Game summary; 0 turns it off). Any input closes it.
-  If a menu is open at the time, it waits until you are back on the status
-  screen.
+  If a menu is open or someone is aiming by touch at the time, it waits
+  until they are done and then gets its full display time.
 - **Touch**: tap a row to open it, tap the title bar to go back; the editor
-  has `-` / `OK` / `+` buttons. (Taps on the live view are reserved for
-  steering the laser.)
+  has `-` / `OK` / `+` buttons.
 
 Main menu: Status screen, Live view, Game history, Play mode (Auto / Off),
 Laser brightness, Settings (Laser, Motion, Timing, Detection, Bait, Wave
@@ -57,6 +57,24 @@ Settings are saved on every change to `/etc/gatoino/settings.conf`
 flags. Settings marked `*` (analog servos, knob direction and long press)
 take effect after a restart. To add a setting, add a row to the table in
 `src/settings.cpp`; the menu and the file pick it up automatically.
+
+## Aiming the laser by touch
+
+On the live view, put a finger on the picture and the laser goes there and
+follows as you drag. After you lift your finger the dot stays put for 3 s
+(Settings > Laser > Touch hold; a ring around the crosshair counts down),
+then the toy goes back to playing on its own. Leaving the live view (knob,
+or the `<` corner) hands control back straight away.
+
+- It works whatever the toy is doing, including with Play mode Off; only a
+  camera stall stops it.
+- The laser switches off while the aim point is on the head or upper body of
+  a detected person, and for half a second after (the crosshair turns red and
+  the chip reads "Laser paused: person").
+- Aiming uses the same closed loop as play: the servos step until the dot
+  the camera sees sits on the touch point.
+- Time spent aiming by hand during a game shows as "By hand" in the game's
+  mode mix.
 
 ## Game stats
 
@@ -73,7 +91,7 @@ games with under 5 s of play are not kept. For each game it records:
 | Cat active | share of the time the cat was moving rather than sitting or watching |
 | Engagement | the chase behaviours' engagement score, averaged over chase time |
 | Laser on | time the laser was enabled |
-| Mode mix | time in each mode: circling, stare & dart, zig-zag, pause, bait, waiting |
+| Mode mix | time in each mode: circling, stare & dart, zig-zag, pause, bait, waiting, by hand |
 | Started by / ended | a cat or a wave; cat left, play turned off, camera lost, stopped |
 
 Main menu > Game history lists today's total and the last 100 games (newest
@@ -110,12 +128,13 @@ make sim-check                # 40 s scripted run, no window, prints a summary
 | `w` | person waves (wake gesture) |
 | `x` | stall the camera (deadman) |
 | drag the cat | move it by hand |
-| click the screen panel | touch |
+| click or drag on the screen panel | touch (drag on the live view to aim the laser) |
 | `q` / Esc | quit |
 
 `--headless --seconds N --snapshots DIR` runs the scripted scenario (cat
 plays, person arrives, cat leaves so bait mode starts, person waves, room
-empties, plus a knob walk through the menus and game history) and saves the
+empties, plus a knob walk through the menus and game history and a finger
+dragged across the live view) and saves the
 camera view and screen side by side every 2 s (`--snapshot-every S`).
 Interactive runs keep settings in `gatoino-sim.conf` and games in
 `gatoino-sim-history.csv`; headless runs only use files named with
@@ -164,9 +183,10 @@ catches, to compare with the game stats.
 2. **Inference worker**: letterbox the newest frame, run the NPU, decode cats
    and people, publish them under a mutex.
 
-Safety: the laser is only on in `PLAY` with someone in the room; if the camera
-stalls for more than 2 s the deadman centres the servos and cuts the rails and
-laser until frames return.
+Safety: the laser is only on in `PLAY` with someone in the room, or while
+someone aims it by touch (and then not on a person's head or upper body); if
+the camera stalls for more than 2 s the deadman centres the servos and cuts
+the rails and laser until frames return.
 
 ## Hardware: Gatoino v4 hat on a Radxa Cubie A7Z
 

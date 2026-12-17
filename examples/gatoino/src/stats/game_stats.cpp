@@ -182,6 +182,7 @@ GameActivity game_activity_for(const char *algo, enum SupervisorState state) {
     if (strcmp(a, "zigzag_retreat") == 0) return GAME_ACTIVITY_ZIGZAG;
     if (strcmp(a, "calm_pause") == 0) return GAME_ACTIVITY_PAUSE;
     if (strcmp(a, "bait") == 0) return GAME_ACTIVITY_BAIT;
+    if (strncmp(a, "manual", 6) == 0) return GAME_ACTIVITY_MANUAL;
     (void)state;
     return GAME_ACTIVITY_WAITING;
 }
@@ -194,6 +195,7 @@ const char *game_activity_label(GameActivity activity) {
         case GAME_ACTIVITY_PAUSE: return "Pause";
         case GAME_ACTIVITY_BAIT: return "Bait";
         case GAME_ACTIVITY_WAITING: return "Waiting";
+        case GAME_ACTIVITY_MANUAL: return "By hand";
         default: return "?";
     }
 }

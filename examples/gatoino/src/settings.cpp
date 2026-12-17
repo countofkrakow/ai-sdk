@@ -20,6 +20,8 @@ const SettingDef kSettings[] = {
 
     {"laser.brightness_percent", "Laser", "Brightness", SETTING_UINT, CFG(laser.brightness_percent),
      0, 100, 10, 0, "%", NULL, false},
+    {"laser.touch_hold_sec", "Laser", "Touch hold", SETTING_DOUBLE, CFG(laser.touch_hold_sec),
+     0, 30, 1, 0, "s", NULL, false},
 
     {"servo.tracking_gain", "Motion", "Tracking gain", SETTING_FLOAT, CFG(servo.tracking_gain),
      2, 40, 1, 0, "", NULL, false},

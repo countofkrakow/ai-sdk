@@ -25,7 +25,8 @@ enum GameActivity {
     GAME_ACTIVITY_PAUSE = 3,       // chase: "calm_pause"
     GAME_ACTIVITY_BAIT = 4,        // bait: luring a cat that left
     GAME_ACTIVITY_WAITING = 5,     // in play, but no cat to chase this tick
-    GAME_ACTIVITY_COUNT = 6,
+    GAME_ACTIVITY_MANUAL = 6,      // someone aiming the laser by touch
+    GAME_ACTIVITY_COUNT = 7,
 };
 
 enum GameEndReason {

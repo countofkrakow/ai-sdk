@@ -187,26 +187,33 @@ public:
     bool poll_input(InputEvent &event) override {
         // Scripted knob walk through the menus: open Settings > Motion, edit
         // tracking gain, toggle play mode off (ends the first game) and on,
-        // close its summary, visit the live view, then browse Game history.
-        struct Step { double t; InputEventType type; int delta; };
+        // close its summary, visit the live view, browse Game history, then
+        // aim the laser by dragging a finger across the live view.
+        struct Step { double t; InputEventType type; int delta; int x; int y; };
         static const Step kKnob[] = {
-            {3.0, INPUT_CLICK, 0},  {3.4, INPUT_ROTATE, 5}, {3.8, INPUT_CLICK, 0},
-            {4.2, INPUT_ROTATE, 2}, {4.6, INPUT_CLICK, 0},  {5.0, INPUT_ROTATE, 1},
-            {5.4, INPUT_CLICK, 0},  {5.8, INPUT_ROTATE, 4}, {6.2, INPUT_CLICK, 0},
-            {6.6, INPUT_BACK, 0},   {7.0, INPUT_BACK, 0},   {7.4, INPUT_ROTATE, -2},
-            {7.8, INPUT_CLICK, 0},  {10.0, INPUT_CLICK, 0}, {10.4, INPUT_BACK, 0},
-            {12.0, INPUT_CLICK, 0}, {12.4, INPUT_ROTATE, 1}, {14.0, INPUT_ROTATE, 1},
-            {16.0, INPUT_CLICK, 0}, {16.4, INPUT_ROTATE, 2}, {16.8, INPUT_CLICK, 0},
-            {17.2, INPUT_ROTATE, 2}, {17.6, INPUT_CLICK, 0}, {18.6, INPUT_ROTATE, 1},
-            {19.6, INPUT_CLICK, 0}, {20.0, INPUT_BACK, 0},   {20.4, INPUT_BACK, 0},
+            {3.0, INPUT_CLICK, 0, 0, 0},  {3.4, INPUT_ROTATE, 5, 0, 0}, {3.8, INPUT_CLICK, 0, 0, 0},
+            {4.2, INPUT_ROTATE, 2, 0, 0}, {4.6, INPUT_CLICK, 0, 0, 0},  {5.0, INPUT_ROTATE, 1, 0, 0},
+            {5.4, INPUT_CLICK, 0, 0, 0},  {5.8, INPUT_ROTATE, 4, 0, 0}, {6.2, INPUT_CLICK, 0, 0, 0},
+            {6.6, INPUT_BACK, 0, 0, 0},   {7.0, INPUT_BACK, 0, 0, 0},   {7.4, INPUT_ROTATE, -2, 0, 0},
+            {7.8, INPUT_CLICK, 0, 0, 0},  {10.0, INPUT_CLICK, 0, 0, 0}, {10.4, INPUT_BACK, 0, 0, 0},
+            {12.0, INPUT_CLICK, 0, 0, 0}, {12.4, INPUT_ROTATE, 1, 0, 0}, {14.0, INPUT_ROTATE, 1, 0, 0},
+            {16.0, INPUT_CLICK, 0, 0, 0}, {16.4, INPUT_ROTATE, 2, 0, 0}, {16.8, INPUT_CLICK, 0, 0, 0},
+            {17.2, INPUT_ROTATE, 2, 0, 0}, {17.6, INPUT_CLICK, 0, 0, 0}, {18.6, INPUT_ROTATE, 1, 0, 0},
+            {19.6, INPUT_CLICK, 0, 0, 0}, {20.0, INPUT_BACK, 0, 0, 0},   {20.4, INPUT_BACK, 0, 0, 0},
+            {22.0, INPUT_ROTATE, 1, 0, 0},
+            {22.5, INPUT_TOUCH_DOWN, 0, 80, 230},  {23.0, INPUT_TOUCH_MOVE, 0, 160, 200},
+            {23.5, INPUT_TOUCH_MOVE, 0, 240, 170}, {24.0, INPUT_TOUCH_MOVE, 0, 320, 150},
+            {24.5, INPUT_TOUCH_MOVE, 0, 400, 180}, {25.0, INPUT_TOUCH_UP, 0, 400, 180},
+            {29.0, INPUT_ROTATE, 1, 0, 0},
         };
         const double t = monotonic_time_sec() - start_sec_;
         if (knob_index_ >= sizeof(kKnob) / sizeof(kKnob[0]) || t < kKnob[knob_index_].t) return false;
         event.type = kKnob[knob_index_].type;
         event.delta = kKnob[knob_index_].delta;
-        event.x = 0;
-        event.y = 0;
-        fprintf(stderr, "SIM t=%.1fs: knob %s %d\n", t, input_event_name(event.type), event.delta);
+        event.x = kKnob[knob_index_].x;
+        event.y = kKnob[knob_index_].y;
+        fprintf(stderr, "SIM t=%.1fs: input %s %d (%d,%d)\n", t, input_event_name(event.type), event.delta,
+                event.x, event.y);
         knob_index_++;
         return true;
     }
