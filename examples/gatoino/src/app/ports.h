@@ -35,6 +35,13 @@ public:
     virtual bool present(const cv::Mat &debug_view, const cv::Mat &screen) = 0;
     // Pops the next pending input event; false when there is none.
     virtual bool poll_input(InputEvent &event) = 0;
+    // True for a frontend that shows the camera view in a panel of its own
+    // (the simulators). The toy's status page then leaves out its live
+    // picture, so the live feed shows once: beside the menus, or on its own
+    // while the toy's live view is open.
+    virtual bool shows_camera() const { return false; }
+    // Called each tick before present(): whether the toy's live view is open.
+    virtual void set_live_view_open(bool open) { (void)open; }
 };
 
 #endif

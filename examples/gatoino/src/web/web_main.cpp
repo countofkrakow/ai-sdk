@@ -65,11 +65,22 @@ EM_JS(void, draw_rgba, (int which, const unsigned char *pixels, int width, int h
 class WebFrontend : public Frontend {
 public:
     explicit WebFrontend(bool persist)
-        : persist_(persist), last_tick_end_sec_(monotonic_time_sec()), last_persist_sec_(last_tick_end_sec_) {}
+        : persist_(persist), live_view_(false), last_tick_end_sec_(monotonic_time_sec()),
+          last_persist_sec_(last_tick_end_sec_) {}
+
+    // The page shows the camera as the live feed: beside the toy's screen
+    // while that shows its menus, and alone, full size, while the toy's
+    // live view is open.
+    bool shows_camera() const override { return true; }
+    void set_live_view_open(bool open) override {
+        if (open == live_view_) return;
+        live_view_ = open;
+        EM_ASM({ if (Module.gatoinoLiveView) Module.gatoinoLiveView($0); }, open ? 1 : 0);
+    }
 
     bool present(const cv::Mat &debug_view, const cv::Mat &screen) override {
         draw(0, debug_view);
-        draw(1, screen);
+        if (!live_view_) draw(1, screen);
 
         const double now = monotonic_time_sec();
         if (persist_ && now - last_persist_sec_ >= kPersistEverySec) {
@@ -108,6 +119,7 @@ private:
     }
 
     bool persist_;
+    bool live_view_;
     double last_tick_end_sec_;
     double last_persist_sec_;
     cv::Mat rgba_camera_;

@@ -67,10 +67,15 @@ class DesktopFrontend : public Frontend {
 public:
     explicit DesktopFrontend(SimWorld *world)
         : world_(world), dragging_(false), aiming_(false), touching_(false), window_seen_(false),
-          debug_width_(640) {
+          live_view_(false), debug_width_(640) {
         cv::namedWindow(kWindow, cv::WINDOW_AUTOSIZE);
         cv::setMouseCallback(kWindow, &DesktopFrontend::on_mouse, this);
     }
+
+    // The camera view is the live feed: next to the toy's screen while that
+    // shows its menus, and alone while the toy's live view is open.
+    bool shows_camera() const override { return true; }
+    void set_live_view_open(bool open) override { live_view_ = open; }
 
     bool present(const cv::Mat &debug_view, const cv::Mat &screen) override {
         debug_width_ = debug_view.cols;
@@ -83,7 +88,17 @@ public:
                  world_->camera_stalled() ? "  CAMERA STALLED" : "");
         cv::putText(view, line, cv::Point(8, view.rows - 10), cv::FONT_HERSHEY_SIMPLEX, 0.5,
                     cv::Scalar(30, 30, 30), 1);
-        cv::imshow(kWindow, compose(view, screen));
+        if (live_view_) {
+            const char *hint = "LIVE VIEW   Esc/b or a/d: back to the menu";
+            const cv::Size ts = cv::getTextSize(hint, cv::FONT_HERSHEY_SIMPLEX, 0.5, 1, NULL);
+            const cv::Point at(view.cols - ts.width - 10, 22);
+            cv::rectangle(view, cv::Rect(at.x - 6, at.y - ts.height - 6, ts.width + 12, ts.height + 12),
+                          cv::Scalar(43, 35, 31), cv::FILLED);
+            cv::putText(view, hint, at, cv::FONT_HERSHEY_SIMPLEX, 0.5, cv::Scalar(239, 234, 232), 1, cv::LINE_AA);
+            cv::imshow(kWindow, view);
+        } else {
+            cv::imshow(kWindow, compose(view, screen));
+        }
 
         const int key = cv::waitKeyEx(1);
         // Closing the window quits (once the backend has reported it visible,
@@ -148,8 +163,8 @@ private:
             return;
         }
 
-        // Right-hand panel: the hat's touchscreen.
-        if (x >= self->debug_width_ || self->touching_) {
+        // Right-hand panel: the hat's touchscreen (hidden in the live view).
+        if ((x >= self->debug_width_ && !self->live_view_) || self->touching_) {
             const int sx = (int)((x - self->debug_width_) / kScreenScale);
             const int sy = (int)(y / kScreenScale);
             if (event == cv::EVENT_LBUTTONDOWN && x >= self->debug_width_) {
@@ -186,6 +201,7 @@ private:
     bool aiming_;
     bool touching_;
     bool window_seen_;
+    bool live_view_;
     int debug_width_;
     std::deque<InputEvent> pending_;
 };
@@ -197,7 +213,11 @@ public:
     HeadlessFrontend(SimWorld *world, double seconds, const char *snapshot_dir, double snapshot_every)
         : world_(world), seconds_(seconds), snapshot_dir_(snapshot_dir), snapshot_every_(snapshot_every),
           start_sec_(monotonic_time_sec()), next_snapshot_sec_(0.0), script_step_(0),
-          knob_index_(0) {}
+          knob_index_(0), live_view_(false) {}
+
+    // Snapshots look like the desktop window.
+    bool shows_camera() const override { return true; }
+    void set_live_view_open(bool open) override { live_view_ = open; }
 
     bool present(const cv::Mat &debug_view, const cv::Mat &screen) override {
         const double t = monotonic_time_sec() - start_sec_;
@@ -205,7 +225,7 @@ public:
         if (snapshot_dir_ != NULL && t >= next_snapshot_sec_) {
             char path[512];
             snprintf(path, sizeof(path), "%s/sim_%05.1fs.png", snapshot_dir_, t);
-            cv::imwrite(path, compose(debug_view, screen));
+            cv::imwrite(path, live_view_ ? debug_view : compose(debug_view, screen));
             next_snapshot_sec_ += snapshot_every_;
         }
         return t < seconds_;
@@ -215,8 +235,9 @@ public:
         // Scripted knob walk through the menus: open Settings > Motion, edit
         // tracking gain, toggle play off (ends the first game) and on, close
         // its summary, visit the live view, browse Game history, aim the
-        // laser by dragging a finger across the live view, then open Game
-        // modes, pin Circling and look at its settings.
+        // laser by dragging a finger across the live view, aim it again from
+        // the camera view while a menu opens, then open Game modes, pin
+        // Circling and look at its settings.
         struct Step { double t; InputEventType type; int delta; int x; int y; };
         static const Step kKnob[] = {
             {3.0, INPUT_CLICK, 0, 0, 0},  {3.4, INPUT_ROTATE, 6, 0, 0}, {3.8, INPUT_CLICK, 0, 0, 0},
@@ -233,6 +254,8 @@ public:
             {23.5, INPUT_TOUCH_MOVE, 0, 240, 170}, {24.0, INPUT_TOUCH_MOVE, 0, 320, 150},
             {24.5, INPUT_TOUCH_MOVE, 0, 400, 180}, {25.0, INPUT_TOUCH_UP, 0, 400, 180},
             {29.0, INPUT_ROTATE, 1, 0, 0},
+            {29.3, INPUT_AIM_DOWN, 0, 600, 60}, {29.6, INPUT_AIM_MOVE, 0, 560, 90},
+            {29.9, INPUT_AIM_MOVE, 0, 520, 120}, {30.2, INPUT_AIM_UP, 0, 520, 120},
             {30.0, INPUT_CLICK, 0, 0, 0}, {30.4, INPUT_ROTATE, 2, 0, 0}, {30.8, INPUT_CLICK, 0, 0, 0},
             {31.2, INPUT_ROTATE, 1, 0, 0}, {31.6, INPUT_CLICK, 0, 0, 0}, {32.0, INPUT_ROTATE, 4, 0, 0},
             {32.4, INPUT_CLICK, 0, 0, 0}, {32.8, INPUT_ROTATE, 2, 0, 0}, {33.6, INPUT_BACK, 0, 0, 0},
@@ -279,6 +302,7 @@ private:
     double next_snapshot_sec_;
     int script_step_;
     size_t knob_index_;
+    bool live_view_;
 };
 
 static void print_usage(const char *argv0) {
