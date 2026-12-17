@@ -1,7 +1,10 @@
 #ifndef GATOINO_SIM_REPLAY_H_
 #define GATOINO_SIM_REPLAY_H_
 
+#include <stdint.h>
+
 #include <atomic>
+#include <mutex>
 #include <string>
 #include <vector>
 
@@ -33,6 +36,8 @@ public:
     int set_laser(bool) override { return 0; }
 
     // Detector for the inference worker: what the toy detected at this frame.
+    // The worker runs behind read(), so the frame is matched to its row by a
+    // fingerprint rather than taken as the row read() is on now.
     static int detect(void *user, const cv::Mat &frame, Yolov5CatTrackInfo *track,
                       Yolov5SceneDetections *scene);
 
@@ -44,6 +49,7 @@ public:
 
 private:
     void advance_to(size_t index);
+    int row_of(const cv::Mat &frame) const;
 
     const Clip *clip_;
     const GatoinoConfig *config_;
@@ -51,6 +57,13 @@ private:
     double start_sec_;
     size_t index_;
     std::atomic<int> shared_index_;
+    // The rows of the frames read() served lately, by fingerprint.
+    static const int kRecent = 64;
+    mutable std::mutex recent_mutex_;
+    uint64_t recent_print_[kRecent];
+    int recent_row_[kRecent];
+    int recent_next_;
+    int recent_count_;
     int loops_;
     cv::Mat frame_;
     LaserDotObservation seen_;

@@ -9,14 +9,37 @@
 
 #include "util/common.h"
 
+namespace {
+
+// A hash of every pixel. The simulator's own clips are drawn, not filmed, so
+// frames can differ by a few pixels only: a sample would miss that.
+uint64_t frame_fingerprint(const cv::Mat &m) {
+    uint64_t h = 0x9E3779B97F4A7C15ull ^ ((uint64_t)m.cols << 32) ^ ((uint64_t)m.rows << 8) ^ (uint64_t)m.type();
+    const size_t row_bytes = (size_t)m.cols * m.elemSize();
+    for (int y = 0; y < m.rows; ++y) {
+        const uchar *p = m.ptr<uchar>(y);
+        size_t i = 0;
+        for (; i + 8 <= row_bytes; i += 8) {
+            uint64_t v;
+            memcpy(&v, p + i, 8);
+            h = (h ^ v) * 0xff51afd7ed558ccdull;
+            h ^= h >> 33;
+        }
+        for (; i < row_bytes; ++i) h = (h ^ p[i]) * 0x100000001b3ull;
+    }
+    return h;
+}
+
+}  // namespace
+
 ReplaySource::ReplaySource(const Clip *clip, const GatoinoConfig *config)
     : clip_(clip), config_(config), labels_(clip_labels(*clip)), start_sec_(monotonic_time_sec()),
-      index_((size_t)-1), shared_index_(0), loops_(0), scored_with_(config->dot) {
+      index_((size_t)-1), shared_index_(0), recent_next_(0), recent_count_(0), loops_(0),
+      scored_with_(config->dot) {
     seen_.detected = 0;
     seen_.center = cv::Point2f(0.0f, 0.0f);
     seen_.area = 0.0f;
-    cv::Point2f unused;
-    score_.calibrated = clip_expected_dot(*clip, clip->rows[0], &unused);
+    score_.calibrated = clip->calibrated;
 }
 
 void ReplaySource::advance_to(size_t index) {
@@ -29,6 +52,13 @@ void ReplaySource::advance_to(size_t index) {
         f = cv::Mat(clip_->size, CV_8UC3, cv::Scalar(0, 0, 0));
     }
     frame_ = f;
+    {
+        std::lock_guard<std::mutex> lock(recent_mutex_);
+        recent_print_[recent_next_] = frame_fingerprint(frame_);
+        recent_row_[recent_next_] = (int)index;
+        recent_next_ = (recent_next_ + 1) % kRecent;
+        if (recent_count_ < kRecent) recent_count_++;
+    }
 
     // Score the finder as it is now; a settings change starts a new count.
     if (memcmp(&scored_with_, &config_->dot, sizeof(scored_with_)) != 0) {
@@ -63,11 +93,20 @@ bool ReplaySource::read(cv::Mat &frame) {
     return true;
 }
 
+int ReplaySource::row_of(const cv::Mat &frame) const {
+    const uint64_t print = frame_fingerprint(frame);
+    std::lock_guard<std::mutex> lock(recent_mutex_);
+    for (int k = 1; k <= recent_count_; ++k) {   // newest first
+        const int slot = (recent_next_ - k + kRecent) % kRecent;
+        if (recent_print_[slot] == print) return recent_row_[slot];
+    }
+    return shared_index_.load();   // not a frame read() served lately: take the current row
+}
+
 int ReplaySource::detect(void *user, const cv::Mat &frame, Yolov5CatTrackInfo *track,
                          Yolov5SceneDetections *scene) {
-    (void)frame;
     ReplaySource *self = (ReplaySource *)user;
-    const ClipRow &row = self->clip_->rows[(size_t)self->shared_index_.load()];
+    const ClipRow &row = self->clip_->rows[(size_t)self->row_of(frame)];
     memset(track, 0, sizeof(*track));
     memset(scene, 0, sizeof(*scene));
     if (row.has_scene) *scene = row.scene;

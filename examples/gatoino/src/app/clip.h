@@ -27,6 +27,10 @@
  *   calibration X_PER_DEG Y_PER_DEG CENTER_X CENTER_Y     (as in the settings)
  *   dot_finder SAT BRIGHT HUE MIN_AREA MAX_AREA ROUND RED  (as recorded)
  *   f FRAME T PAN TILT LASER STATE DOT DOT_X DOT_Y CATS [CONF X Y W H]... PEOPLE [CONF X Y W H]...
+ *
+ * A calibration line applies to the f lines after it. The recorder writes a
+ * new one between f lines when the aim is calibrated (or recalibrated) while
+ * recording, as happens when Calibrate aim runs during a clip.
  */
 
 struct ClipRow {
@@ -40,14 +44,15 @@ struct ClipRow {
     cv::Point2f dot_at;
     bool has_scene;                 // detections were recent
     Yolov5SceneDetections scene;
+    CalibrationConfig calibration;  // the toy's aim calibration at this frame (zero: none yet)
 };
 
 struct Clip {
     std::string dir;
     cv::Size size;
-    CalibrationConfig calibration;
     DotFinderConfig finder;         // the toy's dot finder settings while recording
     std::vector<ClipRow> rows;
+    bool calibrated = false;        // some rows have a calibration, so dot positions can be checked
 
     std::string frame_path(int frame) const;
     double seconds() const { return rows.empty() ? 0.0 : rows.back().t; }
@@ -59,6 +64,7 @@ bool clip_load(const std::string &dir, Clip *clip, std::string *error);
 // Writers used by the recorder.
 void clip_write_header(FILE *f, const cv::Size &size, const CalibrationConfig &calibration,
                        const DotFinderConfig &finder);
+std::string clip_format_calibration(const CalibrationConfig &calibration);
 std::string clip_format_row(int frame, double t, const ClipTick &tick);
 std::string clip_frame_name(int frame);
 
@@ -73,7 +79,7 @@ enum ClipLabel { CLIP_SKIP = -1, CLIP_LASER_OFF = 0, CLIP_LASER_ON = 1 };
 // One label per row: steady on, steady off, or skipped (just switched, or
 // aimed outside the picture).
 std::vector<int> clip_labels(const Clip &clip);
-// Where the dot should be for this row; false when the clip has no calibration.
+// Where the dot should be for this row; false when the row has no calibration.
 bool clip_expected_dot(const Clip &clip, const ClipRow &row, cv::Point2f *at);
 // How far from the expected spot a found dot may be and still count.
 float clip_near_radius(const Clip &clip);
