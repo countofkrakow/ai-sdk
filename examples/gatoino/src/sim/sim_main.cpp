@@ -261,6 +261,7 @@ int main(int argc, char **argv) {
     const char *snapshot_dir = NULL;
     double snapshot_every = 2.0;
     int brightness_arg = -1;
+    bool analog_arg = false;
     bool config_given = false;
     bool history_given = false;
     unsigned int seed = (unsigned int)time(NULL);
@@ -290,7 +291,7 @@ int main(int argc, char **argv) {
             config.history_path = strcmp(path, "none") == 0 ? NULL : path;
             history_given = true;
         } else if (strcmp(arg, "--analog") == 0) {
-            config.servo.analog_mode = true;
+            analog_arg = true;
         } else if (strcmp(arg, "--seed") == 0 && i + 1 < argc) {
             seed = (unsigned int)strtoul(argv[++i], NULL, 10);
         } else if (strcmp(arg, "--brightness") == 0 && i + 1 < argc) {
@@ -306,7 +307,9 @@ int main(int argc, char **argv) {
     if (!config_given) config.settings_path = headless ? NULL : "gatoino-sim.conf";
     if (!history_given) config.history_path = headless ? NULL : "gatoino-sim-history.csv";
     if (settings_load(&config, config.settings_path) < 0) return -1;
-    if (brightness_arg >= 0) config.laser.brightness_percent = (unsigned int)brightness_arg;  // CLI wins
+    // CLI flags win over the settings file.
+    if (brightness_arg >= 0) config.laser.brightness_percent = (unsigned int)brightness_arg;
+    if (analog_arg) config.servo.analog_mode = true;
 
     srand(seed);
     fprintf(stderr, "Gatoino sim: seed=%u %s\n", seed, headless ? "headless" : "interactive");
