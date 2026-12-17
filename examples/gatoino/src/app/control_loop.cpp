@@ -13,6 +13,8 @@
 #include "behavior/servo_tracking.h"
 #include "behavior/supervisor.h"
 #include "behavior/wave_detector.h"
+#include "stats/game_history.h"
+#include "stats/game_stats.h"
 #include "ui/debug_view.h"
 #include "ui/ui.h"
 #include "util/common.h"
@@ -53,6 +55,22 @@ static int inference_divider_for_state(enum SupervisorState state, const LoopCon
     }
 }
 
+// A game ended: log it, keep it in the history file and show the summary.
+static void record_game(const GameSummary &game, GameHistory *history, const GatoinoConfig *config,
+                        Ui *ui, double now_sec) {
+    char dur[16];
+    format_game_duration(game.play_sec, dur, sizeof(dur));
+    fprintf(stderr,
+            "Game over: played %s, %d catches, %d pounces, cat active %.0f%%, engagement %.0f%%, "
+            "ended: %s\n",
+            dur, game.catches, game.pounces,
+            game.cat_seen_sec > 0.0 ? 100.0 * game.cat_active_sec / game.cat_seen_sec : 0.0,
+            100.0 * game.engagement_avg, game_end_reason_label(game.end_reason));
+    history->add(game);
+    if (config->history_path != NULL) history->save(config->history_path);
+    if (ui != NULL) ui->show_game_over(game, now_sec);
+}
+
 // Feeds pending input to the UI, draws it and hands both views to the
 // frontend. Returns false when the frontend asks to quit.
 static bool update_frontend(Frontend &frontend, Ui &ui, const UiStatus &status,
@@ -76,7 +94,11 @@ int run_control_loop(GatoinoConfig *config,
     // every tick rather than cached.
     const LoopConfig *loop = &config->loop;
     unsigned int laser_pwm_tick = 0;
-    Ui ui(config, monotonic_time_sec());
+    GameHistory history;
+    history.load(config->history_path);
+    GameTracker games;
+    GameSummary finished_game;
+    Ui ui(config, &history, monotonic_time_sec());
     cv::Mat last_debug_view(480, 640, CV_8UC3, cv::Scalar(0, 0, 0));
 
     ServoState servo_state = {0.0f, 0.0f};
@@ -103,10 +125,13 @@ int run_control_loop(GatoinoConfig *config,
                 inference_worker_invalidate(worker);
                 reset_behavior_state(&behavior, config, monotonic_time_sec());
                 fprintf(stderr, "Deadman engaged: camera stalled, servo rails powered off.\n");
+                if (games.finish(GAME_END_CAMERA_LOST, &finished_game)) {
+                    record_game(finished_game, &history, config, &ui, monotonic_time_sec());
+                }
             }
             // Keep the screen and knob alive while the camera is gone.
             UiStatus stalled = {supervisor_state_name(supervisor.state), "idle", 0, 0, false, false,
-                                deadman_active != 0, config->play.mode == PLAY_MODE_AUTO};
+                                deadman_active != 0, config->play.mode == PLAY_MODE_AUTO, NULL};
             if (!update_frontend(frontend, ui, stalled, last_debug_view, monotonic_time_sec())) {
                 break;
             }
@@ -230,6 +255,25 @@ int run_control_loop(GatoinoConfig *config,
         actuators.set_laser(laser_on_this_tick);
         laser_pwm_tick = (laser_pwm_tick + 1) % config->laser.pwm_cycle_ticks;
 
+        // ---- play statistics
+        GameTick game_tick;
+        game_tick.now_sec = now_sec;
+        game_tick.state = supervisor.state;
+        game_tick.play_enabled = play_enabled;
+        game_tick.deadman = deadman_active != 0;
+        game_tick.algo = algo_name;
+        game_tick.laser_on = laser_enabled;
+        game_tick.cat = smoothed;
+        game_tick.cats = scene_ptr ? scene_ptr->cat_count : 0;
+        game_tick.people = scene_ptr ? scene_ptr->person_count : 0;
+        game_tick.wave = supervisor.wave_detected != 0;
+        game_tick.laser_detected = stable_laser.detected != 0;
+        game_tick.laser = stable_laser.center;
+        game_tick.engagement = behavior.play.engagement_score;
+        if (games.update(game_tick, &finished_game)) {
+            record_game(finished_game, &history, config, &ui, now_sec);
+        }
+
         fprintf(stderr,
                 "state=%s mode=%s cats=%d humans=%d wave=%d target=(%.1f,%.1f) servo=(%.2f,%.2f)%s\n",
                 supervisor_state_name(supervisor.state),
@@ -248,13 +292,18 @@ int run_control_loop(GatoinoConfig *config,
         UiStatus status = {supervisor_state_name(supervisor.state), algo_name,
                            scene_ptr ? scene_ptr->cat_count : 0,
                            scene_ptr ? scene_ptr->person_count : 0,
-                           laser_enabled, supervisor.wave_detected != 0, false, play_enabled};
+                           laser_enabled, supervisor.wave_detected != 0, false, play_enabled,
+                           games.active() ? &games.current() : NULL};
         if (!update_frontend(frontend, ui, status, last_debug_view, now_sec)) {
             break;
         }
         usleep(loop->loop_sleep_us);
     }
 
+    // Keep a game that was still running when the app was stopped.
+    if (games.finish(GAME_END_STOPPED, &finished_game)) {
+        record_game(finished_game, &history, config, NULL, monotonic_time_sec());
+    }
     return 0;
 }
 

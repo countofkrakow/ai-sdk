@@ -26,6 +26,8 @@ COMMON_SRCS = \
 	src/behavior/wave_detector.cpp \
 	src/behavior/bait.cpp \
 	src/behavior/random_scan.cpp \
+	src/stats/game_stats.cpp \
+	src/stats/game_history.cpp \
 	src/ui/debug_view.cpp \
 	src/ui/ui.cpp
 

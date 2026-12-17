@@ -112,12 +112,14 @@ struct PlayConfig {
 
 struct UiConfig {
     double menu_timeout_sec;              // idle time before menus return to the status screen
+    double summary_sec;                   // how long the game summary stays up; 0 = do not show
 };
 
 struct GatoinoConfig {
     const char *model_path;
     bool servo_test_mode;
     const char *settings_path;            // NULL: do not load or save settings
+    const char *history_path;             // game history CSV; NULL: keep history in memory only
 
     HardwareConfig hardware;
     ServoConfig servo;

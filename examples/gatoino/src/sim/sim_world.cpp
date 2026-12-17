@@ -15,9 +15,10 @@ const float kCatWidth = 150.0f;
 const float kCatHeight = 95.0f;
 const float kWanderSpeed = 45.0f;
 const float kChaseSpeed = 140.0f;
-const float kPounceSpeed = 320.0f;
+const float kPounceSpeed = 750.0f;    // a leap of about one body length in a quarter second
 const float kChaseRadius = 280.0f;
 const float kPounceRadius = 70.0f;
+const float kPinRadius = 18.0f;       // cat centre this close to the dot = caught it
 
 float distance(const cv::Point2f &a, const cv::Point2f &b) {
     const float dx = a.x - b.x;
@@ -60,6 +61,8 @@ SimWorld::SimWorld(int width, int height, unsigned int seed)
       cat_mode_(SIM_CAT_WANDER),
       cat_mode_until_sec_(0.0),
       cat_interest_sec_(12.0),
+      cat_pin_armed_(true),
+      pounce_goal_(0.0f, 0.0f),
       person_visible_(false),
       person_waving_(false),
       camera_stalled_(false) {
@@ -127,7 +130,8 @@ void SimWorld::step(double dt) {
             stats_.laser_near_cat_frames++;
         }
     }
-    if (cat_visible_ && (cat_mode_ == SIM_CAT_CHASE || cat_mode_ == SIM_CAT_POUNCE)) {
+    if (cat_visible_ &&
+        (cat_mode_ == SIM_CAT_CHASE || cat_mode_ == SIM_CAT_POUNCE || cat_mode_ == SIM_CAT_PIN)) {
         stats_.chase_frames++;
     }
 }
@@ -141,6 +145,16 @@ void SimWorld::step_cat(double dt, bool dot_visible, const cv::Point2f &dot) {
     const float dot_dist = dot_visible ? distance(dot, cat_pos_) : 1e9f;
     cv::Point2f goal = cat_waypoint_;
     float speed = kWanderSpeed;
+    float accel = 4.0f;  // velocity blend rate, 1/s
+
+    if (dot_dist > kPinRadius * 2.5f) cat_pin_armed_ = true;
+    if (cat_pin_armed_ && dot_dist < kPinRadius &&
+        (cat_mode_ == SIM_CAT_CHASE || cat_mode_ == SIM_CAT_POUNCE)) {
+        cat_mode_ = SIM_CAT_PIN;
+        cat_mode_until_sec_ = sim_time_sec_ + uniform(0.4f, 1.0f);
+        cat_pin_armed_ = false;
+        stats_.catches++;
+    }
 
     switch (cat_mode_) {
         case SIM_CAT_REST:
@@ -151,9 +165,18 @@ void SimWorld::step_cat(double dt, bool dot_visible, const cv::Point2f &dot) {
             }
             break;
 
+        case SIM_CAT_PIN:
+            speed = 0.0f;
+            accel = 15.0f;
+            if (sim_time_sec_ >= cat_mode_until_sec_) {
+                cat_mode_ = SIM_CAT_CHASE;
+            }
+            break;
+
         case SIM_CAT_POUNCE:
-            goal = dot_visible ? dot : cat_pos_ + cat_vel_;
+            goal = pounce_goal_;
             speed = kPounceSpeed;
+            accel = 14.0f;
             if (sim_time_sec_ >= cat_mode_until_sec_) {
                 cat_mode_ = SIM_CAT_CHASE;
             }
@@ -172,7 +195,11 @@ void SimWorld::step_cat(double dt, bool dot_visible, const cv::Point2f &dot) {
                 cat_mode_until_sec_ = sim_time_sec_ + uniform(3.0f, 7.0f);
             } else if (dot_dist < kPounceRadius && uniform(0.0f, 1.0f) < 2.0f * (float)dt) {
                 cat_mode_ = SIM_CAT_POUNCE;
-                cat_mode_until_sec_ = sim_time_sec_ + 0.35;
+                cat_mode_until_sec_ = sim_time_sec_ + 0.25;
+                // Aim through the dot and land about one body length further on.
+                const cv::Point2f to_dot = dot - cat_pos_;
+                const float n = fmaxf(distance(dot, cat_pos_), 1.0f);
+                pounce_goal_ = cat_pos_ + to_dot * ((n + kCatWidth) / n);
                 stats_.pounces++;
             }
             break;
@@ -199,7 +226,7 @@ void SimWorld::step_cat(double dt, bool dot_visible, const cv::Point2f &dot) {
     if (speed > 0.0f && d > 1.0f) {
         desired = (goal - cat_pos_) * (speed / d);
     }
-    const float blend = fminf(1.0f, (float)dt * 4.0f);
+    const float blend = fminf(1.0f, (float)dt * accel);
     cat_vel_ += (desired - cat_vel_) * blend;
     cat_pos_ += cat_vel_ * (float)dt;
     cat_pos_.x = clampf(cat_pos_.x, kCatWidth * 0.5f, width_ - kCatWidth * 0.5f);
@@ -303,6 +330,7 @@ const char *SimWorld::cat_mode_name() {
         case SIM_CAT_CHASE: return "chase";
         case SIM_CAT_POUNCE: return "pounce";
         case SIM_CAT_REST: return "rest";
+        case SIM_CAT_PIN: return "caught it";
         default: return "?";
     }
 }
