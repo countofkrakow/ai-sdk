@@ -1,18 +1,11 @@
-#include "play_algorithms.h"
+#include "behavior/play_algorithms.h"
 
 #include <float.h>
 #include <math.h>
 #include <stdlib.h>
 #include <opencv2/imgproc.hpp>
 
-static float clampf_local(float value, float min_v, float max_v) {
-    return (value < min_v) ? min_v : ((value > max_v) ? max_v : value);
-}
-
-static float random_float_range(float min_v, float max_v) {
-    const float r = (float)rand() / (float)RAND_MAX;
-    return min_v + (max_v - min_v) * r;
-}
+#include "util/common.h"
 
 static float point_distance(const cv::Point2f &a, const cv::Point2f &b) {
     float dx = a.x - b.x;
@@ -22,8 +15,8 @@ static float point_distance(const cv::Point2f &a, const cv::Point2f &b) {
 
 static cv::Point2f clamp_point_to_frame(const cv::Point2f &p, int frame_w, int frame_h) {
     return cv::Point2f(
-        clampf_local(p.x, 0.0f, (float)frame_w - 1.0f),
-        clampf_local(p.y, 0.0f, (float)frame_h - 1.0f));
+        clampf(p.x, 0.0f, (float)frame_w - 1.0f),
+        clampf(p.y, 0.0f, (float)frame_h - 1.0f));
 }
 
 static int point_in_cat_bbox(const cv::Point2f &p, const Yolov5CatTrackInfo &cat) {
@@ -123,8 +116,8 @@ static cv::Point2f build_oval_target(const Yolov5CatTrackInfo &cat, float phase,
     const float center_x = cat.x + cat.width * 0.5f;
     const float center_y = cat.y + cat.height * 0.5f;
     const float margin_scale = 1.15f;
-    const float rx = clampf_local(cat.width * 0.5f * margin_scale, 12.0f, 140.0f);
-    const float ry = clampf_local(cat.height * 0.5f * margin_scale, 12.0f, 140.0f);
+    const float rx = clampf(cat.width * 0.5f * margin_scale, 12.0f, 140.0f);
+    const float ry = clampf(cat.height * 0.5f * margin_scale, 12.0f, 140.0f);
     return clamp_point_to_frame(cv::Point2f(center_x + rx * cosf(phase), center_y + ry * sinf(phase)), frame_w, frame_h);
 }
 
@@ -139,7 +132,7 @@ static void update_engagement_score(struct CatPlayState *state, const cv::Point2
     float d = point_distance(cat_center, laser);
     float reaction = fabsf(d - state->prev_cat_laser_dist);
     state->prev_cat_laser_dist = d;
-    float signal = clampf_local(reaction / 25.0f, 0.0f, 1.0f);
+    float signal = clampf(reaction / 25.0f, 0.0f, 1.0f);
     state->engagement_score = 0.9f * state->engagement_score + 0.1f * signal;
 }
 
@@ -162,10 +155,10 @@ static void maybe_flip_oval_direction_on_catch(struct CatPlayState *state,
                                                const cv::Point2f &cat_center,
                                                const cv::Point2f &laser,
                                                float dt_sec) {
-    state->oval_direction_cooldown_sec = clampf_local(state->oval_direction_cooldown_sec - dt_sec, 0.0f, 2.0f);
+    state->oval_direction_cooldown_sec = clampf(state->oval_direction_cooldown_sec - dt_sec, 0.0f, 2.0f);
 
     // "Trying to catch" heuristic: laser gets very close to cat center.
-    const float catch_radius = clampf_local(0.18f * (cat.width + cat.height), 10.0f, 42.0f);
+    const float catch_radius = clampf(0.18f * (cat.width + cat.height), 10.0f, 42.0f);
     if (point_distance(cat_center, laser) > catch_radius || state->oval_direction_cooldown_sec > 0.0f) {
         return;
     }
@@ -284,8 +277,8 @@ cv::Point2f build_cat_play_target(
 
     if (state->zigzag_phase == ZIGZAG_SHAKE) {
         state->zigzag_phase_time_sec += dt_sec;
-        const float amp_x = clampf_local(cat.width * 0.45f, 12.0f, 80.0f);
-        const float amp_y = clampf_local(cat.height * 0.18f, 6.0f, 35.0f);
+        const float amp_x = clampf(cat.width * 0.45f, 12.0f, 80.0f);
+        const float amp_y = clampf(cat.height * 0.18f, 6.0f, 35.0f);
         const float t = state->zigzag_phase_time_sec * 8.0f;
         const float saw = (fmodf(t, 2.0f) < 1.0f) ? 1.0f : -1.0f;
         cv::Point2f p(state->zigzag_front_point.x + saw * amp_x,

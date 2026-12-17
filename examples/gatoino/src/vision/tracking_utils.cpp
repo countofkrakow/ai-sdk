@@ -1,12 +1,10 @@
-#include "tracking_utils.h"
+#include "vision/tracking_utils.h"
 
 #include <math.h>
 #include <vector>
 #include <opencv2/imgproc.hpp>
 
-float clampf(float value, float min_v, float max_v) {
-    return (value < min_v) ? min_v : ((value > max_v) ? max_v : value);
-}
+#include "util/common.h"
 
 LaserDotObservation detect_laser_dot(const cv::Mat &frame_bgr) {
     LaserDotObservation observation = {0, cv::Point2f(0.0f, 0.0f), 0.0f};

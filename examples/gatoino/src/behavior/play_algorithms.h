@@ -1,8 +1,8 @@
-#ifndef YOLOV5_PLAY_ALGORITHMS_H_
-#define YOLOV5_PLAY_ALGORITHMS_H_
+#ifndef GATOINO_BEHAVIOR_PLAY_ALGORITHMS_H_
+#define GATOINO_BEHAVIOR_PLAY_ALGORITHMS_H_
 
 #include <opencv2/core.hpp>
-#include "yolov5_post_process.h"
+#include "vision/yolov5_post_process.h"
 
 enum CatPlayAlgorithm {
     CAT_PLAY_OVAL = 0,

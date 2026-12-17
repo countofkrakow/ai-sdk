@@ -1,5 +1,5 @@
-#ifndef YOLOV5_SERVO_CONTROL_H_
-#define YOLOV5_SERVO_CONTROL_H_
+#ifndef GATOINO_HW_SERVO_CONTROL_H_
+#define GATOINO_HW_SERVO_CONTROL_H_
 
 #include <stdbool.h>
 #include <opencv2/core.hpp>
@@ -55,6 +55,8 @@ void update_servo_state(
     const cv::Point2f &target,
     int frame_width,
     int frame_height,
-    float max_step_deg);
+    float max_step_deg,
+    float gain,
+    float limit_deg);
 
 #endif

@@ -1,0 +1,162 @@
+#include "config.h"
+
+#include <errno.h>
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+
+void config_set_defaults(GatoinoConfig *config) {
+    memset(config, 0, sizeof(*config));
+
+    config->model_path = NULL;
+    config->servo_test_mode = false;
+
+    HardwareConfig *hw = &config->hardware;
+    hw->camera_device = "/dev/video0";
+    hw->pan_pwm_chip = 10;
+    hw->pan_pwm_channel = 1;
+    hw->tilt_pwm_chip = 10;
+    hw->tilt_pwm_channel = 2;
+    hw->gpiochip_path = "/dev/gpiochip0";
+    hw->pan_power_gpio_line = 32;   // A7Z pin 29 / PB0
+    hw->tilt_power_gpio_line = 33;  // A7Z pin 30 / PB1
+    hw->laser_gpio_line = 35;       // A7Z pin 31 / PB3
+
+    ServoConfig *servo = &config->servo;
+    servo->analog_mode = false;
+    servo->digital_period_ns = 3003003ULL;  // 333 Hz
+    servo->analog_period_ns = 20000000ULL;  // 50 Hz
+    servo->digital_max_step_deg = 1.0f;
+    servo->analog_max_step_deg = 1.8f;
+    servo->tracking_gain = 16.0f;
+    servo->limit_deg = 45.0f;
+
+    config->laser.brightness_percent = 100;
+    config->laser.pwm_cycle_ticks = 10;
+
+    LoopConfig *loop = &config->loop;
+    loop->control_dt_sec = 0.03f;
+    loop->loop_sleep_us = 30000;
+    loop->camera_deadman_sec = 2.0;
+    loop->inference_divider_idle = 6;
+    loop->inference_divider_detect = 3;
+    loop->inference_divider_active = 1;
+    loop->scene_fresh_idle_sec = 1.0;
+    loop->scene_fresh_active_sec = 0.5;
+
+    config->presence.confirm_frames = 2;
+    config->presence.absent_frames = 8;
+
+    SupervisorConfig *sup = &config->supervisor;
+    sup->detect_confirm_sec = 0.25;
+    sup->detect_timeout_sec = 1.5;
+    sup->wake_timeout_sec = 3.0;
+    sup->bait_window_sec = 60.0;
+    sup->empty_room_timeout_sec = 30.0;
+    sup->disengage_timeout_sec = 10.0;
+    sup->sleep_to_idle_sec = 0.1;
+
+    config->wave.min_motion_fraction = 0.035f;
+    config->wave.flip_window_sec = 1.25;
+    config->wave.flips_to_trigger = 2;
+    config->wave.latch_sec = 1.5;
+
+    config->bait.default_radius_x = 48.0f;
+    config->bait.default_radius_y = 24.0f;
+    config->bait.orbit_speed = 2.8f;
+
+    config->scan.min_speed_deg_per_sec = 8.0f;
+    config->scan.max_speed_deg_per_sec = 30.0f;
+    config->scan.pan_range_deg = 45.0f;
+    config->scan.tilt_range_deg = 30.0f;
+}
+
+static int parse_brightness_percent(const char *arg, unsigned int *brightness_percent) {
+    if (arg == NULL || brightness_percent == NULL) {
+        return -1;
+    }
+
+    errno = 0;
+    char *end = NULL;
+    unsigned long parsed = strtoul(arg, &end, 10);
+    if (errno != 0 || end == arg || *end != '\0' || parsed > 100UL) {
+        return -1;
+    }
+
+    *brightness_percent = (unsigned int)parsed;
+    return 0;
+}
+
+static void print_usage(const char *argv0) {
+    fprintf(stderr,
+            "Usage: %s <nbg> [camera_device] [laser_brightness_percent] [--analog] [--test]\n"
+            "  nbg: path to YOLOv5 .nb model\n"
+            "  camera_device: optional V4L2 node (default: /dev/video0)\n"
+            "  laser_brightness_percent: optional integer 0..100 (default: 100)\n"
+            "  --analog: use 50 Hz PWM timing for analog servos (default: 333 Hz for digital servos)\n"
+            "  --test: run a 3-cycle smooth circular servo test and exit\n",
+            argv0);
+}
+
+int config_parse_args(GatoinoConfig *config, int argc, char **argv) {
+    if (argc < 2) {
+        print_usage(argv[0]);
+        return -1;
+    }
+
+    config->model_path = argv[1];
+
+    int positional_seen = 0;
+    for (int i = 2; i < argc; ++i) {
+        const char *arg = argv[i];
+        if (strcmp(arg, "--test") == 0) {
+            config->servo_test_mode = true;
+            continue;
+        }
+        if (strcmp(arg, "--analog") == 0) {
+            config->servo.analog_mode = true;
+            continue;
+        }
+
+        if (positional_seen == 0) {
+            // Backward compatible: allow <nbg> <brightness> or <nbg> <camera>.
+            if (parse_brightness_percent(arg, &config->laser.brightness_percent) == 0) {
+                positional_seen = 2;
+                continue;
+            }
+            config->hardware.camera_device = arg;
+            positional_seen = 1;
+            continue;
+        }
+
+        if (positional_seen == 1) {
+            if (parse_brightness_percent(arg, &config->laser.brightness_percent) == 0) {
+                positional_seen = 2;
+                continue;
+            }
+
+            fprintf(stderr,
+                    "Invalid laser_brightness_percent '%s'. Expected integer 0..100.\n",
+                    arg);
+            return -1;
+        }
+
+        fprintf(stderr, "Unexpected argument '%s'.\n", arg);
+        return -1;
+    }
+
+    return 0;
+}
+
+unsigned long long config_servo_period_ns(const GatoinoConfig *config) {
+    return config->servo.analog_mode ? config->servo.analog_period_ns : config->servo.digital_period_ns;
+}
+
+unsigned int config_servo_frequency_hz(const GatoinoConfig *config) {
+    const unsigned long long period_ns = config_servo_period_ns(config);
+    return period_ns > 0 ? (unsigned int)(1000000000ULL / period_ns) : 0U;
+}
+
+float config_servo_max_step_deg(const GatoinoConfig *config) {
+    return config->servo.analog_mode ? config->servo.analog_max_step_deg : config->servo.digital_max_step_deg;
+}
