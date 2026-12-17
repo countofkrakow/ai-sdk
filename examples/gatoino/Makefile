@@ -51,6 +51,21 @@ SIM_SRCS = $(COMMON_SRCS) src/sim/sim_world.cpp src/sim/sim_main.cpp
 HOST_CXX ?= g++
 SIM_TARGET = gatoino-sim
 
+# Browser build of the simulator (WebAssembly), for playing it on a web page.
+# Needs Emscripten (em++) and OpenCV core + imgproc built for wasm; see the
+# README's "Browser build" section. Output goes to web-build/.
+EMXX ?= em++
+OPENCV_WASM ?= $(HOME)/opencv-wasm
+WEB_DIR = web-build
+WEB_SRCS = $(filter-out src/vision/inference_worker.cpp,$(COMMON_SRCS)) \
+	src/sim/sim_world.cpp \
+	src/web/inference_worker_web.cpp \
+	src/web/web_main.cpp
+WEB_CXXFLAGS = -std=gnu++17 -O2 -Wall -Wextra -Wno-unused-parameter -Isrc -I$(OPENCV_WASM)/include/opencv4
+WEB_LDFLAGS = -L$(OPENCV_WASM)/lib -L$(OPENCV_WASM)/lib/opencv4/3rdparty \
+	-lopencv_imgproc -lopencv_core -lzlib -lidbfs.js \
+	-sASYNCIFY -sASYNCIFY_STACK_SIZE=65536 -sALLOW_MEMORY_GROWTH -sENVIRONMENT=web
+
 SDK_SRCS = ../libawnn_viplite/awnn_lib.c ../libawnn_viplite/awnn_quantize.c ../libawutils/image_utils.c
 
 SRCS += $(APP_SRCS) $(SDK_SRCS)
@@ -97,10 +112,17 @@ $(SIM_TARGET): $(SIM_SRCS)
 	$(HOST_CXX) -std=gnu++17 -O2 -g -Wall -Wextra -Wno-unused-parameter -Isrc -o $@ $^ $(shell pkg-config --cflags --libs opencv4) -pthread
 
 # Scripted 40 s run of the simulator with no window; prints a summary line.
+web: $(WEB_DIR)/gatoino.js
+
+$(WEB_DIR)/gatoino.js: $(WEB_SRCS) src/web/index.html src/web/catalogue.json
+	mkdir -p $(WEB_DIR)
+	$(EMXX) $(WEB_CXXFLAGS) -o $@ $(WEB_SRCS) $(WEB_LDFLAGS)
+	cp -r src/web/index.html src/web/catalogue.json src/web/listing $(WEB_DIR)/
+
 sim-check: $(SIM_TARGET)
 	./$(SIM_TARGET) --headless --seconds 40 --seed 1
 
 clean:
-	rm -rf $(TARGET) $(SIM_TARGET) *.o *~
+	rm -rf $(TARGET) $(SIM_TARGET) $(WEB_DIR) *.o *~
 
-.PHONY: all install clean sim sim-check
+.PHONY: all install clean sim sim-check web

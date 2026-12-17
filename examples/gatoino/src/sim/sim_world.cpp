@@ -373,8 +373,12 @@ int sim_detect(void *user,
     std::uniform_real_distribution<float> jitter(-3.0f, 3.0f);
     std::uniform_real_distribution<float> unit(0.0f, 1.0f);
 
-    // Roughly the NPU's inference time, so cadence and staleness logic is exercised.
+    // Roughly the NPU's inference time, so cadence and staleness logic is
+    // exercised. The browser build has no threads, so its worker
+    // (web/inference_worker_web.cpp) holds results back instead.
+#ifndef __EMSCRIPTEN__
     usleep(60000);
+#endif
 
     const SimTruth t = world->truth();
     *track = (Yolov5CatTrackInfo){0, 0, 0, 0, 0, 0};
