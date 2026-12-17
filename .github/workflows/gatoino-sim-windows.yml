@@ -65,6 +65,40 @@ jobs:
           grep -q 'SIM SUMMARY' ../sim.log
           ls ../snapshots/*.png > /dev/null
 
+      # The .exe must run on a bare Windows install: no VC++ runtime or
+      # OpenCV DLLs, only DLLs that ship with Windows.
+      - name: Check DLL dependencies
+        shell: pwsh
+        run: |
+          $vs = & "${env:ProgramFiles(x86)}\Microsoft Visual Studio\Installer\vswhere.exe" -latest -products * -property installationPath
+          $dumpbin = Get-ChildItem "$vs\VC\Tools\MSVC\*\bin\Hostx64\x64\dumpbin.exe" | Select-Object -First 1
+          $deps = & $dumpbin.FullName /dependents examples/gatoino/dist/gatoino-sim-windows/gatoino-sim.exe |
+              Where-Object { $_ -match '^\s+\S+\.dll\s*$' } | ForEach-Object { $_.Trim() }
+          Write-Host "gatoino-sim.exe imports: $($deps -join ', ')"
+          $extra = $deps | Where-Object { $_ -match '^(vcruntime|msvcp|concrt|ucrtbase|api-ms-win-crt|opencv)' }
+          if ($extra) { throw "gatoino-sim.exe needs DLLs that are not part of Windows: $($extra -join ', ')" }
+
+      # Opens the real window for a few seconds: it must come up and keep running.
+      - name: Smoke test (interactive window)
+        shell: pwsh
+        working-directory: examples/gatoino/dist
+        run: |
+          $p = Start-Process -FilePath gatoino-sim-windows/gatoino-sim.exe -ArgumentList '--seed', '1' `
+              -RedirectStandardError window.log -PassThru
+          $title = ''
+          for ($i = 0; $i -lt 20 -and -not $p.HasExited; $i++) {
+              Start-Sleep -Milliseconds 500
+              $title = (Get-Process -Id $p.Id -ErrorAction SilentlyContinue).MainWindowTitle
+              if ($title -eq 'Gatoino sim') { break }
+          }
+          Start-Sleep -Seconds 5
+          $alive = -not $p.HasExited
+          if ($alive) { Stop-Process -Id $p.Id -Force; $p.WaitForExit(5000) | Out-Null }
+          Get-Content window.log | Select-Object -First 20
+          if (-not $alive) { throw "gatoino-sim.exe exited early (code $($p.ExitCode))" }
+          if ($title -ne 'Gatoino sim') { throw "the simulator window did not appear (main window title: '$title')" }
+          Write-Host "Window '$title' is up and the simulator is running."
+
       - name: Upload gatoino-sim-windows
         id: upload
         uses: actions/upload-artifact@v6
@@ -81,6 +115,7 @@ jobs:
           path: |
             examples/gatoino/dist/snapshots/
             examples/gatoino/dist/sim.log
+            examples/gatoino/dist/window.log
           retention-days: 14
           if-no-files-found: ignore
 
