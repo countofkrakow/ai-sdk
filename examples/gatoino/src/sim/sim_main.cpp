@@ -194,18 +194,19 @@ public:
 
     bool poll_input(InputEvent &event) override {
         // Scripted knob walk through the menus: open Settings > Motion, edit
-        // tracking gain, toggle play mode off (ends the first game) and on,
-        // close its summary, visit the live view, browse Game history, then
-        // aim the laser by dragging a finger across the live view.
+        // tracking gain, toggle play off (ends the first game) and on, close
+        // its summary, visit the live view, browse Game history, aim the
+        // laser by dragging a finger across the live view, then open Game
+        // modes, pin Circling and look at its settings.
         struct Step { double t; InputEventType type; int delta; int x; int y; };
         static const Step kKnob[] = {
-            {3.0, INPUT_CLICK, 0, 0, 0},  {3.4, INPUT_ROTATE, 5, 0, 0}, {3.8, INPUT_CLICK, 0, 0, 0},
+            {3.0, INPUT_CLICK, 0, 0, 0},  {3.4, INPUT_ROTATE, 6, 0, 0}, {3.8, INPUT_CLICK, 0, 0, 0},
             {4.2, INPUT_ROTATE, 2, 0, 0}, {4.6, INPUT_CLICK, 0, 0, 0},  {5.0, INPUT_ROTATE, 1, 0, 0},
             {5.4, INPUT_CLICK, 0, 0, 0},  {5.8, INPUT_ROTATE, 4, 0, 0}, {6.2, INPUT_CLICK, 0, 0, 0},
-            {6.6, INPUT_BACK, 0, 0, 0},   {7.0, INPUT_BACK, 0, 0, 0},   {7.4, INPUT_ROTATE, -2, 0, 0},
+            {6.6, INPUT_BACK, 0, 0, 0},   {7.0, INPUT_BACK, 0, 0, 0},   {7.4, INPUT_ROTATE, -3, 0, 0},
             {7.8, INPUT_CLICK, 0, 0, 0},  {10.0, INPUT_CLICK, 0, 0, 0}, {10.4, INPUT_BACK, 0, 0, 0},
             {12.0, INPUT_CLICK, 0, 0, 0}, {12.4, INPUT_ROTATE, 1, 0, 0}, {14.0, INPUT_ROTATE, 1, 0, 0},
-            {16.0, INPUT_CLICK, 0, 0, 0}, {16.4, INPUT_ROTATE, 2, 0, 0}, {16.8, INPUT_CLICK, 0, 0, 0},
+            {16.0, INPUT_CLICK, 0, 0, 0}, {16.4, INPUT_ROTATE, 5, 0, 0}, {16.8, INPUT_CLICK, 0, 0, 0},
             {17.2, INPUT_ROTATE, 2, 0, 0}, {17.6, INPUT_CLICK, 0, 0, 0}, {18.6, INPUT_ROTATE, 1, 0, 0},
             {19.6, INPUT_CLICK, 0, 0, 0}, {20.0, INPUT_BACK, 0, 0, 0},   {20.4, INPUT_BACK, 0, 0, 0},
             {22.0, INPUT_ROTATE, 1, 0, 0},
@@ -213,6 +214,10 @@ public:
             {23.5, INPUT_TOUCH_MOVE, 0, 240, 170}, {24.0, INPUT_TOUCH_MOVE, 0, 320, 150},
             {24.5, INPUT_TOUCH_MOVE, 0, 400, 180}, {25.0, INPUT_TOUCH_UP, 0, 400, 180},
             {29.0, INPUT_ROTATE, 1, 0, 0},
+            {30.0, INPUT_CLICK, 0, 0, 0}, {30.4, INPUT_ROTATE, 2, 0, 0}, {30.8, INPUT_CLICK, 0, 0, 0},
+            {31.2, INPUT_ROTATE, 1, 0, 0}, {31.6, INPUT_CLICK, 0, 0, 0}, {32.0, INPUT_ROTATE, 4, 0, 0},
+            {32.4, INPUT_CLICK, 0, 0, 0}, {32.8, INPUT_ROTATE, 2, 0, 0}, {33.6, INPUT_BACK, 0, 0, 0},
+            {34.0, INPUT_BACK, 0, 0, 0},  {34.4, INPUT_BACK, 0, 0, 0},
         };
         const double t = monotonic_time_sec() - start_sec_;
         if (knob_index_ >= sizeof(kKnob) / sizeof(kKnob[0]) || t < kKnob[knob_index_].t) return false;
@@ -364,8 +369,9 @@ int main(int argc, char **argv) {
     const double denom = s.frames > 0 ? (double)s.frames : 1.0;
     fprintf(stderr,
             "SIM SUMMARY frames=%lu laser_on=%.0f%% laser_near_cat=%.0f%% cat_chasing=%.0f%% pounces=%lu "
-            "catches=%lu\n",
+            "catches=%lu dot_on_cat_frames=%lu dot_on_person_frames=%lu\n",
             s.frames, 100.0 * s.laser_on_frames / denom, 100.0 * s.laser_near_cat_frames / denom,
-            100.0 * s.chase_frames / denom, s.pounces, s.catches);
+            100.0 * s.chase_frames / denom, s.pounces, s.catches, s.laser_on_cat_frames,
+            s.laser_on_person_frames);
     return rc;
 }

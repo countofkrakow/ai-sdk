@@ -43,6 +43,10 @@ const SettingDef *settings_find(const char *key);
 
 // Settings groups in menu order; returns the number of groups.
 int settings_groups(const char *const **groups);
+// Groups shown as submenus of Main menu > Game modes, in menu order. Rows
+// whose group is "Game modes" sit in that menu itself.
+int settings_game_groups(const char *const **groups);
+
 // One line describing a settings group, "" if unknown.
 const char *settings_group_help(const char *group);
 

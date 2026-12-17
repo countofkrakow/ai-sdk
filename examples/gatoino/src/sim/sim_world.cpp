@@ -126,6 +126,13 @@ void SimWorld::step(double dt) {
         if (cat_visible_ && distance(dot, cat_pos_) < kCatWidth * 1.5f) {
             stats_.laser_near_cat_frames++;
         }
+        // Same boxes as truth() reports to the fake detector.
+        const cv::Rect2f cat_box(cat_pos_.x - kCatWidth * 0.5f, cat_pos_.y - kCatHeight * 0.5f - 15.0f,
+                                 kCatWidth, kCatHeight);
+        if (cat_visible_ && cat_box.contains(dot)) stats_.laser_on_cat_frames++;
+        const float sway = person_waving_ ? 40.0f * sinf((float)sim_time_sec_ * 2.0f * 3.14159f * 1.6f) : 0.0f;
+        const cv::Rect2f person_box(width_ * 0.82f + sway - 50.0f, height_ * 0.12f + 5.0f, 100.0f, 355.0f);
+        if (person_visible_ && person_box.contains(dot)) stats_.laser_on_person_frames++;
     }
     if (cat_visible_ &&
         (cat_mode_ == SIM_CAT_CHASE || cat_mode_ == SIM_CAT_POUNCE || cat_mode_ == SIM_CAT_PIN)) {

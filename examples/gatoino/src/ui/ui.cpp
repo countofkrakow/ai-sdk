@@ -168,6 +168,7 @@ void Ui::build_menus() {
     const int settings = add_menu("Settings");
     const int info = add_menu("Info");
     history_menu_ = add_menu("Game history");  // filled in each time it opens
+    const int game_modes = build_game_modes_menu();
 
     Item item;
 
@@ -180,10 +181,13 @@ void Ui::build_menus() {
     menus_[root].items.push_back(item);
     item.action = ACTION_NONE;
 
-    item.kind = ITEM_SUBMENU; item.label = "Game history"; item.submenu = history_menu_;
-    item.help = "Past games: play time, catches, pounces and the mix of play modes.";
+    // Game modes up top, showing the mode that runs.
+    item.kind = ITEM_SUBMENU; item.label = "Game modes"; item.submenu = game_modes;
+    item.setting = settings_find("game.mode");
+    item.help = "Which chase games run: rotate through them or pick one, and tune each.";
     menus_[root].items.push_back(item);
     item.submenu = -1;
+    item.setting = NULL;
     item.help.clear();
 
     item.kind = ITEM_SETTING; item.setting = settings_find("play.mode"); item.label = item.setting->label;
@@ -191,6 +195,12 @@ void Ui::build_menus() {
     item.setting = settings_find("laser.brightness_percent"); item.label = "Laser brightness";
     menus_[root].items.push_back(item);
     item.setting = NULL;
+
+    item.kind = ITEM_SUBMENU; item.label = "Game history"; item.submenu = history_menu_;
+    item.help = "Past games: play time, catches, pounces and the mix of play modes.";
+    menus_[root].items.push_back(item);
+    item.submenu = -1;
+    item.help.clear();
 
     item.kind = ITEM_SUBMENU; item.label = "Settings"; item.submenu = settings;
     item.help = "Laser, motion, timing, detection, bait, wave, knob and screen settings.";
@@ -253,6 +263,52 @@ void Ui::build_menus() {
     menus_[info].items.push_back(item);
     item.label = "Camera"; item.info = config_->hardware.camera_device ? config_->hardware.camera_device : "";
     menus_[info].items.push_back(item);
+}
+
+// Main menu > Game modes: its own rows (mode, switch times, rest breaks), then
+// one submenu per mode with its on/off switch and tunables. Each submenu row
+// shows that switch, so the menu reads as a list of what is on.
+int Ui::build_game_modes_menu() {
+    const int menu = add_menu("Game modes");
+    int setting_count = 0;
+    const SettingDef *table = settings_table(&setting_count);
+
+    Item back;
+    back.kind = ITEM_BACK; back.label = "< Back";
+    menus_[menu].items.push_back(back);
+    for (int i = 0; i < setting_count; ++i) {
+        if (strcmp(table[i].group, "Game modes") != 0) continue;
+        Item s;
+        s.kind = ITEM_SETTING;
+        s.label = table[i].label;
+        s.setting = &table[i];
+        menus_[menu].items.push_back(s);
+    }
+
+    const char *const *groups = NULL;
+    const int group_count = settings_game_groups(&groups);
+    for (int g = 0; g < group_count; ++g) {
+        const int sub = add_menu(std::string("Game modes > ") + groups[g]);
+        menus_[sub].items.push_back(back);
+        const SettingDef *toggle = NULL;
+        for (int i = 0; i < setting_count; ++i) {
+            if (strcmp(table[i].group, groups[g]) != 0) continue;
+            if (toggle == NULL && table[i].type == SETTING_BOOL) toggle = &table[i];
+            Item s;
+            s.kind = ITEM_SETTING;
+            s.label = table[i].label;
+            s.setting = &table[i];
+            menus_[sub].items.push_back(s);
+        }
+        Item open;
+        open.kind = ITEM_SUBMENU;
+        open.label = groups[g];
+        open.submenu = sub;
+        open.setting = toggle;
+        open.help = settings_group_help(groups[g]);
+        menus_[menu].items.push_back(open);
+    }
+    return menu;
 }
 
 void Ui::rebuild_history_menu() {
@@ -666,7 +722,7 @@ const char *Ui::activity_label(const UiStatus &s) {
     if (strcmp(a, "bait") == 0) return "Bait: luring the cat";
     if (strcmp(a, "wake_scan") == 0) return "Looking around";
     if (strcmp(a, "manual") == 0) return "Aiming by hand";
-    if (strcmp(a, "manual_person") == 0) return "Laser paused: person";
+    if (strcmp(a, "manual_avoid") == 0) return "Keeping off cat/person";
     const char *st = s.state ? s.state : "";
     if (strcmp(st, "IDLE") == 0) return "Waiting for a cat";
     if (strcmp(st, "DETECT") == 0) return "Something moved...";
@@ -693,14 +749,22 @@ void Ui::draw_status(cv::Mat &screen, const UiStatus &s, const cv::Mat &live_vie
     draw_title_bar(screen, "Gatoino", &s);
 
     const cv::Scalar activity_color = s.deadman ? kBad : (!s.play_enabled ? kWarn : kAccent);
-    text(screen, activity_label(s), cv::Point(14, 82), 0.95, activity_color, 2);
+    text(screen, activity_label(s), cv::Point(14, 76), 0.95, activity_color, 2);
 
+    // Which game mode setting is in force (Main menu > Game modes).
     char line[96];
+    const SettingDef *mode_def = settings_find("game.mode");
+    char mode[48];
+    setting_format(config_, mode_def, mode, sizeof(mode));
+    snprintf(line, sizeof(line), "Game mode: %s%s", mode,
+             config_->game.mode == GAME_MODE_AUTO ? "" : " (fixed)");
+    text(screen, line, cv::Point(14, 104), 0.55, kText, 1);
+
     snprintf(line, sizeof(line), "Cats %d    People %d", s.cats, s.people);
-    text(screen, line, cv::Point(14, 122), 0.6, kText, 1);
-    text(screen, "Laser", cv::Point(14, 156), 0.6, kText, 1);
-    text(screen, s.laser_on ? "ON" : "off", cv::Point(80, 156), 0.6, s.laser_on ? kBad : kDim, s.laser_on ? 2 : 1);
-    if (s.wave) text(screen, "Wave!", cv::Point(150, 156), 0.6, kWarn, 2);
+    text(screen, line, cv::Point(14, 134), 0.6, kText, 1);
+    text(screen, "Laser", cv::Point(14, 164), 0.6, kText, 1);
+    text(screen, s.laser_on ? "ON" : "off", cv::Point(80, 164), 0.6, s.laser_on ? kBad : kDim, s.laser_on ? 2 : 1);
+    if (s.wave) text(screen, "Wave!", cv::Point(150, 164), 0.6, kWarn, 2);
     draw_game_lines(screen, s, 196);
 
     // Live thumbnail, bottom right.
@@ -745,9 +809,9 @@ void Ui::draw_live(cv::Mat &screen, const UiStatus &s, const cv::Mat &live_view)
     // Where the finger is aiming, with a ring that shrinks as the hold runs out.
     cv::Point2f aim;
     if (manual_target(now_sec_, &aim)) {
-        // Red while the laser is paused because the aim point is on a person.
-        const bool paused = s.activity != NULL && strcmp(s.activity, "manual_person") == 0;
-        const cv::Scalar color = paused ? kBad : kAccent;
+        // Yellow while the dot is held off a cat or person short of the aim point.
+        const bool held_off = s.activity != NULL && strcmp(s.activity, "manual_avoid") == 0;
+        const cv::Scalar color = held_off ? kWarn : kAccent;
         const cv::Point c = frame_to_screen(aim);
         cv::circle(screen, c, 14, color, 2, cv::LINE_AA);
         cv::line(screen, c - cv::Point(22, 0), c - cv::Point(8, 0), color, 2, cv::LINE_AA);
@@ -799,6 +863,11 @@ void Ui::draw_menu(cv::Mat &screen) {
         std::string right;
         if (item.kind == ITEM_SUBMENU) {
             right = ">";
+            if (item.setting != NULL) {
+                char buf[48];
+                setting_format(config_, item.setting, buf, sizeof(buf));
+                right = std::string(buf) + "  >";
+            }
         } else if (item.kind == ITEM_SETTING) {
             char buf[48];
             setting_format(config_, item.setting, buf, sizeof(buf));

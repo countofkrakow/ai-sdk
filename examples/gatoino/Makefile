@@ -25,7 +25,9 @@ COMMON_SRCS = \
 	src/behavior/servo_tracking.cpp \
 	src/behavior/wave_detector.cpp \
 	src/behavior/bait.cpp \
+	src/behavior/keep_out.cpp \
 	src/behavior/random_scan.cpp \
+	src/behavior/speed_profile.cpp \
 	src/stats/game_stats.cpp \
 	src/stats/game_history.cpp \
 	src/ui/debug_view.cpp \

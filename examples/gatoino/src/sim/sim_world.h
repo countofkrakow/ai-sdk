@@ -29,6 +29,8 @@ struct SimStats {
     unsigned long frames;
     unsigned long laser_on_frames;
     unsigned long laser_near_cat_frames;  // dot within 1.5 cat widths of the cat
+    unsigned long laser_on_cat_frames;    // dot lit on the cat's box (should stay near 0)
+    unsigned long laser_on_person_frames; // dot lit on the person's box (should stay 0)
     unsigned long chase_frames;           // cat actively chasing the dot
     unsigned long pounces;
     unsigned long catches;                // cat got its paws on the dot
