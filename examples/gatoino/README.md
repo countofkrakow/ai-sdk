@@ -23,6 +23,36 @@ gatoino <model.nb> [camera_device] [laser_brightness_percent] [--analog] [--test
 The CLI is unchanged from the old demo. All other tunables live in
 `src/config.cpp` (`config_set_defaults`) and will become menu settings.
 
+## Screen, knob and settings
+
+The UI is drawn at the hat display's 480x320. Until the SPI display driver
+lands it shows in a "Gatoino screen" window on the device, and as the right
+half of the simulator window.
+
+- **Status screen**: what the toy is doing ("Chase: zig-zag", "Bait: luring
+  the cat", "Waiting for a cat", ...), the supervisor state, cats/people in
+  view, laser on/off and a live thumbnail.
+- **Live view**: the camera with cat/person boxes, the laser dot and the target.
+- **Knob, Prusa style**: on the status screen click opens the menu and
+  turning shows the live view. In menus turn moves, click opens / edits /
+  toggles, long press goes back, and every submenu starts with `< Back`.
+  In the value editor turn changes the value (applied live), click saves,
+  long press cancels. Menus return to the status screen after 30 s idle.
+- **Touch**: tap a row to open it, tap the title bar to go back; the editor
+  has `-` / `OK` / `+` buttons. (Taps on the live view are reserved for
+  steering the laser.)
+
+Main menu: Status screen, Live view, Play mode (Auto / Off), Laser
+brightness, Settings (Laser, Motion, Timing, Detection, Bait, Wave gesture,
+Knob, Screen, Restore defaults), Info.
+
+Settings are saved on every change to `/etc/gatoino/settings.conf`
+(`--config FILE` to move it, `--config none` to disable), one
+`key = value` per line. Startup order is defaults, then that file, then CLI
+flags. Settings marked `*` (analog servos, knob direction and long press)
+take effect after a restart. To add a setting, add a row to the table in
+`src/settings.cpp`; the menu and the file pick it up automatically.
+
 ## Desktop simulator
 
 Everything except the hardware drivers can run on a PC against a simulated
@@ -49,11 +79,15 @@ make sim-check                # 40 s scripted run, no window, prints a summary
 | `w` | person waves (wake gesture) |
 | `x` | stall the camera (deadman) |
 | drag the cat | move it by hand |
+| click the screen panel | touch |
 | `q` / Esc | quit |
 
 `--headless --seconds N --snapshots DIR` runs the scripted scenario (cat
 plays, person arrives, cat leaves so bait mode starts, person waves, room
-empties) and saves the debug view every 2 s. The run ends with a
+empties, plus a knob walk through the menus) and saves the camera view and
+screen side by side every 2 s (`--snapshot-every S`). Interactive runs keep
+settings in `gatoino-sim.conf`; headless runs only use a file named with
+`--config`. The run ends with a
 `SIM SUMMARY` line: laser-on time, time the dot was near the cat, time the
 cat spent chasing, and pounces.
 
@@ -66,6 +100,8 @@ cat spent chasing, and pounces.
 | `src/app/ports.h` | `FrameSource`, `Actuators`, `Frontend`: the loop's only links to the outside world |
 | `src/ui/input.h` | Device-independent input events (knob and touch) |
 | `src/sim/` | Desktop simulator: simulated room, fake detector, keyboard/mouse frontend |
+| `src/ui/ui.{h,cpp}` | 480x320 UI: status, live view, Prusa-style menus, value editor, touch |
+| `src/settings.{h,cpp}` | Table of user-facing settings; menu binding and the settings file |
 | `src/config.{h,cpp}` | `GatoinoConfig`: every tunable with its default, CLI parsing |
 | `src/hw/rig.{h,cpp}` | Laser rig: servos via PCA9685, power rails, laser line; probe, `--test` circles, alignment routine |
 | `src/hw/pca9685.{h,cpp}` | PCA9685 I2C PWM driver |

@@ -29,9 +29,10 @@ public:
 class Frontend {
 public:
     virtual ~Frontend() {}
-    // Shows the debug view for this tick. Returns false when the user asked
-    // to quit.
-    virtual bool present(const cv::Mat &debug_view) = 0;
+    // Shows this tick's output: debug_view is the annotated camera frame,
+    // screen is the 480x320 UI for the hat's display. Returns false when the
+    // user asked to quit.
+    virtual bool present(const cv::Mat &debug_view, const cv::Mat &screen) = 0;
     // Pops the next pending input event; false when there is none.
     virtual bool poll_input(InputEvent &event) = 0;
 };

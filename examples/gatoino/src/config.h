@@ -4,10 +4,10 @@
 /*
  * Every runtime tunable in one place.
  *
- * Defaults reproduce the behaviour of the original examples/yolov5 laser demo
- * exactly. Later phases expose these through the on-device menus and persist
- * them to a config file; for now only the CLI flags listed in
- * config_parse_args() can change them.
+ * Defaults reproduce the behaviour of the original examples/yolov5 laser demo.
+ * The user-facing subset is listed in settings.cpp, which the menus edit and
+ * which is saved to the settings file. Load order at startup: defaults, then
+ * the settings file, then CLI flags.
  */
 
 // Pin map for the Gatoino v4 hat on a Radxa Cubie A7Z. gpiochip0 line
@@ -101,9 +101,23 @@ struct EncoderConfig {
     unsigned int long_press_ms;           // hold time that counts as "back"
 };
 
+enum PlayMode {
+    PLAY_MODE_AUTO = 0,   // supervisor decides when to play
+    PLAY_MODE_OFF = 1,    // laser off, servos centred, still watching
+};
+
+struct PlayConfig {
+    int mode;                             // PlayMode
+};
+
+struct UiConfig {
+    double menu_timeout_sec;              // idle time before menus return to the status screen
+};
+
 struct GatoinoConfig {
     const char *model_path;
     bool servo_test_mode;
+    const char *settings_path;            // NULL: do not load or save settings
 
     HardwareConfig hardware;
     ServoConfig servo;
@@ -115,6 +129,8 @@ struct GatoinoConfig {
     BaitConfig bait;
     ScanConfig scan;
     EncoderConfig encoder;
+    PlayConfig play;
+    UiConfig ui;
 };
 
 void config_set_defaults(GatoinoConfig *config);

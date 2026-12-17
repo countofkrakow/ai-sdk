@@ -14,6 +14,7 @@
 #include "behavior/supervisor.h"
 #include "behavior/wave_detector.h"
 #include "ui/debug_view.h"
+#include "ui/ui.h"
 #include "util/common.h"
 #include "vision/tracking_utils.h"
 
@@ -52,17 +53,31 @@ static int inference_divider_for_state(enum SupervisorState state, const LoopCon
     }
 }
 
-int run_control_loop(const GatoinoConfig *config,
+// Feeds pending input to the UI, draws it and hands both views to the
+// frontend. Returns false when the frontend asks to quit.
+static bool update_frontend(Frontend &frontend, Ui &ui, const UiStatus &status,
+                            const cv::Mat &debug_view, double now_sec) {
+    InputEvent input;
+    while (frontend.poll_input(input)) {
+        ui.handle_input(input, now_sec);
+    }
+    cv::Mat screen;
+    ui.render(screen, status, debug_view, now_sec);
+    return frontend.present(debug_view, screen);
+}
+
+int run_control_loop(GatoinoConfig *config,
                      FrameSource &frames,
                      InferenceWorker *worker,
                      Actuators &actuators,
                      Frontend &frontend,
                      volatile sig_atomic_t *stop_requested) {
+    // The UI edits *config in place on this thread, so values are re-read
+    // every tick rather than cached.
     const LoopConfig *loop = &config->loop;
-    const float servo_max_step_deg = config_servo_max_step_deg(config);
-    const unsigned int laser_pwm_on_ticks =
-        (config->laser.brightness_percent * config->laser.pwm_cycle_ticks) / 100;
     unsigned int laser_pwm_tick = 0;
+    Ui ui(config, monotonic_time_sec());
+    cv::Mat last_debug_view(480, 640, CV_8UC3, cv::Scalar(0, 0, 0));
 
     ServoState servo_state = {0.0f, 0.0f};
     BehaviorState behavior;
@@ -88,6 +103,12 @@ int run_control_loop(const GatoinoConfig *config,
                 inference_worker_invalidate(worker);
                 reset_behavior_state(&behavior, config, monotonic_time_sec());
                 fprintf(stderr, "Deadman engaged: camera stalled, servo rails powered off.\n");
+            }
+            // Keep the screen and knob alive while the camera is gone.
+            UiStatus stalled = {supervisor_state_name(supervisor.state), "idle", 0, 0, false, false,
+                                deadman_active != 0, config->play.mode == PLAY_MODE_AUTO};
+            if (!update_frontend(frontend, ui, stalled, last_debug_view, monotonic_time_sec())) {
+                break;
             }
             usleep(100000);
             continue;
@@ -115,6 +136,10 @@ int run_control_loop(const GatoinoConfig *config,
 
         const double now_sec = monotonic_time_sec();
         const double state_elapsed_sec = now_sec - supervisor.state_since_sec;
+        const float servo_max_step_deg = config_servo_max_step_deg(config);
+        const unsigned int laser_pwm_on_ticks =
+            (config->laser.brightness_percent * config->laser.pwm_cycle_ticks) / 100;
+        const bool play_enabled = config->play.mode == PLAY_MODE_AUTO;
 
         // ---- inference hand-off (cadence drops while idle)
         frame_tick++;
@@ -162,7 +187,7 @@ int run_control_loop(const GatoinoConfig *config,
         cv::Point2f target_point((float)frame.cols * 0.5f, (float)frame.rows * 0.5f);
         const char *algo_name = "idle";
         bool laser_enabled = false;
-        const bool outputs_allowed = !supervisor.room_empty_confirmed && !deadman_active;
+        const bool outputs_allowed = play_enabled && !supervisor.room_empty_confirmed && !deadman_active;
         const bool in_play = supervisor.state == SUPERVISOR_PLAY;
 
         if (outputs_allowed && in_play &&
@@ -216,17 +241,15 @@ int run_control_loop(const GatoinoConfig *config,
                 servo_state.pan_deg, servo_state.tilt_deg,
                 snapshot.inference_running ? " inference_busy" : "");
 
-        // ---- input (menus arrive in a later phase; log for now)
-        InputEvent input;
-        while (frontend.poll_input(input)) {
-            fprintf(stderr, "input=%s delta=%d x=%d y=%d\n",
-                    input_event_name(input.type), input.delta, input.x, input.y);
-        }
-
-        // ---- debug window (replaced by the on-device UI in a later phase)
+        // ---- screen: input, UI, debug view
         DebugViewInfo view = {scene_ptr, &smoothed, stable_laser.detected, current_laser,
                               target_point, supervisor_state_name(supervisor.state), algo_name};
-        if (!frontend.present(render_debug_view(frame, &view))) {
+        last_debug_view = render_debug_view(frame, &view);
+        UiStatus status = {supervisor_state_name(supervisor.state), algo_name,
+                           scene_ptr ? scene_ptr->cat_count : 0,
+                           scene_ptr ? scene_ptr->person_count : 0,
+                           laser_enabled, supervisor.wave_detected != 0, false, play_enabled};
+        if (!update_frontend(frontend, ui, status, last_debug_view, now_sec)) {
             break;
         }
         usleep(loop->loop_sleep_us);

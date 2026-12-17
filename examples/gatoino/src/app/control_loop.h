@@ -10,10 +10,11 @@
 /*
  * The ~30 ms control loop: frame -> detections -> supervisor -> behaviour
  * target -> servo step -> laser, plus the camera deadman. Shared by the
- * device build and the desktop simulator. Returns when *stop_requested is
- * set or the frontend asks to quit.
+ * device build and the desktop simulator. Also runs the on-device UI, which
+ * edits *config live. Returns when *stop_requested is set or the frontend
+ * asks to quit.
  */
-int run_control_loop(const GatoinoConfig *config,
+int run_control_loop(GatoinoConfig *config,
                      FrameSource &frames,
                      InferenceWorker *worker,
                      Actuators &actuators,

@@ -1,0 +1,303 @@
+#include "settings.h"
+
+#include <errno.h>
+#include <math.h>
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+#include <sys/stat.h>
+
+namespace {
+
+const char *const kPlayModes[] = {"Auto", "Off", NULL};
+const char *const kOnOff[] = {"Off", "On", NULL};
+
+#define CFG(field) offsetof(GatoinoConfig, field)
+
+// key, group, label, type, offset, min, max, step, decimals, unit, choices, needs_restart
+const SettingDef kSettings[] = {
+    {"play.mode", "Play", "Play mode", SETTING_CHOICE, CFG(play.mode), 0, 1, 1, 0, "", kPlayModes, false},
+
+    {"laser.brightness_percent", "Laser", "Brightness", SETTING_UINT, CFG(laser.brightness_percent),
+     0, 100, 10, 0, "%", NULL, false},
+
+    {"servo.tracking_gain", "Motion", "Tracking gain", SETTING_FLOAT, CFG(servo.tracking_gain),
+     2, 40, 1, 0, "", NULL, false},
+    {"servo.digital_max_step_deg", "Motion", "Speed (digital)", SETTING_FLOAT, CFG(servo.digital_max_step_deg),
+     0.1, 5, 0.1, 1, "deg/tick", NULL, false},
+    {"servo.analog_max_step_deg", "Motion", "Speed (analog)", SETTING_FLOAT, CFG(servo.analog_max_step_deg),
+     0.1, 5, 0.1, 1, "deg/tick", NULL, false},
+    {"servo.limit_deg", "Motion", "Travel limit", SETTING_FLOAT, CFG(servo.limit_deg),
+     10, 45, 1, 0, "deg", NULL, false},
+    {"scan.min_speed_deg_per_sec", "Motion", "Scan speed min", SETTING_FLOAT, CFG(scan.min_speed_deg_per_sec),
+     1, 90, 1, 0, "deg/s", NULL, false},
+    {"scan.max_speed_deg_per_sec", "Motion", "Scan speed max", SETTING_FLOAT, CFG(scan.max_speed_deg_per_sec),
+     1, 90, 1, 0, "deg/s", NULL, false},
+    {"servo.analog_mode", "Motion", "Analog servos", SETTING_BOOL, CFG(servo.analog_mode),
+     0, 1, 1, 0, "", kOnOff, true},
+
+    {"supervisor.bait_window_sec", "Timing", "Bait window", SETTING_DOUBLE, CFG(supervisor.bait_window_sec),
+     0, 600, 5, 0, "s", NULL, false},
+    {"supervisor.empty_room_timeout_sec", "Timing", "Empty room stop", SETTING_DOUBLE, CFG(supervisor.empty_room_timeout_sec),
+     5, 600, 5, 0, "s", NULL, false},
+    {"supervisor.disengage_timeout_sec", "Timing", "Cool-down", SETTING_DOUBLE, CFG(supervisor.disengage_timeout_sec),
+     0, 300, 1, 0, "s", NULL, false},
+    {"supervisor.wake_timeout_sec", "Timing", "Wake timeout", SETTING_DOUBLE, CFG(supervisor.wake_timeout_sec),
+     0.5, 60, 0.5, 1, "s", NULL, false},
+    {"supervisor.detect_confirm_sec", "Timing", "Wake confirm", SETTING_DOUBLE, CFG(supervisor.detect_confirm_sec),
+     0, 5, 0.05, 2, "s", NULL, false},
+    {"loop.camera_deadman_sec", "Timing", "Camera deadman", SETTING_DOUBLE, CFG(loop.camera_deadman_sec),
+     0.5, 10, 0.5, 1, "s", NULL, false},
+
+    {"presence.confirm_frames", "Detection", "Confirm frames", SETTING_INT, CFG(presence.confirm_frames),
+     1, 8, 1, 0, "", NULL, false},
+    {"presence.absent_frames", "Detection", "Absent frames", SETTING_INT, CFG(presence.absent_frames),
+     1, 32, 1, 0, "", NULL, false},
+    {"loop.inference_divider_idle", "Detection", "Idle detect every", SETTING_INT, CFG(loop.inference_divider_idle),
+     1, 30, 1, 0, "frames", NULL, false},
+    {"loop.inference_divider_detect", "Detection", "Wake detect every", SETTING_INT, CFG(loop.inference_divider_detect),
+     1, 30, 1, 0, "frames", NULL, false},
+
+    {"bait.orbit_speed", "Bait", "Orbit speed", SETTING_FLOAT, CFG(bait.orbit_speed),
+     0.2, 10, 0.1, 1, "rad/s", NULL, false},
+    {"bait.default_radius_x", "Bait", "Orbit width", SETTING_FLOAT, CFG(bait.default_radius_x),
+     10, 200, 2, 0, "px", NULL, false},
+    {"bait.default_radius_y", "Bait", "Orbit height", SETTING_FLOAT, CFG(bait.default_radius_y),
+     10, 200, 2, 0, "px", NULL, false},
+
+    {"wave.min_motion_fraction", "Wave gesture", "Min motion", SETTING_FLOAT, CFG(wave.min_motion_fraction),
+     0.005, 0.2, 0.005, 3, "x width", NULL, false},
+    {"wave.flips_to_trigger", "Wave gesture", "Flips to wake", SETTING_INT, CFG(wave.flips_to_trigger),
+     1, 6, 1, 0, "", NULL, false},
+    {"wave.flip_window_sec", "Wave gesture", "Flip window", SETTING_DOUBLE, CFG(wave.flip_window_sec),
+     0.25, 5, 0.25, 2, "s", NULL, false},
+
+    {"encoder.reverse", "Knob", "Reverse direction", SETTING_BOOL, CFG(encoder.reverse),
+     0, 1, 1, 0, "", kOnOff, true},
+    {"encoder.long_press_ms", "Knob", "Long press", SETTING_UINT, CFG(encoder.long_press_ms),
+     300, 3000, 100, 0, "ms", NULL, true},
+
+    {"ui.menu_timeout_sec", "Screen", "Menu timeout", SETTING_DOUBLE, CFG(ui.menu_timeout_sec),
+     5, 600, 5, 0, "s", NULL, false},
+};
+
+#undef CFG
+
+const char *const kGroups[] = {
+    "Laser", "Motion", "Timing", "Detection", "Bait", "Wave gesture", "Knob", "Screen",
+};
+
+void *field_ptr(GatoinoConfig *config, const SettingDef *def) {
+    return (char *)config + def->offset;
+}
+
+const void *field_ptr(const GatoinoConfig *config, const SettingDef *def) {
+    return (const char *)config + def->offset;
+}
+
+char *trim(char *s) {
+    while (*s == ' ' || *s == '\t') s++;
+    char *end = s + strlen(s);
+    while (end > s && (end[-1] == ' ' || end[-1] == '\t' || end[-1] == '\n' || end[-1] == '\r')) end--;
+    *end = '\0';
+    return s;
+}
+
+}  // namespace
+
+const SettingDef *settings_table(int *count) {
+    *count = (int)(sizeof(kSettings) / sizeof(kSettings[0]));
+    return kSettings;
+}
+
+const SettingDef *settings_find(const char *key) {
+    int count = 0;
+    const SettingDef *table = settings_table(&count);
+    for (int i = 0; i < count; ++i) {
+        if (strcmp(table[i].key, key) == 0) return &table[i];
+    }
+    return NULL;
+}
+
+int settings_groups(const char *const **groups) {
+    *groups = kGroups;
+    return (int)(sizeof(kGroups) / sizeof(kGroups[0]));
+}
+
+double setting_get(const GatoinoConfig *config, const SettingDef *def) {
+    const void *p = field_ptr(config, def);
+    switch (def->type) {
+        case SETTING_BOOL: return *(const bool *)p ? 1.0 : 0.0;
+        case SETTING_INT:
+        case SETTING_CHOICE: return (double)*(const int *)p;
+        case SETTING_UINT: return (double)*(const unsigned int *)p;
+        case SETTING_FLOAT: return (double)*(const float *)p;
+        case SETTING_DOUBLE: return *(const double *)p;
+    }
+    return 0.0;
+}
+
+void setting_set(GatoinoConfig *config, const SettingDef *def, double value) {
+    if (value < def->min) value = def->min;
+    if (value > def->max) value = def->max;
+    if (def->step > 0.0) {
+        value = def->min + round((value - def->min) / def->step) * def->step;
+        if (value > def->max) value = def->max;
+    }
+    // Trim float noise from the step arithmetic (0.30000000004 -> 0.3).
+    const double scale = pow(10.0, def->decimals + 3);
+    value = round(value * scale) / scale;
+
+    void *p = field_ptr(config, def);
+    switch (def->type) {
+        case SETTING_BOOL: *(bool *)p = value >= 0.5; break;
+        case SETTING_INT:
+        case SETTING_CHOICE: *(int *)p = (int)lround(value); break;
+        case SETTING_UINT: *(unsigned int *)p = (unsigned int)lround(value); break;
+        case SETTING_FLOAT: *(float *)p = (float)value; break;
+        case SETTING_DOUBLE: *(double *)p = value; break;
+    }
+}
+
+double setting_step(const GatoinoConfig *config, const SettingDef *def, int delta) {
+    const double v = setting_get(config, def);
+    if (def->type == SETTING_BOOL || def->type == SETTING_CHOICE) {
+        const int n = (int)lround(def->max - def->min) + 1;
+        int i = (int)lround(v - def->min) + delta;
+        i = ((i % n) + n) % n;
+        return def->min + i;
+    }
+    double next = v + delta * def->step;
+    if (next < def->min) next = def->min;
+    if (next > def->max) next = def->max;
+    return next;
+}
+
+void setting_format(const GatoinoConfig *config, const SettingDef *def, char *buf, size_t len) {
+    const double v = setting_get(config, def);
+    if ((def->type == SETTING_BOOL || def->type == SETTING_CHOICE) && def->choices != NULL) {
+        const int i = (int)lround(v);
+        snprintf(buf, len, "%s", def->choices[i]);
+        return;
+    }
+    snprintf(buf, len, "%.*f%s%s", def->decimals, v, def->unit[0] ? " " : "", def->unit);
+}
+
+int settings_load(GatoinoConfig *config, const char *path) {
+    if (path == NULL) return 0;
+    FILE *f = fopen(path, "r");
+    if (f == NULL) {
+        if (errno == ENOENT) return 0;
+        fprintf(stderr, "Settings: cannot read %s: %s\n", path, strerror(errno));
+        return -1;
+    }
+
+    int applied = 0;
+    int line_no = 0;
+    char line[256];
+    while (fgets(line, sizeof(line), f) != NULL) {
+        line_no++;
+        char *hash = strchr(line, '#');
+        if (hash != NULL) *hash = '\0';
+        char *s = trim(line);
+        if (*s == '\0') continue;
+
+        char *eq = strchr(s, '=');
+        if (eq == NULL) {
+            fprintf(stderr, "Settings: %s:%d: expected 'key = value'\n", path, line_no);
+            continue;
+        }
+        *eq = '\0';
+        const char *key = trim(s);
+        const char *value_text = trim(eq + 1);
+
+        const SettingDef *def = settings_find(key);
+        if (def == NULL) {
+            fprintf(stderr, "Settings: %s:%d: unknown key '%s' ignored\n", path, line_no, key);
+            continue;
+        }
+
+        double value = 0.0;
+        bool parsed = false;
+        if (def->choices != NULL) {
+            for (int i = 0; def->choices[i] != NULL; ++i) {
+                if (strcasecmp(def->choices[i], value_text) == 0) {
+                    value = def->min + i;
+                    parsed = true;
+                }
+            }
+        }
+        if (!parsed) {
+            char *end = NULL;
+            value = strtod(value_text, &end);
+            parsed = (end != value_text && *end == '\0');
+        }
+        if (!parsed) {
+            fprintf(stderr, "Settings: %s:%d: bad value '%s' for %s\n", path, line_no, value_text, key);
+            continue;
+        }
+        setting_set(config, def, value);
+        applied++;
+    }
+    fclose(f);
+    fprintf(stderr, "Settings: loaded %d values from %s\n", applied, path);
+    return applied;
+}
+
+int settings_save(const GatoinoConfig *config, const char *path) {
+    if (path == NULL) return -1;
+
+    // Create the parent directory if it is missing (one level, e.g. /etc/gatoino).
+    char dir[512];
+    snprintf(dir, sizeof(dir), "%s", path);
+    char *slash = strrchr(dir, '/');
+    if (slash != NULL && slash != dir) {
+        *slash = '\0';
+        mkdir(dir, 0755);
+    }
+
+    char tmp[512];
+    snprintf(tmp, sizeof(tmp), "%s.tmp", path);
+    FILE *f = fopen(tmp, "w");
+    if (f == NULL) {
+        fprintf(stderr, "Settings: cannot write %s: %s\n", tmp, strerror(errno));
+        return -1;
+    }
+
+    fprintf(f, "# Gatoino settings. Edited from the on-device menus; safe to edit by hand.\n");
+    int count = 0;
+    const SettingDef *table = settings_table(&count);
+    const char *group = NULL;
+    for (int i = 0; i < count; ++i) {
+        const SettingDef *def = &table[i];
+        if (group == NULL || strcmp(group, def->group) != 0) {
+            group = def->group;
+            fprintf(f, "\n# %s\n", group);
+        }
+        const double v = setting_get(config, def);
+        if (def->choices != NULL) {
+            fprintf(f, "%s = %s\n", def->key, def->choices[(int)lround(v - def->min)]);
+        } else {
+            fprintf(f, "%s = %.*f\n", def->key, def->decimals, v);
+        }
+    }
+
+    const bool ok = (fflush(f) == 0) && (ferror(f) == 0);
+    fclose(f);
+    if (!ok || rename(tmp, path) != 0) {
+        fprintf(stderr, "Settings: cannot save %s: %s\n", path, strerror(errno));
+        remove(tmp);
+        return -1;
+    }
+    return 0;
+}
+
+void settings_reset(GatoinoConfig *config) {
+    GatoinoConfig defaults;
+    config_set_defaults(&defaults);
+    int count = 0;
+    const SettingDef *table = settings_table(&count);
+    for (int i = 0; i < count; ++i) {
+        setting_set(config, &table[i], setting_get(&defaults, &table[i]));
+    }
+}

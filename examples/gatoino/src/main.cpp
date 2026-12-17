@@ -18,6 +18,8 @@
 #include <time.h>
 #include <unistd.h>
 
+#include <deque>
+
 #include <opencv2/core.hpp>
 #include <opencv2/highgui.hpp>
 #include <opencv2/videoio.hpp>
@@ -28,6 +30,7 @@
 #include "app/ports.h"
 #include "config.h"
 #include "hw/encoder.h"
+#include "settings.h"
 #include "hw/rig.h"
 #include "vision/inference_worker.h"
 #include "vision/npu_detector.h"
@@ -59,18 +62,29 @@ private:
     Rig *rig_;
 };
 
-// Debug window plus the EC11 knob. Replaced by the SPI display in a later phase.
+// Debug window and a window showing the 480x320 UI, plus the EC11 knob.
+// The UI window moves to the hat's SPI display (and the mouse to its
+// touchscreen) once the display driver lands.
 class DeviceFrontend : public Frontend {
 public:
-    explicit DeviceFrontend(Encoder *encoder) : encoder_(encoder) {}
+    explicit DeviceFrontend(Encoder *encoder) : encoder_(encoder), touching_(false) {
+        cv::namedWindow("Gatoino screen", cv::WINDOW_AUTOSIZE);
+        cv::setMouseCallback("Gatoino screen", &DeviceFrontend::on_mouse, this);
+    }
 
-    bool present(const cv::Mat &debug_view) override {
+    bool present(const cv::Mat &debug_view, const cv::Mat &screen) override {
         cv::imshow("Gatoino", debug_view);
+        cv::imshow("Gatoino screen", screen);
         const int key = cv::waitKey(1);
         return !(key == 'q' || key == 'Q' || key == 27);
     }
 
     bool poll_input(InputEvent &event) override {
+        if (!mouse_events_.empty()) {
+            event = mouse_events_.front();
+            mouse_events_.pop_front();
+            return true;
+        }
         EncoderEvent raw;
         if (!encoder_poll_event(encoder_, &raw)) {
             return false;
@@ -87,7 +101,30 @@ public:
     }
 
 private:
+    static void on_mouse(int type, int x, int y, int flags, void *userdata) {
+        (void)flags;
+        DeviceFrontend *self = (DeviceFrontend *)userdata;
+        InputEvent e;
+        e.delta = 0;
+        e.x = x;
+        e.y = y;
+        if (type == cv::EVENT_LBUTTONDOWN) {
+            self->touching_ = true;
+            e.type = INPUT_TOUCH_DOWN;
+        } else if (type == cv::EVENT_MOUSEMOVE && self->touching_) {
+            e.type = INPUT_TOUCH_MOVE;
+        } else if (type == cv::EVENT_LBUTTONUP && self->touching_) {
+            self->touching_ = false;
+            e.type = INPUT_TOUCH_UP;
+        } else {
+            return;
+        }
+        self->mouse_events_.push_back(e);
+    }
+
     Encoder *encoder_;
+    bool touching_;
+    std::deque<InputEvent> mouse_events_;
 };
 
 int main(int argc, char **argv) {
@@ -97,11 +134,20 @@ int main(int argc, char **argv) {
     sigemptyset(&sa.sa_mask);
     sigaction(SIGINT, &sa, NULL);
 
+    // Defaults, then the settings file, then CLI flags (which win). The CLI
+    // is parsed twice: first only to find --config.
     GatoinoConfig config;
     config_set_defaults(&config);
     if (config_parse_args(&config, argc, argv) < 0) {
         return -1;
     }
+    const char *settings_path = config.settings_path;
+    config_set_defaults(&config);
+    config.settings_path = settings_path;
+    if (settings_load(&config, settings_path) < 0) {
+        return -1;
+    }
+    config_parse_args(&config, argc, argv);
 
     fprintf(stderr,
             "Runtime config: camera=%s laser_brightness=%u%% servo_pwm=%uHz (%s) max_step=%.1fdeg\n",
