@@ -30,6 +30,7 @@
 #include "behavior/supervisor.h"
 #include "behavior/wave_detector.h"
 #include "config.h"
+#include "hw/encoder.h"
 #include "hw/rig.h"
 #include "ui/debug_view.h"
 #include "util/common.h"
@@ -81,7 +82,8 @@ static int inference_divider_for_state(enum SupervisorState state, const LoopCon
 static int run_control_loop(const GatoinoConfig *config,
                             cv::VideoCapture &camera,
                             Rig *rig,
-                            InferenceWorker *worker) {
+                            InferenceWorker *worker,
+                            Encoder *encoder) {
     const LoopConfig *loop = &config->loop;
     const float servo_max_step_deg = config_servo_max_step_deg(config);
     const unsigned int laser_pwm_on_ticks =
@@ -240,6 +242,12 @@ static int run_control_loop(const GatoinoConfig *config,
                 servo_state.pan_deg, servo_state.tilt_deg,
                 snapshot.inference_running ? " inference_busy" : "");
 
+        // ---- input (menus arrive in a later phase; log for now)
+        EncoderEvent input;
+        while (encoder_poll_event(encoder, &input)) {
+            fprintf(stderr, "input=%s delta=%d\n", encoder_event_name(input.type), input.delta);
+        }
+
         // ---- debug window (replaced by the on-device UI in a later phase)
         DebugViewInfo view = {scene_ptr, &smoothed, stable_laser.detected, current_laser,
                               target_point, supervisor_state_name(supervisor.state), algo_name};
@@ -290,7 +298,7 @@ int main(int argc, char **argv) {
     }
 
     Rig rig;
-    if (rig_open(&rig, &config.hardware, config_servo_period_ns(&config)) < 0) {
+    if (rig_open(&rig, &config.hardware, config_servo_frequency_hz(&config)) < 0) {
         awnn_destroy(context);
         awnn_uninit();
         camera.release();
@@ -304,17 +312,24 @@ int main(int argc, char **argv) {
     if (config.servo_test_mode) {
         rig_run_servo_test(&rig);
     } else {
+        // The toy still plays without the knob, so an encoder failure is not fatal.
+        Encoder encoder;
+        if (encoder_open(&encoder, &config.hardware, &config.encoder) < 0) {
+            fprintf(stderr, "Encoder unavailable; continuing without knob input.\n");
+        }
+
         InferenceWorker worker;
         if (inference_worker_start(&worker, context) < 0) {
             fprintf(stderr, "Failed to start inference thread.\n");
             rc = -1;
         } else {
-            rc = run_control_loop(&config, camera, &rig, &worker);
+            rc = run_control_loop(&config, camera, &rig, &worker, &encoder);
             inference_worker_stop(&worker);
         }
+        encoder_close(&encoder);
     }
 
-    // Laser off, then PWM off before rails are cut (inside rig_close).
+    // Laser off, then servo pulses off before rails are cut (inside rig_close).
     rig_set_laser(&rig, false);
     awnn_destroy(context);
     awnn_uninit();

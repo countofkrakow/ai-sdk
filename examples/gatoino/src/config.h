@@ -10,24 +10,33 @@
  * config_parse_args() can change them.
  */
 
+// Pin map for the Gatoino v4 hat on a Radxa Cubie A7Z. gpiochip0 line
+// numbers are 32 * bank + index (PA = 0, PB = 1, ...).
 struct HardwareConfig {
     const char *camera_device;
 
-    unsigned int pan_pwm_chip;
-    unsigned int pan_pwm_channel;
-    unsigned int tilt_pwm_chip;
-    unsigned int tilt_pwm_channel;
+    // Servos: PCA9685 on header pins 3/5 (PJ23/PJ22, TWI7).
+    const char *i2c_device;
+    unsigned int pca9685_address;
+    unsigned int pca9685_osc_hz;
+    unsigned int pan_servo_channel;
+    unsigned int tilt_servo_channel;
 
     const char *gpiochip_path;
     unsigned int pan_power_gpio_line;
     unsigned int tilt_power_gpio_line;
     unsigned int laser_gpio_line;
+
+    // EC11 encoder (common pin to GND, internal pull-ups).
+    unsigned int encoder_a_gpio_line;
+    unsigned int encoder_b_gpio_line;
+    unsigned int encoder_switch_gpio_line;
 };
 
 struct ServoConfig {
     bool analog_mode;                     // 50 Hz analog servos instead of 333 Hz digital
-    unsigned long long digital_period_ns;
-    unsigned long long analog_period_ns;
+    unsigned int digital_frequency_hz;
+    unsigned int analog_frequency_hz;
     float digital_max_step_deg;           // per-tick tracking step limit
     float analog_max_step_deg;
     float tracking_gain;                  // degrees per full-frame error, both axes
@@ -85,6 +94,13 @@ struct ScanConfig {
     float tilt_range_deg;
 };
 
+struct EncoderConfig {
+    int transitions_per_detent;           // quadrature edges per click (EC11: 4)
+    bool reverse;                         // swap rotation direction
+    unsigned int switch_debounce_ms;
+    unsigned int long_press_ms;           // hold time that counts as "back"
+};
+
 struct GatoinoConfig {
     const char *model_path;
     bool servo_test_mode;
@@ -98,6 +114,7 @@ struct GatoinoConfig {
     WaveConfig wave;
     BaitConfig bait;
     ScanConfig scan;
+    EncoderConfig encoder;
 };
 
 void config_set_defaults(GatoinoConfig *config);
@@ -105,7 +122,6 @@ void config_set_defaults(GatoinoConfig *config);
 // Returns 0 on success, -1 on a usage error (message already printed).
 int config_parse_args(GatoinoConfig *config, int argc, char **argv);
 
-unsigned long long config_servo_period_ns(const GatoinoConfig *config);
 unsigned int config_servo_frequency_hz(const GatoinoConfig *config);
 float config_servo_max_step_deg(const GatoinoConfig *config);
 

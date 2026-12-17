@@ -17,6 +17,8 @@ APP_SRCS = \
 	src/main.cpp \
 	src/config.cpp \
 	src/hw/servo_control.cpp \
+	src/hw/pca9685.cpp \
+	src/hw/encoder.cpp \
 	src/hw/rig.cpp \
 	src/vision/inference_worker.cpp \
 	src/vision/tracking_utils.cpp \
