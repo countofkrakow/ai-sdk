@@ -17,6 +17,7 @@
 #include <string.h>
 #include <time.h>
 
+#include <algorithm>
 #include <deque>
 #include <string>
 
@@ -67,7 +68,7 @@ class DesktopFrontend : public Frontend {
 public:
     explicit DesktopFrontend(SimWorld *world)
         : world_(world), dragging_(false), aiming_(false), touching_(false), window_seen_(false),
-          live_view_(false), debug_width_(640) {
+          live_view_(false), debug_width_(640), display_scale_(1.0) {
         cv::namedWindow(kWindow, cv::WINDOW_AUTOSIZE);
         cv::setMouseCallback(kWindow, &DesktopFrontend::on_mouse, this);
     }
@@ -95,9 +96,9 @@ public:
             cv::rectangle(view, cv::Rect(at.x - 6, at.y - ts.height - 6, ts.width + 12, ts.height + 12),
                           cv::Scalar(43, 35, 31), cv::FILLED);
             cv::putText(view, hint, at, cv::FONT_HERSHEY_SIMPLEX, 0.5, cv::Scalar(239, 234, 232), 1, cv::LINE_AA);
-            cv::imshow(kWindow, view);
+            show(view);
         } else {
-            cv::imshow(kWindow, compose(view, screen));
+            show(compose(view, screen));
         }
 
         const int key = cv::waitKeyEx(1);
@@ -147,9 +148,32 @@ private:
         return true;
     }
 
+    // Shows a frame, shrunk to fit the desktop when it is bigger: the camera
+    // and screen side by side are 1360 px wide, more than a laptop at 150%
+    // scaling has, and a window cannot grow past the screen. on_mouse maps
+    // clicks back to full-size coordinates.
+    void show(const cv::Mat &image) {
+        int work_w = 0, work_h = 0;
+        display_scale_ = 1.0;
+        if (platform_desktop_work_area(&work_w, &work_h)) {
+            // Leave room for the window's title bar and borders.
+            display_scale_ = std::min(1.0, std::min((work_w - 32) / (double)image.cols,
+                                                   (work_h - 64) / (double)image.rows));
+        }
+        if (display_scale_ < 1.0) {
+            cv::Mat fitted;
+            cv::resize(image, fitted, cv::Size(), display_scale_, display_scale_, cv::INTER_AREA);
+            cv::imshow(kWindow, fitted);
+        } else {
+            cv::imshow(kWindow, image);
+        }
+    }
+
     static void on_mouse(int event, int x, int y, int flags, void *userdata) {
         (void)flags;
         DesktopFrontend *self = (DesktopFrontend *)userdata;
+        x = (int)(x / self->display_scale_);
+        y = (int)(y / self->display_scale_);
 
         // Aiming from the camera view: follows the mouse until the button is
         // let go, even past the edge (the UI clamps to the frame).
@@ -203,6 +227,7 @@ private:
     bool window_seen_;
     bool live_view_;
     int debug_width_;
+    double display_scale_;  // shown size / full size, below 1 on small screens
     std::deque<InputEvent> pending_;
 };
 

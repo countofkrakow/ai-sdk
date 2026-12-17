@@ -20,4 +20,12 @@ int replace_file(const char *from, const char *to) {
     return -1;
 }
 
+bool platform_desktop_work_area(int *width, int *height) {
+    RECT area;
+    if (!SystemParametersInfoA(SPI_GETWORKAREA, 0, &area, 0)) return false;
+    *width = area.right - area.left;
+    *height = area.bottom - area.top;
+    return *width > 0 && *height > 0;
+}
+
 #endif

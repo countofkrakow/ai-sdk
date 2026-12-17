@@ -9,6 +9,10 @@
  *
  * replace_file() is rename() with POSIX semantics everywhere: it replaces an
  * existing destination, which plain rename() refuses to do on Windows.
+ *
+ * platform_desktop_work_area() gives the usable desktop size (screen minus
+ * taskbar) that windows must fit in, or returns false where it is unknown
+ * (Linux: the window manager deals with oversized windows).
  */
 
 #include <stdio.h>
@@ -45,6 +49,8 @@ static inline struct tm *localtime_r(const time_t *when, struct tm *out) {
 
 int replace_file(const char *from, const char *to);  // util/platform_win32.cpp
 
+bool platform_desktop_work_area(int *width, int *height);  // util/platform_win32.cpp
+
 #else
 
 #include <strings.h>
@@ -52,6 +58,12 @@ int replace_file(const char *from, const char *to);  // util/platform_win32.cpp
 
 static inline int replace_file(const char *from, const char *to) {
     return rename(from, to);
+}
+
+static inline bool platform_desktop_work_area(int *width, int *height) {
+    (void)width;
+    (void)height;
+    return false;
 }
 
 #endif

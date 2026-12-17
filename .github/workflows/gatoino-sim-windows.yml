@@ -78,8 +78,9 @@ jobs:
           $extra = $deps | Where-Object { $_ -match '^(vcruntime|msvcp|concrt|ucrtbase|api-ms-win-crt|opencv)' }
           if ($extra) { throw "gatoino-sim.exe needs DLLs that are not part of Windows: $($extra -join ', ')" }
 
-      # Opens the real window: it must come up, switch between the menus
-      # layout (camera + screen) and the full-size live view, and quit on q.
+      # Opens the real window: it must come up, fit the screen (the runner's is
+      # 1024x768, smaller than the 1360x480 camera + screen layout), switch to
+      # the full-size live view and back, and quit on q.
       - name: Smoke test (interactive window)
         shell: pwsh
         working-directory: examples/gatoino/dist
@@ -91,6 +92,7 @@ jobs:
               [StructLayout(LayoutKind.Sequential)] public struct RECT { public int L, T, R, B; }
               [DllImport("user32.dll")] public static extern bool GetClientRect(IntPtr h, out RECT r);
               [DllImport("user32.dll")] public static extern bool PostMessage(IntPtr h, uint msg, IntPtr w, IntPtr l);
+              [DllImport("user32.dll")] public static extern bool SystemParametersInfo(uint a, uint p, out RECT r, uint f);
           }
           '@
           function Get-ClientSize([IntPtr]$h) {
@@ -125,14 +127,22 @@ jobs:
           $live = Get-ClientSize $h
           Send-Key $h 'b'   # back to the menus
           $back = Get-ClientSize $h
-          Write-Host "Window client size: menus $($menus.W)x$($menus.H), live view $($live.W)x$($live.H), back $($back.W)x$($back.H)"
+          $work = New-Object W32+RECT
+          [W32]::SystemParametersInfo(0x30, 0, [ref]$work, 0) | Out-Null   # SPI_GETWORKAREA
+          $workW = $work.R - $work.L; $workH = $work.B - $work.T
+          Write-Host "Desktop work area ${workW}x${workH}; window client size: menus $($menus.W)x$($menus.H), live view $($live.W)x$($live.H), back $($back.W)x$($back.H)"
 
           Send-Key $h 'q'
           $quit = $p.WaitForExit(10000)
           if (-not $quit) { Stop-Process -Id $p.Id -Force }
           Get-Content window.log | Select-Object -Last 15
 
-          if ($menus.W -lt 1300 -or $menus.H -lt 470) { throw "menus layout should be about 1360x480" }
+          # Menus layout: the whole 1360x480 picture, shrunk only as much as the desktop needs.
+          $fit = [Math]::Min(1.0, [Math]::Min(($workW - 32) / 1360.0, ($workH - 64) / 480.0))
+          if ([Math]::Abs($menus.W - 1360 * $fit) -gt 3 -or [Math]::Abs($menus.H - 480 * $fit) -gt 3) {
+              throw "menus layout should be $([int](1360 * $fit))x$([int](480 * $fit)) on this desktop"
+          }
+          if ($menus.W -gt $workW) { throw "the window is wider than the desktop" }
           if ($live.W -lt 630 -or $live.W -gt 700 -or $live.H -lt 470) { throw "live view should be about 640x480" }
           if ($back.W -ne $menus.W -or $back.H -ne $menus.H) { throw "window did not grow back after the live view" }
           if (-not $quit) { throw "q did not quit the simulator" }

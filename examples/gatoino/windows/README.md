@@ -17,7 +17,8 @@ runs natively on Windows 10 and 11 (64-bit) as a single `gatoino-sim.exe`.
    "Windows protected your PC". Click **More info**, then **Run anyway**.
 
 A console window opens next to the simulator, lists the keys and shows the
-app's log. Closing the simulator window quits. Settings and game history are
+app's log. Closing the simulator window quits. On a small or highly scaled
+screen the window shrinks to fit (mouse clicks still land where you point). Settings and game history are
 kept in `%APPDATA%\Gatoino`. The .exe has OpenCV and the C++ runtime linked
 in, so there are no DLLs or redistributables to install.
 
