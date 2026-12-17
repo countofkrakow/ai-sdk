@@ -142,6 +142,7 @@ double setting_get(const GatoinoConfig *config, const SettingDef *def) {
 }
 
 void setting_set(GatoinoConfig *config, const SettingDef *def, double value) {
+    if (!isfinite(value)) return;  // NaN would slip past the range checks below
     if (value < def->min) value = def->min;
     if (value > def->max) value = def->max;
     if (def->step > 0.0) {
@@ -234,7 +235,8 @@ int settings_load(GatoinoConfig *config, const char *path) {
         if (!parsed) {
             char *end = NULL;
             value = strtod(value_text, &end);
-            parsed = (end != value_text && *end == '\0');
+            // strtod accepts "nan" and "inf"; a NaN timeout would disable the deadman.
+            parsed = (end != value_text && *end == '\0' && isfinite(value));
         }
         if (!parsed) {
             fprintf(stderr, "Settings: %s:%d: bad value '%s' for %s\n", path, line_no, value_text, key);
