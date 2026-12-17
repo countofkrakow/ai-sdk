@@ -22,8 +22,10 @@
 
 #include "vision/yolov5_post_process.h"
 
-#define KEEP_OUT_MAX_ZONES 32
-#define KEEP_OUT_PEOPLE_HISTORY 4
+// Person boxes kept for the last second: one slot per 0.1 s, so at any
+// detection rate the slots cover more than the whole second.
+#define KEEP_OUT_PEOPLE_HISTORY 12
+#define KEEP_OUT_MAX_ZONES (1 + YOLOV5_MAX_SCENE_CATS + YOLOV5_MAX_SCENE_PEOPLE * (1 + KEEP_OUT_PEOPLE_HISTORY))
 
 enum KeepOutKind {
     KEEP_OUT_CAT = 0,
@@ -44,10 +46,13 @@ struct KeepOutZones {
 
 // People move arms and sway, and the camera sees it a frame or two late, so
 // every person box from the last second stays a keep-out zone, not only the
-// newest one.
+// newest one. Detections are grouped into 0.1 s slots; boxes that overlap
+// within a slot are merged into their union, so no covered area is lost
+// however fast detections arrive.
 struct PeopleHistory {
-    int count;                                  // snapshots held, newest first
-    double scene_sec[KEEP_OUT_PEOPLE_HISTORY];
+    int count;                                  // slots held, newest first
+    double slot_start_sec[KEEP_OUT_PEOPLE_HISTORY];
+    double scene_sec[KEEP_OUT_PEOPLE_HISTORY];  // newest detection in the slot
     int person_count[KEEP_OUT_PEOPLE_HISTORY];
     Yolov5TrackedBox people[KEEP_OUT_PEOPLE_HISTORY][YOLOV5_MAX_SCENE_PEOPLE];
 };
@@ -91,8 +96,9 @@ void update_dot_estimate(DotEstimate *estimate, bool observed, const cv::Point2f
 struct KeepOutPlan {
     cv::Point2f target;   // where to steer the dot this tick
     bool blank;           // laser must be off: the dot is on a cat or person, or no safe spot exists
-    bool on_cat;          // the dot is on a cat's box (the cat got it)
-    bool on_person;       // the dot is on a person's box
+    bool on_cat;          // the dot is on a cat's detected box (the cat got it)
+    bool on_person;       // the dot is on a person's detected box
+    bool near_box;        // the dot is within the blanking buffer around a box
     bool adjusted;        // the target was moved out of a zone or routed around one
     bool rerouted;        // heading for a corner to get around a zone
 };
