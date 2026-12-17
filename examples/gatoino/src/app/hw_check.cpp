@@ -343,7 +343,7 @@ void HwCheck::finish_calibration() {
             r.problem ? ": " : "", r.problem ? r.problem : "");
 }
 
-HwOutput HwCheck::tick(double now_sec, const cv::Size &frame, const LaserDotObservation &dot, bool person_in_view) {
+HwOutput HwCheck::tick(double now_sec, const cv::Size &frame, const LaserDotObservation &dot, bool someone_in_view) {
     HwOutput out = {0.0f, 0.0f, false, false};
     now_sec_ = now_sec;
     frame_ = frame;
@@ -375,8 +375,8 @@ HwOutput HwCheck::tick(double now_sec, const cv::Size &frame, const LaserDotObse
                 HwSpot &spot = spots_[cal_index_];
                 out.pan_deg = spot.pan_deg;
                 out.tilt_deg = spot.tilt_deg;
-                if (person_in_view) {
-                    // Laser off and this spot starts over once nobody is in view.
+                if (someone_in_view) {
+                    // Laser off and this spot starts over once no cat or person is in view.
                     blocked_ = true;
                     phase_start_sec_ = now_sec;
                     samples_.clear();
@@ -430,7 +430,7 @@ HwOutput HwCheck::tick(double now_sec, const cv::Size &frame, const LaserDotObse
                 laser_on_ = false;
                 laser_settle_until_sec_ = now_sec + kLaserLatencySec;
             }
-            if (laser_on_ && person_in_view) {
+            if (laser_on_ && someone_in_view) {
                 blocked_ = true;
                 laser_settle_until_sec_ = now_sec + kLaserLatencySec;
             }
