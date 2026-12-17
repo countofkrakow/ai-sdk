@@ -228,6 +228,45 @@ catches, to compare with the game stats, and `dot_on_cat_frames` /
 `dot_on_person_frames`: frames where the lit dot was on the cat's or the
 person's true box.
 
+## Browser build
+
+The simulator also runs in a web browser: `make web` compiles the same
+control loop, UI and simulated room to WebAssembly with Emscripten. The page
+(`src/web/index.html`) shows the camera view and the toy's screen side by
+side, or stacked on a phone, with on-screen knob and room buttons. It takes
+the same keys as the desktop simulator except `x` and `q`, and the mouse
+wheel over the screen turns the knob. Settings and game history are kept in
+the browser's IndexedDB. A web page has no threads without special server
+headers, so `src/web/inference_worker_web.cpp` replaces the detector thread
+with one that runs the fake detector on the main thread and holds each result
+back by the NPU's inference time.
+
+One-time setup (OpenCV core and imgproc built for wasm, about 5 minutes):
+
+```shell
+git clone https://github.com/emscripten-core/emsdk.git
+emsdk/emsdk install latest && emsdk/emsdk activate latest
+source emsdk/emsdk_env.sh
+git clone --depth 1 --branch 4.14.0 https://github.com/opencv/opencv.git
+emcmake cmake -S opencv -B opencv-wasm-build -G Ninja -DCMAKE_BUILD_TYPE=Release \
+  -DCMAKE_INSTALL_PREFIX=$HOME/opencv-wasm -DBUILD_LIST=core,imgproc -DBUILD_SHARED_LIBS=OFF \
+  -DCV_ENABLE_INTRINSICS=OFF -DCPU_BASELINE= -DCPU_DISPATCH= -DWITH_PTHREADS_PF=OFF \
+  -DWITH_IPP=OFF -DWITH_ITT=OFF -DWITH_OPENCL=OFF -DBUILD_ZLIB=ON \
+  -DBUILD_TESTS=OFF -DBUILD_PERF_TESTS=OFF -DBUILD_opencv_apps=OFF
+cmake --build opencv-wasm-build && cmake --install opencv-wasm-build
+```
+
+Then, from this folder:
+
+```shell
+make web                      # OPENCV_WASM=<prefix> if not $HOME/opencv-wasm
+python3 -m http.server -d web-build 8000   # open http://localhost:8000
+```
+
+`web-build/` holds `index.html`, `gatoino.js`, `gatoino.wasm`, and
+`catalogue.json` with the `listing/` art: the package that is published on
+PlayDrop.
+
 ## Source layout
 
 | Path | What it does |
@@ -237,6 +276,7 @@ person's true box.
 | `src/app/ports.h` | `FrameSource`, `Actuators`, `Frontend`: the loop's only links to the outside world |
 | `src/ui/input.h` | Device-independent input events (knob and touch) |
 | `src/sim/` | Desktop simulator: simulated room, fake detector, keyboard/mouse frontend |
+| `src/web/` | Browser build of the simulator: page, wasm entry point, threadless inference worker, PlayDrop listing |
 | `src/ui/ui.{h,cpp}` | 480x320 UI: status, live view, Prusa-style menus, value editor, game summary and history, touch |
 | `src/settings.{h,cpp}` | Table of user-facing settings; menu binding and the settings file |
 | `src/stats/game_stats.{h,cpp}` | Game tracker: when a game starts and ends, catches, pounces, mode mix |
