@@ -83,7 +83,8 @@ public:
     // Main menu > Hardware check, or one of its tests, is open: play pauses
     // so the toy holds still while someone works on it.
     bool in_hardware_check() const;
-    // Draws the current screen. live_view is the camera debug view (any size).
+    // Draws the current screen, as the panel needs it (ui.screen_fix). live_view
+    // is the camera debug view (any size).
     void render(cv::Mat &screen, const UiStatus &status, const cv::Mat &live_view, double now_sec);
 
     // Human-readable name for what the toy is doing.
@@ -144,10 +145,16 @@ private:
     void open_check(HwTest test);
     void close_check();
     void check_click();
-    // raw: as the touch panel reported it; event: turned by ui.touch_orientation.
+    // raw: as the touch panel reported it; event: through the touch fixes (touch_map).
     void check_touch(const InputEvent &raw, const InputEvent &event);
-    bool touch_fix(int *orientation) const;
+    // After the Touch test's taps: a fix that lines them up clearly better
+    // than the current one.
+    bool touch_fix(TouchFit *fit, float *current_err) const;
+    void save_touch_fit(const TouchFit &fit);
     void save_calibration();
+    // Screen test: try the next screen fix; keep it, or go back to the saved one.
+    void screen_fix_step(int delta);
+    void screen_fix_close(bool save);
 
     void draw_status(cv::Mat &screen, const UiStatus &status, const cv::Mat &live_view);
     void draw_live(cv::Mat &screen, const UiStatus &status, const cv::Mat &live_view);
@@ -164,6 +171,7 @@ private:
     void draw_check_servos(cv::Mat &screen);
     void draw_check_laser(cv::Mat &screen, const cv::Mat &live_view);
     void draw_check_touch(cv::Mat &screen);
+    void draw_check_screen(cv::Mat &screen);
     void draw_check_knob(cv::Mat &screen);
     void toggle_recording();
     void update_record_row();
@@ -183,6 +191,9 @@ private:
     std::vector<Frame> stack_;
     double last_input_sec_;
     double now_sec_;
+
+    // Screen test: the screen fix when it opened.
+    int screen_fix_saved_;
 
     // Value editor.
     const SettingDef *edit_def_;

@@ -209,7 +209,8 @@ its own. Leaving the live view hands control back at once.
 
 ## The screen and the knob
 
-The screen is 480 x 320 pixels and works by touch and by the knob.
+The screen is a 4.0" touchscreen of 480 x 320 pixels. It works by touch and
+by the knob.
 
 - **Status screen.** What the toy is doing now ("Chase: stare & dart", "Bait:
   luring the cat", "Resting until 14:20"), which game mode is set, cats and
@@ -301,15 +302,16 @@ room while you run the tests.
 
 | Test | What it does |
 |---|---|
+| Screen | Colour bars named for their colours. If they don't match, or the writing is upside down, turn the knob until it's right and click to save. The fix applies to touches too, so taps still land on what they show. |
 | Knob | Counts turns each way and clicks. A marker should follow the knob. Holding the knob leaves the test, which also tests the long press. |
 | Servos | Turn the knob to move pan, click for tilt, click again to sweep both. Touching the square points both at once. Laser off. |
 | Laser & camera | Click turns the laser on and off, and turning the knob pans. Shows how often the camera sees the dot with the laser on, and how often it "sees" one with the laser off. |
 | Calibrate aim | Lights the dot at 9 spots and finds each one with the camera, after checking that nothing red shows with the laser off. From where the spots land it works out whether each motor turns the right way, whether the two are plugged into each other's sockets, and how far the dot moves per degree. Click saves. |
-| Touch | Tap 5 crosses. If the taps line up better with the panel turned or mirrored, click applies that. |
+| Touch | Tap 5 crosses. If the taps land off the crosses, or line up better with the panel turned or mirrored, the test works out a fix and click applies it; tap again to check. |
 
 Below the tests are the fixes they set, which you can also change by hand:
-Reverse pan, Reverse tilt, Swap pan & tilt, Touch orientation and Reverse
-knob. Calibrate aim fixes reversed or swapped motors, so you never need to
+Reverse pan, Reverse tilt, Swap pan & tilt, Screen fix, Touch orientation
+and Reverse knob. Calibrate aim fixes reversed or swapped motors, so you never need to
 rewire them.
 
 ## Clips: tuning the dot finder on your own floor
@@ -347,14 +349,14 @@ can be added, and the laser dot is drawn where the virtual motors point. The
 real moods, game modes, safety planner, dot finder, menus and statistics run
 unchanged. Only the camera, the NPU and the motors are swapped out.
 
-- **Window.** The camera view and the toy's screen side by side. Keys stand
-  in for the knob, and the mouse is the finger. You can make the cat leave or
+- **Window.** The camera view and the toy's screen side by side. Keys (or
+  the mouse wheel) stand in for the knob, and the mouse is the finger. You can make the cat leave or
   the person come in, drag the cat around, and click the camera view to aim
   the laser.
 - **Windows.** A ready-to-run `gatoino-sim.exe`; see
   [windows/README.md](windows/README.md).
 - **Browser.** The same simulator compiled to WebAssembly, with on-screen
-  knob and room buttons.
+  knob and room buttons. It has every menu and setting except Record a clip.
 - **Checks.** Scripted runs without a window play a game, walk the menus and
   run every Hardware check test on a deliberately miswired rig. They print a
   summary that includes how many frames the lit dot touched the cat or a
@@ -375,5 +377,3 @@ and every flag is in the [developer guide](docs/DEVELOPING.md#desktop-simulator)
   recording. The PC can't run the recogniser again.
 - The thresholds for pounces and cat activity are first guesses and should
   be tuned on real footage.
-- Until the hat's display driver is added, the toy's screen opens as a
-  window on the board's desktop, and touch is a mouse click there.

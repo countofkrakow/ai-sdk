@@ -31,6 +31,26 @@ struct HardwareConfig {
     unsigned int encoder_a_gpio_line;
     unsigned int encoder_b_gpio_line;
     unsigned int encoder_switch_gpio_line;
+
+    // Screen: 4.0" 480 x 320 TFT (ST7796S) with resistive touch (XPT2046),
+    // both on SPI1 (header pins 19 MOSI, 21 MISO, 23 SCLK). The display's
+    // chip select is SPI1 CS0 (pin 24), so it is spidev1.0; the touch chip
+    // select is a plain GPIO. Pins are named as on the A7Z ("PL5" = port L,
+    // pin 5) and looked up by name, or given as "gpiochipN:line".
+    const char *lcd_spi_device;
+    unsigned int lcd_spi_hz;              // display clock
+    unsigned int touch_spi_hz;            // touch clock (the XPT2046 tops out near 2 MHz)
+    const char *lcd_dc_pin;               // header pin 22: data / command
+    const char *lcd_reset_pin;            // header pin 29
+    const char *lcd_backlight_pin;        // header pin 32, high = on
+    const char *touch_cs_pin;             // header pin 26, low = selected
+    const char *touch_irq_pin;            // header pin 28, low while touched
+    // What the touch controller reads at the screen's edges (12-bit). The
+    // Touch test in Hardware check fits the rest.
+    int touch_x_min;
+    int touch_x_max;
+    int touch_y_min;
+    int touch_y_max;
 };
 
 struct ServoConfig {
@@ -169,6 +189,24 @@ struct UiConfig {
     double menu_timeout_sec;              // idle time before menus return to the status screen
     double summary_sec;                   // how long the game summary stays up; 0 = do not show
     int touch_orientation;                // TouchOrientation bits: how raw touches map onto the screen
+    // Fine touch correction found by the Touch test, applied after
+    // touch_orientation: screen = raw * scale + offset, per axis, in pixels.
+    float touch_scale_x;
+    float touch_offset_x;
+    float touch_scale_y;
+    float touch_offset_y;
+    int screen_fix;                       // ScreenFix bits: how the picture is changed for the panel
+};
+
+// Bits of UiConfig::screen_fix, for a panel that shows the picture upside
+// down or in the wrong colours (Hardware check > Screen). Applied to the
+// screen picture in every build, and to touches, so taps still land on what
+// they show.
+enum ScreenFix {
+    SCREEN_UPSIDE_DOWN = 1,
+    SCREEN_INVERT = 2,
+    SCREEN_SWAP_RED_BLUE = 4,
+    SCREEN_FIX_COUNT = 8,
 };
 
 // Bits of UiConfig::touch_orientation, applied in this order: swap the axes
@@ -202,6 +240,7 @@ struct ClipConfig {
 struct GatoinoConfig {
     const char *model_path;
     bool servo_test_mode;
+    bool screen_test_mode;                // --screen-test: check the hat's screen and touch, then exit
     const char *settings_path;            // NULL: do not load or save settings
     const char *history_path;             // game history CSV; NULL: keep history in memory only
     const char *clips_dir;                // recorded clips; NULL: recording is not offered

@@ -67,7 +67,7 @@ static const char *kHelp =
     "Keys: a/d or arrows = turn knob, Enter/space = click, Esc/b/Backspace = long press (back)\n"
     "      c = cat in/out, p = person in/out, x = stall camera, q or close window = quit\n"
     "Mouse: in the camera view (left) drag the cat to move it, or click/drag anywhere else to aim the laser;\n"
-    "       click/tap on the screen panel (right) = touch.\n";
+    "       click/tap on the screen panel (right) = touch; the wheel turns the knob.\n";
 
 // Interactive window: shows the debug view, maps keys to knob events and sim
 // controls, and lets the mouse drag the cat or aim the laser in the camera view.
@@ -178,10 +178,16 @@ private:
     }
 
     static void on_mouse(int event, int x, int y, int flags, void *userdata) {
-        (void)flags;
         DesktopFrontend *self = (DesktopFrontend *)userdata;
         x = (int)(x / self->display_scale_);
         y = (int)(y / self->display_scale_);
+
+        // The wheel over the screen panel turns the knob (down = clockwise).
+        if (event == cv::EVENT_MOUSEWHEEL) {
+            const int wheel = cv::getMouseWheelDelta(flags);
+            if (wheel != 0 && !self->live_view_) self->push(INPUT_ROTATE, wheel > 0 ? -1 : +1, 0, 0);
+            return;
+        }
 
         // Aiming from the camera view: follows the mouse until the button is
         // let go, even past the edge (the UI clamps to the frame).
@@ -240,17 +246,22 @@ private:
     std::deque<InputEvent> pending_;
 };
 
+// How --touch-skew's pretend panel is off: the correction that undoes it.
+const float kSkewScaleX = 0.92f, kSkewOffsetX = 14.0f, kSkewScaleY = 1.06f, kSkewOffsetY = -10.0f;
+
 // No window: plays a fixed scenario (room script plus a knob walk through the
 // menus) for regression runs and CI, optionally saving snapshots. With
 // hw_check it runs every Hardware check test instead; touch_turned is how
-// its pretend touch panel is turned (TouchOrientation bits).
+// its pretend touch panel is turned (TouchOrientation bits), and touch_skew
+// makes it a little stretched and shifted too, as resistive panels are.
 class HeadlessFrontend : public Frontend {
 public:
     HeadlessFrontend(SimWorld *world, double seconds, const char *snapshot_dir, double snapshot_every,
-                     bool hw_check, int touch_turned)
+                     bool hw_check, int touch_turned, bool touch_skew)
         : world_(world), seconds_(seconds), snapshot_dir_(snapshot_dir), snapshot_every_(snapshot_every),
           start_sec_(monotonic_time_sec()), next_snapshot_sec_(0.0), script_step_(0),
-          knob_index_(0), live_view_(false), hw_check_(hw_check), touch_turned_(touch_turned) {}
+          knob_index_(0), live_view_(false), hw_check_(hw_check), touch_turned_(touch_turned),
+          touch_skew_(touch_skew) {}
 
     // Snapshots look like the desktop window.
     bool shows_camera() const override { return true; }
@@ -300,10 +311,11 @@ public:
         };
         // Hardware check: calibrate the aim (a person walks through mid-way)
         // and save, laser on and off, tap the touch crosses (x = -1 - cross),
-        // apply the orientation found and tap again, the knob, then the servos.
+        // apply the fix found and tap again, the knob, the servos, then turn
+        // the screen 180 in the Screen test (trying two other fixes first).
         static const Step kHwCheck[] = {
             {1.0, INPUT_CLICK, 0, 0, 0},  {1.3, INPUT_ROTATE, 7, 0, 0}, {1.6, INPUT_CLICK, 0, 0, 0},
-            {1.9, INPUT_ROTATE, 1, 0, 0}, {2.2, INPUT_CLICK, 0, 0, 0},  {2.5, INPUT_CLICK, 0, 0, 0},
+            {1.9, INPUT_ROTATE, 2, 0, 0}, {2.2, INPUT_CLICK, 0, 0, 0},  {2.5, INPUT_CLICK, 0, 0, 0},
             {22.0, INPUT_CLICK, 0, 0, 0}, {23.0, INPUT_BACK, 0, 0, 0},
             {23.3, INPUT_ROTATE, 2, 0, 0}, {23.6, INPUT_CLICK, 0, 0, 0}, {24.0, INPUT_CLICK, 0, 0, 0},
             {26.5, INPUT_CLICK, 0, 0, 0}, {28.0, INPUT_BACK, 0, 0, 0},
@@ -324,7 +336,10 @@ public:
             {35.0, INPUT_ROTATE, -1, 0, 0}, {35.3, INPUT_CLICK, 0, 0, 0}, {35.8, INPUT_BACK, 0, 0, 0},
             {36.1, INPUT_ROTATE, -3, 0, 0}, {36.4, INPUT_CLICK, 0, 0, 0}, {36.7, INPUT_ROTATE, 3, 0, 0},
             {37.0, INPUT_CLICK, 0, 0, 0}, {37.3, INPUT_ROTATE, -2, 0, 0}, {37.6, INPUT_CLICK, 0, 0, 0},
-            {39.6, INPUT_BACK, 0, 0, 0},  {40.0, INPUT_BACK, 0, 0, 0},  {40.3, INPUT_BACK, 0, 0, 0},
+            {39.6, INPUT_BACK, 0, 0, 0},
+            {39.9, INPUT_ROTATE, -2, 0, 0}, {40.2, INPUT_CLICK, 0, 0, 0}, {40.5, INPUT_ROTATE, 1, 0, 0},
+            {40.8, INPUT_ROTATE, 2, 0, 0}, {41.1, INPUT_ROTATE, -2, 0, 0}, {41.4, INPUT_CLICK, 0, 0, 0},
+            {41.7, INPUT_BACK, 0, 0, 0},  {42.0, INPUT_BACK, 0, 0, 0},
         };
         const Step *steps = hw_check_ ? kHwCheck : kKnob;
         const size_t count = hw_check_ ? sizeof(kHwCheck) / sizeof(kHwCheck[0]) : sizeof(kKnob) / sizeof(kKnob[0]);
@@ -347,11 +362,16 @@ public:
     }
 
 private:
-    // Where a panel turned by touch_turned_ reports a touch on screen point p
-    // (the inverse of touch_orient: mirror, then swap).
+    // Where a panel turned by touch_turned_ (and skewed by touch_skew_)
+    // reports a touch on screen point p: the inverse of the touch fixes that
+    // would line it up (undo the skew, mirror, then swap).
     cv::Point untouch(const cv::Point &p) const {
         const float w = (float)Ui::kWidth, h = (float)Ui::kHeight;
         float x = (float)p.x, y = (float)p.y;
+        if (touch_skew_) {
+            x = (x - kSkewOffsetX) / kSkewScaleX;
+            y = (y - kSkewOffsetY) / kSkewScaleY;
+        }
         if (touch_turned_ & TOUCH_MIRROR_X) x = w - 1.0f - x;
         if (touch_turned_ & TOUCH_MIRROR_Y) y = h - 1.0f - y;
         if (touch_turned_ & TOUCH_SWAP_XY) {
@@ -398,18 +418,20 @@ private:
     bool live_view_;
     bool hw_check_;
     int touch_turned_;
+    bool touch_skew_;
 };
 
 static void print_usage(const char *argv0) {
     fprintf(stderr,
             "Usage: %s [--headless] [--seconds N] [--snapshots DIR] [--snapshot-every S] [--config FILE|none]\n"
             "          [--history FILE|none] [--analog] [--seed N] [--brightness P]\n"
-            "          [--miswire pan,tilt,swap] [--hw-check [--touch-turned N]]\n"
+            "          [--miswire pan,tilt,swap] [--hw-check [--touch-turned N] [--touch-skew]]\n"
             "          [--clips DIR|none] [--record] [--replay CLIP_DIR [--tune-dot]]\n"
             "  --miswire: pretend the servos turn the wrong way (pan, tilt) or are plugged into\n"
             "             each other's sockets (swap), for Hardware check > Calibrate aim.\n"
             "  --hw-check: headless only; run every Hardware check test instead of the play script.\n"
             "  --touch-turned: how that run's pretend touch panel is turned (0-7, as Touch orientation).\n"
+            "  --touch-skew: and it reads a little stretched and shifted, as a real resistive panel does.\n"
             "  --clips: where Record a clip saves (default gatoino-sim-clips; headless: none).\n"
             "  --record: start recording a clip right away.\n"
             "  --replay: play a clip recorded on the toy (a clip-... folder) and score the Dot finder\n"
@@ -532,6 +554,7 @@ int main(int argc, char **argv) {
     bool hw_check = false;
     bool seconds_given = false;
     int touch_turned = 0;
+    bool touch_skew = false;
     const char *clips_arg = NULL;
     bool record = false;
     const char *replay_dir = NULL;
@@ -561,6 +584,8 @@ int main(int argc, char **argv) {
             replay_dir = argv[++i];
         } else if (strcmp(arg, "--tune-dot") == 0) {
             tune_dot = true;
+        } else if (strcmp(arg, "--touch-skew") == 0) {
+            touch_skew = true;
         } else if (strcmp(arg, "--touch-turned") == 0 && i + 1 < argc) {
             touch_turned = atoi(argv[++i]) & (TOUCH_ORIENTATION_COUNT - 1);
         } else if (strcmp(arg, "--snapshots") == 0 && i + 1 < argc) {
@@ -617,7 +642,7 @@ int main(int argc, char **argv) {
     world.set_miswired(strstr(miswire, "pan") != NULL, strstr(miswire, "tilt") != NULL,
                        strstr(miswire, "swap") != NULL);
     if (miswire[0]) fprintf(stderr, "Gatoino sim: servos miswired (%s)\n", miswire);
-    if (hw_check && !seconds_given) seconds = 42.0;
+    if (hw_check && !seconds_given) seconds = 43.0;
 
     InferenceWorker worker;
     if (inference_worker_start(&worker, sim_detect, &world) < 0) {
@@ -633,7 +658,7 @@ int main(int argc, char **argv) {
 
     int rc;
     if (headless) {
-        HeadlessFrontend frontend(&world, seconds, snapshot_dir, snapshot_every, hw_check, touch_turned);
+        HeadlessFrontend frontend(&world, seconds, snapshot_dir, snapshot_every, hw_check, touch_turned, touch_skew);
         rc = run_control_loop(&config, world, &worker, world, frontend, &g_stop, clips);
     } else {
         DesktopFrontend frontend(&world);
@@ -646,10 +671,11 @@ int main(int argc, char **argv) {
     if (headless && hw_check) {
         fprintf(stderr,
                 "HW CHECK RESULT reverse_pan=%d reverse_tilt=%d swap_axes=%d calibration=(%.5f, %.5f, %.3f, %.3f) "
-                "touch_orientation=%d\n",
+                "touch_orientation=%d touch_fix=(x*%.3f%+.1f, y*%.3f%+.1f) screen_fix=%d\n",
                 config.servo.reverse_pan, config.servo.reverse_tilt, config.servo.swap_axes,
                 config.calibration.x_per_deg, config.calibration.y_per_deg, config.calibration.center_x,
-                config.calibration.center_y, config.ui.touch_orientation);
+                config.calibration.center_y, config.ui.touch_orientation, config.ui.touch_scale_x,
+                config.ui.touch_offset_x, config.ui.touch_scale_y, config.ui.touch_offset_y, config.ui.screen_fix);
     }
 
     const SimStats s = world.stats();

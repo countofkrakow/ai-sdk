@@ -124,7 +124,7 @@
       <li><b>Room</b> buttons bring the cat or a person in and out. The toy wakes up when it sees the cat. The laser steers around the cat and people and switches off when it gets close.</li>
     </ul>
     <p>Settings and game history are kept in this browser.</p>
-    <p class="keys">Keys: arrows turn the knob, Enter presses, Esc goes back, and C and P bring the cat and a person in and out.</p>
+    <p class="keys">Keys: arrows turn the knob, Enter presses, Esc goes back, C and P bring the cat and a person in and out, and X stalls the camera (the toy stops and powers the servos down until it's back).</p>
     <button class="go" id="overlay-go">Play</button>
   </div>
 </div>
@@ -295,6 +295,7 @@
       case 'Escape': case 'Backspace': case 'b': case 'B': call('gatoino_knob', 2, 0); break;
       case 'c': case 'C': call('gatoino_room', 0); break;
       case 'p': case 'P': call('gatoino_room', 1); break;
+      case 'x': case 'X': call('gatoino_room', 2); break;
       default: handled = false;
     }
     if (handled) { e.preventDefault(); refreshRoom(); }

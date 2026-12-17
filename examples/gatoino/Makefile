@@ -47,6 +47,8 @@ DEVICE_SRCS = \
 	src/hw/servo_control.cpp \
 	src/hw/pca9685.cpp \
 	src/hw/encoder.cpp \
+	src/hw/hat_screen.cpp \
+	src/hw/hat_screen_proto.cpp \
 	src/hw/rig.cpp \
 	src/vision/npu_detector.cpp \
 	src/vision/yolov5_pre_process.cpp \
@@ -131,11 +133,17 @@ sim-check: $(SIM_TARGET)
 	./$(SIM_TARGET) --headless --seconds 40 --seed 1
 
 # Every Hardware check test on a rig with the pan servo reversed, the servo
-# channels swapped and the touch panel mirrored left-right.
+# channels swapped and the touch panel mirrored left-right and a little off.
 sim-hwcheck: $(SIM_TARGET)
-	./$(SIM_TARGET) --headless --hw-check --seed 1 --miswire pan,swap --touch-turned 1
+	./$(SIM_TARGET) --headless --hw-check --seed 1 --miswire pan,swap --touch-turned 1 --touch-skew
+
+# The hat screen's protocol code against a pretend display (no hardware).
+hat-screen-test: tests/hat_screen_test.cpp src/hw/hat_screen_proto.cpp src/hw/hat_screen_proto.h
+	$(HOST_CXX) -std=gnu++17 -O1 -Wall -Wextra -Wno-unused-parameter -Isrc -o hat-screen-test \
+		tests/hat_screen_test.cpp src/hw/hat_screen_proto.cpp $(shell pkg-config --cflags --libs opencv4)
+	./hat-screen-test
 
 clean:
-	rm -rf $(TARGET) $(SIM_TARGET) $(WEB_DIR) *.o *~
+	rm -rf $(TARGET) $(SIM_TARGET) hat-screen-test $(WEB_DIR) *.o *~
 
-.PHONY: all install clean sim sim-check sim-hwcheck web
+.PHONY: all install clean sim sim-check sim-hwcheck hat-screen-test web

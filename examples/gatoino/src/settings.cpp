@@ -25,6 +25,12 @@ const char *const kTouchOrientations[] = {
     "Swap, turned 180", NULL,
 };
 
+// Indexed by ScreenFix bits.
+const char *const kScreenFixes[] = {
+    "Normal", "Turned 180", "Inverted", "Turned, inverted", "Red/blue swapped", "Turned, R/B swapped",
+    "Inverted, R/B swapped", "Turned, inv., R/B swap", NULL,
+};
+
 #define CFG(field) offsetof(GatoinoConfig, field)
 
 // key, group, label, type, offset, min, max, step, decimals, unit, choices, needs_restart, help
@@ -177,6 +183,9 @@ const SettingDef kSettings[] = {
     {"servo.swap_axes", "Hardware check", "Swap pan & tilt", SETTING_BOOL, CFG(servo.swap_axes),
      0, 1, 1, 0, "", kOnOff, false,
      "For servos plugged into each other's sockets. Calibrate aim sets this."},
+    {"ui.screen_fix", "Hardware check", "Screen fix", SETTING_CHOICE, CFG(ui.screen_fix),
+     0, SCREEN_FIX_COUNT - 1, 1, 0, "", kScreenFixes, false,
+     "For a screen that shows the picture upside down or in the wrong colours. The Screen test finds the right one."},
     {"ui.touch_orientation", "Hardware check", "Touch orientation", SETTING_CHOICE, CFG(ui.touch_orientation),
      0, TOUCH_ORIENTATION_COUNT - 1, 1, 0, "", kTouchOrientations, false,
      "How touches are turned to line up with the screen. The Touch test finds the right one."},
@@ -190,6 +199,15 @@ const SettingDef kSettings[] = {
      -1, 2, 0.001, 3, "", NULL, false, "Where the dot lands with the servos centred, in frame widths."},
     {"calibration.center_y", "Calibration", "Centre y", SETTING_FLOAT, CFG(calibration.center_y),
      -1, 2, 0.001, 3, "", NULL, false, "Where the dot lands with the servos centred, in frame heights."},
+    // Written by the Touch test (after the touch orientation): screen = raw * scale + offset.
+    {"ui.touch_scale_x", "Calibration", "Touch x scale", SETTING_FLOAT, CFG(ui.touch_scale_x),
+     0.5, 2, 0.0001, 4, "", NULL, false, "Fine touch correction across the screen."},
+    {"ui.touch_offset_x", "Calibration", "Touch x offset", SETTING_FLOAT, CFG(ui.touch_offset_x),
+     -480, 480, 0.1, 1, "px", NULL, false, "Fine touch correction across the screen."},
+    {"ui.touch_scale_y", "Calibration", "Touch y scale", SETTING_FLOAT, CFG(ui.touch_scale_y),
+     0.5, 2, 0.0001, 4, "", NULL, false, "Fine touch correction down the screen."},
+    {"ui.touch_offset_y", "Calibration", "Touch y offset", SETTING_FLOAT, CFG(ui.touch_offset_y),
+     -320, 320, 0.1, 1, "px", NULL, false, "Fine touch correction down the screen."},
 
     // Main menu > Game modes.
     {"game.mode", "Game modes", "Mode", SETTING_CHOICE, CFG(game.mode), 0, 3, 1, 0, "", kGameModes, false,

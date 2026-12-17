@@ -10,6 +10,7 @@ void config_set_defaults(GatoinoConfig *config) {
 
     config->model_path = NULL;
     config->servo_test_mode = false;
+    config->screen_test_mode = false;
     config->settings_path = "/etc/gatoino/settings.conf";
     config->history_path = "/var/lib/gatoino/history.csv";
     config->clips_dir = "/var/lib/gatoino/clips";
@@ -28,6 +29,18 @@ void config_set_defaults(GatoinoConfig *config) {
     hw->encoder_a_gpio_line = 36;       // header pin 36 / PB4
     hw->encoder_b_gpio_line = 40;       // header pin 38 / PB8
     hw->encoder_switch_gpio_line = 39;  // header pin 40 / PB7
+    hw->lcd_spi_device = "/dev/spidev1.0";
+    hw->lcd_spi_hz = 40000000;
+    hw->touch_spi_hz = 1000000;
+    hw->lcd_dc_pin = "PL5";
+    hw->lcd_reset_pin = "PB2";
+    hw->lcd_backlight_pin = "PM5";
+    hw->touch_cs_pin = "PD14";
+    hw->touch_irq_pin = "PD16";
+    hw->touch_x_min = 250;
+    hw->touch_x_max = 3850;
+    hw->touch_y_min = 250;
+    hw->touch_y_max = 3850;
 
     ServoConfig *servo = &config->servo;
     servo->analog_mode = false;
@@ -131,6 +144,11 @@ void config_set_defaults(GatoinoConfig *config) {
     config->ui.menu_timeout_sec = 30.0;
     config->ui.summary_sec = 120.0;
     config->ui.touch_orientation = 0;
+    config->ui.touch_scale_x = 1.0f;
+    config->ui.touch_offset_x = 0.0f;
+    config->ui.touch_scale_y = 1.0f;
+    config->ui.touch_offset_y = 0.0f;
+    config->ui.screen_fix = 0;
 }
 
 static int parse_brightness_percent(const char *arg, unsigned int *brightness_percent) {
@@ -151,13 +169,14 @@ static int parse_brightness_percent(const char *arg, unsigned int *brightness_pe
 
 static void print_usage(const char *argv0) {
     fprintf(stderr,
-            "Usage: %s <nbg> [camera_device] [laser_brightness_percent] [--analog] [--test] [--config FILE] [--history FILE]\n"
-            "       [--clips DIR]\n"
+            "Usage: %s <nbg> [camera_device] [laser_brightness_percent] [--analog] [--test] [--screen-test]\n"
+            "       [--config FILE] [--history FILE] [--clips DIR]\n"
             "  nbg: path to YOLOv5 .nb model\n"
             "  camera_device: optional V4L2 node (default: /dev/video0)\n"
             "  laser_brightness_percent: optional integer 0..100 (default: 100)\n"
             "  --analog: use 50 Hz PWM timing for analog servos (default: 333 Hz for digital servos)\n"
             "  --test: run a 3-cycle smooth circular servo test and exit\n"
+            "  --screen-test: show colour bars on the hat's screen and print touches until Ctrl+C\n"
             "  --config FILE: settings file (default /etc/gatoino/settings.conf; 'none' disables)\n"
             "  --history FILE: game history CSV (default /var/lib/gatoino/history.csv; 'none' disables)\n"
             "  --clips DIR: where Record a clip saves (default /var/lib/gatoino/clips; 'none' disables)\n",
@@ -177,6 +196,10 @@ int config_parse_args(GatoinoConfig *config, int argc, char **argv) {
         const char *arg = argv[i];
         if (strcmp(arg, "--test") == 0) {
             config->servo_test_mode = true;
+            continue;
+        }
+        if (strcmp(arg, "--screen-test") == 0) {
+            config->screen_test_mode = true;
             continue;
         }
         if (strcmp(arg, "--analog") == 0) {

@@ -23,7 +23,10 @@
  *                   sweep them. Laser off.
  *   Laser & camera  switch the laser on and off and see how often the camera
  *                   finds the dot, and whether it finds one that is not there.
- *   Touch           tap 5 crosses; finds how the touch panel is turned.
+ *   Screen          colour bars: turn the knob until they match their names
+ *                   and read the right way up (ui.screen_fix).
+ *   Touch           tap 5 crosses; finds how the touch panel is turned and
+ *                   fits a fine correction.
  *   Knob            counts turns each way and clicks.
  *
  * The laser only comes on while no cat or person is in view of the camera.
@@ -31,6 +34,7 @@
 
 enum HwTest {
     HW_TEST_NONE = 0,
+    HW_TEST_SCREEN,
     HW_TEST_CALIBRATE,
     HW_TEST_SERVOS,
     HW_TEST_LASER,
@@ -77,6 +81,30 @@ struct HwOutput {
 // Raw touch coordinates turned by a TouchOrientation (config.h) on a w x h
 // screen.
 cv::Point touch_orient(int orientation, int w, int h, const cv::Point &raw);
+
+// A raw touch on a w x h screen, through every fix: the panel's orientation
+// and fine correction (both from the Touch test), then the screen fix (a
+// picture shown turned 180 turns touches too). Clamped to the screen.
+cv::Point touch_map(const UiConfig *ui, int w, int h, const cv::Point &raw);
+
+// Where a panel with ui's orientation and correction reports a finger at
+// point p of the picture it shows: touch_map's inverse, for a mouse on a copy
+// of the screen.
+cv::Point touch_panel_point(const UiConfig *ui, int w, int h, const cv::Point &p);
+
+// Changes the screen picture for the panel (ui.screen_fix: turned 180,
+// inverted, red and blue swapped). Every build does this just before showing it.
+void screen_apply_fix(int fix, cv::Mat &screen);
+
+// A touch orientation and correction that line the Touch test's taps up.
+struct TouchFit {
+    int orientation;           // TouchOrientation bits
+    float scale_x;
+    float offset_x;
+    float scale_y;
+    float offset_y;
+    float err;                 // worst miss with it, screen pixels
+};
 
 class HwCheck {
 public:
@@ -134,10 +162,10 @@ public:
     static cv::Point touch_target(int i);
     int touch_taps() const { return (int)taps_.size(); }
     const std::vector<cv::Point> &touch_raw_taps() const { return taps_; }
-    // After all taps: the orientation that lines them up best on a w x h
-    // screen, and the worst miss with it and with orientation `current`, in
-    // screen pixels. Before that, returns current and sets both to -1.
-    int touch_best(int current, int w, int h, float *best_err, float *current_err) const;
+    // After all taps: the worst miss with the fixes in ui (screen pixels on a
+    // w x h screen), and in *best the orientation and correction that miss
+    // least. False before all the taps are in.
+    bool touch_fit(const UiConfig *ui, int w, int h, float *current_err, TouchFit *best) const;
 
     // Knob.
     int knob_right() const { return knob_right_; }

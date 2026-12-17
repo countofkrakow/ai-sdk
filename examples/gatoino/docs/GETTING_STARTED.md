@@ -50,6 +50,8 @@ cat. The screen says which game it's playing.
 | Drag the cat | Move it by hand |
 | Click the camera view | Aim the laser |
 | Click the toy's screen | Touch |
+| Mouse wheel over the toy's screen | Turn the knob |
+| `x` | The camera stalls or recovers |
 | `q` | Quit |
 
 Some things to try:
@@ -61,6 +63,7 @@ Some things to try:
 - Set **Settings > Play time > Game length** to 0.5 minutes to see a game
   end with a catch.
 - Open **Game history** after a game.
+- Open **Hardware check** and run its tests, as on a new toy.
 
 Settings and history are kept between runs, in `gatoino-sim.conf` and
 `gatoino-sim-history.csv` in the current folder (on Windows, in
@@ -73,13 +76,11 @@ Settings and history are kept between runs, in `gatoino-sim.conf` and
 - A Radxa Cubie A7Z (Allwinner A733, with the NPU) running Radxa's Debian
   image.
 - The Gatoino v4 hat. It carries the PCA9685 servo driver, the switches for
-  the laser and the servo power, the EC11 knob and the 3.5" touchscreen.
+  the laser and the servo power, the EC11 knob and the 4.0" touchscreen
+  (480 x 320).
 - Two servos, one for pan and one for tilt. Digital servos are the default,
   and analog ones work too.
 - A laser module, a USB camera, and a power supply for the servos.
-- For now, a monitor (or a remote desktop) on the board. Until the hat's
-  display driver is added, the toy's screen opens as a window on the board's
-  desktop.
 
 Mount the camera and the laser close together, both looking at the same
 patch of floor. The dot has to land inside the camera's picture for the toy
@@ -87,13 +88,15 @@ to see it.
 
 ### 1. Prepare the board
 
-Turn on the servo driver's I2C bus. Run `sudo rsetup`, enable the **TWI7**
-overlay (header pins 3 and 5), and reboot. Then check that the servo driver
-answers:
+Turn on the servo driver's I2C bus and the screen's SPI bus. Run
+`sudo rsetup`, go to Overlays, enable **TWI7** (header pins 3 and 5) and
+**Enable spidev on SPI1** (header pins 19, 21, 23 and 24), and reboot. Then
+check that the servo driver answers and the screen's bus is there:
 
 ```sh
 sudo apt install i2c-tools
 sudo i2cdetect -y 7        # should show 40
+ls /dev/spidev1.0          # should exist
 ```
 
 Install the build tools and libraries:
@@ -130,7 +133,7 @@ This installs `gatoino` in `/usr/bin` and the recogniser model in
 - Leave the `ai-sdk` folder where it is. The app loads the NPU libraries
   from it.
 
-### 3. Test the motors
+### 3. Test the motors and the screen
 
 ```sh
 sudo gatoino /etc/npu/gatoino/model/yolov5.nb --test
@@ -140,19 +143,31 @@ The laser should trace three smooth circles and the app then exits. The log
 ends with `Servo test mode complete.` For analog servos, add `--analog` here
 and every time you start the app.
 
-### 4. Start it
-
-From a terminal on the board's desktop:
-
 ```sh
-sudo -E gatoino /etc/npu/gatoino/model/yolov5.nb
+sudo gatoino /etc/npu/gatoino/model/yolov5.nb --screen-test
 ```
 
-Two windows open. **Gatoino** is the camera view, with boxes around cats and
-people. **Gatoino screen** is the toy's screen, where a mouse click acts as a
-touch. If the camera isn't `/dev/video0`, put its device after the model,
-for example `... yolov5.nb /dev/video2`. To quit, press `q` or Esc in a
-window, or Ctrl-C in the terminal. The laser goes off.
+The screen should light up with four bars named Red, Green, Blue and White,
+and an orange corner at the top left. Touch it: a cross follows your finger
+and each touch is printed. Ctrl-C ends the test. Don't worry if the colours
+are wrong, the picture is upside down or the cross is off your finger; the
+hardware check (step 5) fixes all three.
+
+### 4. Start it
+
+```sh
+sudo gatoino /etc/npu/gatoino/model/yolov5.nb
+```
+
+The toy's screen shows the status page. If the camera isn't `/dev/video0`,
+put its device after the model, for example `... yolov5.nb /dev/video2`.
+Ctrl-C quits, and the laser goes off.
+
+To watch the camera too, start it from a terminal on the board's desktop
+with `sudo -E gatoino ...` (or over `ssh -X`). Two windows then open as
+well: **Gatoino** is the camera view, with boxes around cats and people, and
+**Gatoino screen** is a copy of the toy's screen, where a mouse click acts as
+a touch. `q` or Esc in a window quits too.
 
 ### 5. Run the hardware check (once)
 
@@ -163,21 +178,25 @@ so they can't finish with the cat watching.
 Click the knob to open the menu, then open **Hardware check** and run the
 tests in this order:
 
-1. **Knob.** Turn both ways and click. The marker should follow the knob. If
+1. **Screen.** Five bars named Red, Green, Blue, White and Black. If they
+   don't match their names, or the writing is upside down, turn the knob
+   until both are right, and click to save.
+2. **Knob.** Turn both ways and click. The marker should follow the knob. If
    it goes the wrong way, switch on **Reverse knob** further down the list.
    Hold the knob to leave.
-2. **Servos.** Turning should move the dot left and right, and a click
+3. **Servos.** Turning should move the dot left and right, and a click
    switches to up and down. Don't worry if a direction is wrong; the next
    steps fix it.
-3. **Laser & camera.** Click to turn the laser on. The screen shows how
+4. **Laser & camera.** Click to turn the laser on. The screen shows how
    often the camera finds the dot. It should be close to 100 % with the
    laser on and close to 0 % with it off.
-4. **Calibrate aim.** Make sure no cat or person is in the camera's view,
+5. **Calibrate aim.** Make sure no cat or person is in the camera's view,
    and clear away anything red. The dot visits
    9 spots, and the toy works out which way each motor turns, whether
    they're swapped, and how far the dot moves per degree. Click to save.
-5. **Touch.** Tap the 5 crosses. If the screen is mounted turned or
-   mirrored, click to apply the fix it suggests.
+6. **Touch.** Tap the 5 crosses, dead centre, with a fingernail. If the
+   taps land off the crosses, or the screen is mounted turned, the test
+   offers a fix: click to apply it, then tap the crosses again to check.
 
 Everything is saved, so this only needs doing again if you rebuild the toy.
 
@@ -234,7 +253,11 @@ PC:
 | `Servo init failed` at startup | The servo driver didn't answer. Check that TWI7 is enabled and that `sudo i2cdetect -y 7` shows `40`. |
 | Servos click or buzz but don't move | Usually power. Check for a shared ground between the board, the hat and the servo supply, and measure the voltage at the servo plug while it moves. |
 | The dot moves the wrong way, or the axes are swapped | Run Hardware check > Calibrate aim. |
-| `cannot open display` | Start the app from a terminal on the board's desktop, and keep the `-E` in `sudo -E`. |
+| `Screen: can't open /dev/spidev1.0` | Enable **Enable spidev on SPI1** in `sudo rsetup` > Overlays and reboot. |
+| The screen stays dark or white | Run the screen test (step 3) and read its `Screen:` lines: each pin is listed with the GPIO line it opened. Compare them with `sudo gpioinfo` (from `sudo apt install gpiod`), and check the hat's screen socket. If the picture shows noise, lower the screen's SPI clock (`lcd_spi_hz` in `src/config.cpp`). |
+| Wrong colours, or the picture is upside down | Hardware check > Screen. |
+| Touches land off where you tap | Hardware check > Touch. |
+| No windows open on the desktop | Start the app from a terminal on the board's desktop, and keep the `-E` in `sudo -E`. The toy works without them. |
 | The laser never comes on | The status screen says why. It could be Play is off, Resting, Outside play hours, Done for today, or Waiting for a cat. Also check Laser brightness isn't 0 %. |
 | The knob does nothing or skips | Run Hardware check > Knob. A log line `Encoder: ... with pull-up failed` means the knob pins' pull-ups couldn't be set, and the hat has none of its own. That needs Linux 5.10 or newer and a recent c-periphery (rebuild it from the latest source). |
 | Laser & camera finds a dot with the laser off | Something red is in view. Move it, or tune the Dot finder (step 7). |

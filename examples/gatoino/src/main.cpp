@@ -7,8 +7,9 @@
  * - The inference worker runs YOLOv5 on the NPU on the latest submitted frame
  *   and publishes cat/person detections back.
  *
- * This file wires the loop to the real camera, the v4 hat and the knob. The
- * desktop simulator (sim/sim_main.cpp) wires the same loop to a fake room.
+ * This file wires the loop to the real camera, the v4 hat, its screen and
+ * the knob. The desktop simulator (sim/sim_main.cpp) wires the same loop to
+ * a fake room.
  */
 
 #include <signal.h>
@@ -28,11 +29,14 @@
 
 #include "app/clip_recorder.h"
 #include "app/control_loop.h"
+#include "app/hw_check.h"
 #include "app/ports.h"
 #include "config.h"
 #include "hw/encoder.h"
-#include "settings.h"
+#include "hw/hat_screen.h"
 #include "hw/rig.h"
+#include "settings.h"
+#include "ui/ui.h"
 #include "vision/inference_worker.h"
 #include "vision/npu_detector.h"
 
@@ -63,17 +67,23 @@ private:
     Rig *rig_;
 };
 
-// Debug window and a window showing the 480x320 UI, plus the EC11 knob.
-// The UI window moves to the hat's SPI display (and the mouse to its
-// touchscreen) once the display driver lands.
+// The toy's screen on the hat (with its touchscreen) and the EC11 knob. When
+// the board has a desktop (DISPLAY or WAYLAND_DISPLAY set, e.g. ssh -X), the
+// annotated camera view and a copy of the screen also open as windows, and
+// the mouse works the copy like a finger.
 class DeviceFrontend : public Frontend {
 public:
-    explicit DeviceFrontend(Encoder *encoder) : encoder_(encoder), touching_(false) {
-        cv::namedWindow("Gatoino screen", cv::WINDOW_AUTOSIZE);
-        cv::setMouseCallback("Gatoino screen", &DeviceFrontend::on_mouse, this);
+    DeviceFrontend(Encoder *encoder, HatScreen *hat, bool windows, const UiConfig *ui)
+        : encoder_(encoder), hat_(hat), windows_(windows), ui_(ui), touching_(false) {
+        if (windows_) {
+            cv::namedWindow("Gatoino screen", cv::WINDOW_AUTOSIZE);
+            cv::setMouseCallback("Gatoino screen", &DeviceFrontend::on_mouse, this);
+        }
     }
 
     bool present(const cv::Mat &debug_view, const cv::Mat &screen) override {
+        if (hat_ != NULL) hat_->show(screen);
+        if (!windows_) return true;
         cv::imshow("Gatoino", debug_view);
         cv::imshow("Gatoino screen", screen);
         const int key = cv::waitKey(1);
@@ -81,6 +91,9 @@ public:
     }
 
     bool poll_input(InputEvent &event) override {
+        if (hat_ != NULL && hat_->poll_touch(&event)) {
+            return true;
+        }
         if (!mouse_events_.empty()) {
             event = mouse_events_.front();
             mouse_events_.pop_front();
@@ -120,13 +133,27 @@ private:
         } else {
             return;
         }
+        // The UI corrects touches for the hat's panel (Hardware check >
+        // Touch); undo that for the mouse, so a click lands where it points.
+        const cv::Point raw = touch_panel_point(self->ui_, Ui::kWidth, Ui::kHeight, cv::Point(e.x, e.y));
+        e.x = raw.x;
+        e.y = raw.y;
         self->mouse_events_.push_back(e);
     }
 
     Encoder *encoder_;
+    HatScreen *hat_;
+    bool windows_;
+    const UiConfig *ui_;
     bool touching_;
     std::deque<InputEvent> mouse_events_;
 };
+
+static bool has_desktop() {
+    const char *x = getenv("DISPLAY");
+    const char *w = getenv("WAYLAND_DISPLAY");
+    return (x != NULL && x[0] != '\0') || (w != NULL && w[0] != '\0');
+}
 
 int main(int argc, char **argv) {
     struct sigaction sa;
@@ -157,6 +184,11 @@ int main(int argc, char **argv) {
             config.servo.analog_mode ? "analog" : "digital", config_servo_speed_deg_per_sec(&config));
 
     srand((unsigned int)time(NULL));
+
+    // The screen on its own, before the camera and the NPU: for bringing up a new hat.
+    if (config.screen_test_mode) {
+        return hat_screen_test(&config.hardware, &g_sigint_received) == 0 ? 0 : -1;
+    }
 
     cv::VideoCapture camera(config.hardware.camera_device, cv::CAP_V4L2);
     if (!camera.isOpened()) {
@@ -201,7 +233,14 @@ int main(int argc, char **argv) {
         } else {
             CameraSource frames(camera);
             RigActuators actuators(&rig);
-            DeviceFrontend frontend(&encoder);
+            // Like the knob, the screen is not needed to play.
+            HatScreen hat;
+            const bool hat_ok = hat.open(&config.hardware);
+            const bool windows = has_desktop();
+            if (!hat_ok && !windows) {
+                fprintf(stderr, "No screen: the toy still plays, but its menus can't be seen.\n");
+            }
+            DeviceFrontend frontend(&encoder, hat_ok ? &hat : NULL, windows, &config.ui);
             // Main menu > Record a clip saves under config.clips_dir (--clips).
             ClipRecorder recorder(&config);
             rc = run_control_loop(&config, frames, &worker, actuators, frontend, &g_sigint_received,
@@ -217,6 +256,6 @@ int main(int argc, char **argv) {
     awnn_uninit();
     rig_close(&rig);
     camera.release();
-    cv::destroyAllWindows();
+    if (has_desktop()) cv::destroyAllWindows();
     return rc;
 }

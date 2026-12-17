@@ -5,6 +5,8 @@
 
 #include <algorithm>
 
+#include <opencv2/imgproc.hpp>
+
 #include "util/common.h"
 
 namespace {
@@ -57,6 +59,66 @@ cv::Point touch_orient(int orientation, int w, int h, const cv::Point &raw) {
     if (orientation & TOUCH_MIRROR_X) x = (float)(w - 1) - x;
     if (orientation & TOUCH_MIRROR_Y) y = (float)(h - 1) - y;
     return cv::Point((int)lroundf(x), (int)lroundf(y));
+}
+
+namespace {
+
+// Orientation, then the fine correction; no screen fix, no clamping.
+cv::Point2f touch_panel_to_screen(const UiConfig *ui, int w, int h, const cv::Point &raw) {
+    const cv::Point p = touch_orient(ui->touch_orientation, w, h, raw);
+    return cv::Point2f(p.x * ui->touch_scale_x + ui->touch_offset_x, p.y * ui->touch_scale_y + ui->touch_offset_y);
+}
+
+// Least-squares a, b with a * from + b ~ to. False when from doesn't vary.
+bool fit_line(const std::vector<float> &from, const std::vector<float> &to, float *a, float *b) {
+    const size_t n = from.size();
+    double sx = 0, sy = 0, sxx = 0, sxy = 0;
+    for (size_t i = 0; i < n; ++i) {
+        sx += from[i];
+        sy += to[i];
+        sxx += (double)from[i] * from[i];
+        sxy += (double)from[i] * to[i];
+    }
+    const double d = n * sxx - sx * sx;
+    if (n < 2 || fabs(d) < 1e-6) return false;
+    *a = (float)((n * sxy - sx * sy) / d);
+    *b = (float)((sy - *a * sx) / n);
+    return true;
+}
+
+}  // namespace
+
+cv::Point touch_map(const UiConfig *ui, int w, int h, const cv::Point &raw) {
+    const cv::Point2f q = touch_panel_to_screen(ui, w, h, raw);
+    int x = (int)lroundf(q.x), y = (int)lroundf(q.y);
+    if (ui->screen_fix & SCREEN_UPSIDE_DOWN) {
+        x = w - 1 - x;
+        y = h - 1 - y;
+    }
+    return cv::Point(std::max(0, std::min(w - 1, x)), std::max(0, std::min(h - 1, y)));
+}
+
+cv::Point touch_panel_point(const UiConfig *ui, int w, int h, const cv::Point &p) {
+    // Undo the correction, then the mirrors, then the swap.
+    float x = ui->touch_scale_x != 0.0f ? (p.x - ui->touch_offset_x) / ui->touch_scale_x : (float)p.x;
+    float y = ui->touch_scale_y != 0.0f ? (p.y - ui->touch_offset_y) / ui->touch_scale_y : (float)p.y;
+    const int o = ui->touch_orientation;
+    if (o & TOUCH_MIRROR_X) x = (float)(w - 1) - x;
+    if (o & TOUCH_MIRROR_Y) y = (float)(h - 1) - y;
+    if (o & TOUCH_SWAP_XY) {
+        const float nx = y * (float)w / (float)h;
+        const float ny = x * (float)h / (float)w;
+        x = nx;
+        y = ny;
+    }
+    return cv::Point((int)lroundf(x), (int)lroundf(y));
+}
+
+void screen_apply_fix(int fix, cv::Mat &screen) {
+    if (screen.empty() || fix == 0) return;
+    if (fix & SCREEN_UPSIDE_DOWN) cv::flip(screen, screen, -1);
+    if (fix & SCREEN_SWAP_RED_BLUE) cv::cvtColor(screen, screen, cv::COLOR_BGR2RGB);
+    if (fix & SCREEN_INVERT) cv::bitwise_not(screen, screen);
 }
 
 HwCheck::HwCheck(const GatoinoConfig *config)
@@ -189,30 +251,53 @@ cv::Point HwCheck::touch_target(int i) {
     return kTouchCrosses[std::max(0, std::min(kTouchTargets - 1, i))];
 }
 
-int HwCheck::touch_best(int current, int w, int h, float *best_err, float *current_err) const {
-    *best_err = -1.0f;
+bool HwCheck::touch_fit(const UiConfig *ui, int w, int h, float *current_err, TouchFit *best) const {
     *current_err = -1.0f;
-    if ((int)taps_.size() < kTouchTargets) return current;
-    int best = current;
+    if ((int)taps_.size() < kTouchTargets) return false;
+    // Where each cross is before the screen fix turns it.
+    std::vector<cv::Point2f> target;
+    for (int i = 0; i < kTouchTargets; ++i) {
+        cv::Point2f t((float)kTouchCrosses[i].x, (float)kTouchCrosses[i].y);
+        if (ui->screen_fix & SCREEN_UPSIDE_DOWN) t = cv::Point2f((float)(w - 1) - t.x, (float)(h - 1) - t.y);
+        target.push_back(t);
+    }
+    float worst = 0.0f;
+    for (int i = 0; i < kTouchTargets; ++i) {
+        const cv::Point2f d = touch_panel_to_screen(ui, w, h, taps_[i]) - target[i];
+        worst = std::max(worst, sqrtf(d.x * d.x + d.y * d.y));
+    }
+    *current_err = worst;
+
+    // Every orientation, each with the straight-line correction that fits
+    // best. Only plain stretches count: a mirror is the orientation's job.
+    best->orientation = ui->touch_orientation;
+    best->scale_x = ui->touch_scale_x;
+    best->offset_x = ui->touch_offset_x;
+    best->scale_y = ui->touch_scale_y;
+    best->offset_y = ui->touch_offset_y;
+    best->err = worst;
     for (int o = 0; o < TOUCH_ORIENTATION_COUNT; ++o) {
-        float worst = 0.0f;
+        std::vector<float> px, py, tx, ty;
         for (int i = 0; i < kTouchTargets; ++i) {
             const cv::Point p = touch_orient(o, w, h, taps_[i]);
-            const cv::Point d = p - kTouchCrosses[i];
-            worst = std::max(worst, sqrtf((float)(d.x * d.x + d.y * d.y)));
+            px.push_back((float)p.x);
+            py.push_back((float)p.y);
+            tx.push_back(target[i].x);
+            ty.push_back(target[i].y);
         }
-        if (o == current) *current_err = worst;
-        if (*best_err < 0.0f || worst < *best_err - 0.5f) {
-            *best_err = worst;
-            best = o;
+        TouchFit f;
+        f.orientation = o;
+        if (!fit_line(px, tx, &f.scale_x, &f.offset_x) || !fit_line(py, ty, &f.scale_y, &f.offset_y)) continue;
+        if (f.scale_x < 0.6f || f.scale_x > 1.6f || f.scale_y < 0.6f || f.scale_y > 1.6f) continue;
+        f.err = 0.0f;
+        for (int i = 0; i < kTouchTargets; ++i) {
+            const float dx = px[i] * f.scale_x + f.offset_x - tx[i];
+            const float dy = py[i] * f.scale_y + f.offset_y - ty[i];
+            f.err = std::max(f.err, sqrtf(dx * dx + dy * dy));
         }
+        if (f.err < best->err - 0.5f) *best = f;
     }
-    // Keep the current setting when it is as good as the best.
-    if (*current_err <= *best_err + 0.5f) {
-        best = current;
-        *best_err = *current_err;
-    }
-    return best;
+    return true;
 }
 
 float HwCheck::seen_while_on() const { return share(seen_on_); }
@@ -441,7 +526,7 @@ HwOutput HwCheck::tick(double now_sec, const cv::Size &frame, const LaserDotObse
             break;
 
         default:
-            break;   // touch and knob: centred, laser off
+            break;   // screen, touch and knob: centred, laser off
     }
     return out;
 }

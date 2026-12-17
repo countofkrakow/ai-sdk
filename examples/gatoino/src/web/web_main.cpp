@@ -180,20 +180,23 @@ EMSCRIPTEN_KEEPALIVE int gatoino_drag_cat(int phase, float x, float y) {
     return g_dragging_cat ? 1 : 0;
 }
 
-// Room controls: 0 = cat in/out, 1 = person in/out.
+// Room controls: 0 = cat in/out, 1 = person in/out, 2 = camera stalls / recovers.
 EMSCRIPTEN_KEEPALIVE void gatoino_room(int what) {
     if (g_world == NULL) return;
     if (what == 0) {
         g_world->set_cat_visible(!g_world->cat_visible());
     } else if (what == 1) {
         g_world->set_person_visible(!g_world->person_visible());
+    } else if (what == 2) {
+        g_world->set_camera_stalled(!g_world->camera_stalled());
     }
 }
 
-// Bit 0 = cat in, bit 1 = person in.
+// Bit 0 = cat in, bit 1 = person in, bit 2 = camera stalled.
 EMSCRIPTEN_KEEPALIVE int gatoino_room_state(void) {
     if (g_world == NULL) return 0;
-    return (g_world->cat_visible() ? 1 : 0) | (g_world->person_visible() ? 2 : 0);
+    return (g_world->cat_visible() ? 1 : 0) | (g_world->person_visible() ? 2 : 0) |
+           (g_world->camera_stalled() ? 4 : 0);
 }
 
 // Flushes settings and history now (the page calls this when it is hidden).

@@ -146,6 +146,7 @@ Ui::Ui(GatoinoConfig *config, GameHistory *history, double now_sec)
       settings_menu_(-1),
       last_input_sec_(now_sec),
       now_sec_(now_sec),
+      screen_fix_saved_(0),
       edit_def_(NULL),
       edit_original_(0.0),
       edit_value_(0.0),
@@ -390,11 +391,12 @@ void Ui::rebuild_hw_menu() {
 
     struct Test { HwTest test; const char *label; const char *help; };
     static const Test kTests[] = {
+        {HW_TEST_SCREEN, "Screen", "Colour bars: fix a screen that shows upside down or in the wrong colours."},
         {HW_TEST_CALIBRATE, "Calibrate aim",
          "Lights the laser at 9 spots and finds the dot with the camera. Fixes servo directions and learns the aim."},
         {HW_TEST_SERVOS, "Servos", "Move each servo with the knob or by touch, or sweep both. The laser stays off."},
         {HW_TEST_LASER, "Laser & camera", "Laser on and off, and how often the camera finds the dot."},
-        {HW_TEST_TOUCH, "Touch", "Tap 5 crosses to check the touchscreen lines up with the picture."},
+        {HW_TEST_TOUCH, "Touch", "Tap 5 crosses to line the touchscreen up with the picture."},
         {HW_TEST_KNOB, "Knob", "Turn both ways and click to check the knob."},
     };
     for (size_t i = 0; i < sizeof(kTests) / sizeof(kTests[0]); ++i) {
@@ -751,10 +753,9 @@ void Ui::handle_input(const InputEvent &event, double now_sec) {
     last_input_sec_ = now_sec;
 
     if (event.type == INPUT_TOUCH_DOWN || event.type == INPUT_TOUCH_MOVE || event.type == INPUT_TOUCH_UP) {
-        // Turned to match the screen (Hardware check > Touch orientation).
+        // Lined up with the picture (Hardware check > Touch and Screen).
         InputEvent turned = event;
-        const cv::Point p = touch_orient(config_->ui.touch_orientation, kWidth, kHeight,
-                                         cv::Point(event.x, event.y));
+        const cv::Point p = touch_map(&config_->ui, kWidth, kHeight, cv::Point(event.x, event.y));
         turned.x = p.x;
         turned.y = p.y;
         if (screen_ == SCREEN_CHECK) check_touch(event, turned);
@@ -808,9 +809,17 @@ void Ui::handle_input(const InputEvent &event, double now_sec) {
             break;
 
         case SCREEN_CHECK:
-            if (event.type == INPUT_ROTATE) hw_->rotate(event.delta);
-            else if (event.type == INPUT_CLICK) check_click();
-            else if (event.type == INPUT_BACK) close_check();
+            if (hw_->test() == HW_TEST_SCREEN) {
+                if (event.type == INPUT_ROTATE) screen_fix_step(event.delta);
+                else if (event.type == INPUT_CLICK) screen_fix_close(true);
+                else if (event.type == INPUT_BACK) screen_fix_close(false);
+            } else if (event.type == INPUT_ROTATE) {
+                hw_->rotate(event.delta);
+            } else if (event.type == INPUT_CLICK) {
+                check_click();
+            } else if (event.type == INPUT_BACK) {
+                close_check();
+            }
             break;
 
         case SCREEN_SUMMARY:
@@ -1340,6 +1349,9 @@ void Ui::render(cv::Mat &screen, const UiStatus &status, const cv::Mat &live_vie
             text(screen, toast_, cv::Point(r.x + 12, r.y + 21), 0.55, kText, 1);
         }
     }
+
+    // As the panel needs it (Hardware check > Screen).
+    screen_apply_fix(config_->ui.screen_fix, screen);
 }
 
 // ---- Hardware check
@@ -1359,6 +1371,7 @@ void Ui::open_check(HwTest test) {
         return;
     }
     hw_->start(test, now_sec_);
+    screen_fix_saved_ = config_->ui.screen_fix;
     screen_ = SCREEN_CHECK;
 }
 
@@ -1374,13 +1387,43 @@ void Ui::close_check() {
     }
 }
 
-// The touch test found an orientation that lines the taps up better than the
-// current one.
-bool Ui::touch_fix(int *orientation) const {
-    float best_err = -1.0f, current_err = -1.0f;
-    const int current = config_->ui.touch_orientation;
-    *orientation = hw_->touch_best(current, kWidth, kHeight, &best_err, &current_err);
-    return best_err >= 0.0f && *orientation != current;
+// Touch misses this small (screen pixels) count as lined up; a fix has to
+// do clearly better than the current one to be offered.
+static const float kTouchGoodPx = 12.0f;
+static const float kTouchGainPx = 4.0f;
+
+bool Ui::touch_fix(TouchFit *fit, float *current_err) const {
+    if (!hw_->touch_fit(&config_->ui, kWidth, kHeight, current_err, fit)) return false;
+    return *current_err > kTouchGoodPx && fit->err < *current_err - kTouchGainPx;
+}
+
+void Ui::save_touch_fit(const TouchFit &fit) {
+    setting_set(config_, settings_find("ui.touch_orientation"), fit.orientation);
+    setting_set(config_, settings_find("ui.touch_scale_x"), fit.scale_x);
+    setting_set(config_, settings_find("ui.touch_offset_x"), fit.offset_x);
+    setting_set(config_, settings_find("ui.touch_scale_y"), fit.scale_y);
+    setting_set(config_, settings_find("ui.touch_offset_y"), fit.offset_y);
+    if (config_->settings_path == NULL) show_toast("Applied (no settings file)", now_sec_);
+    else if (settings_save(config_, config_->settings_path) == 0) show_toast("Touch fix saved", now_sec_);
+    else show_toast("Save failed", now_sec_);
+    fprintf(stderr, "Hardware check: touch fix orientation=%d x*%.3f%+.1f y*%.3f%+.1f (taps off by %.1f px with it)\n",
+            fit.orientation, fit.scale_x, fit.offset_x, fit.scale_y, fit.offset_y, fit.err);
+}
+
+void Ui::screen_fix_step(int delta) {
+    const int n = SCREEN_FIX_COUNT;
+    const int fix = ((config_->ui.screen_fix + delta) % n + n) % n;
+    setting_set(config_, settings_find("ui.screen_fix"), fix);   // shows at once; saved on click
+}
+
+void Ui::screen_fix_close(bool save) {
+    if (save && config_->ui.screen_fix != screen_fix_saved_) {
+        apply_and_save(settings_find("ui.screen_fix"), config_->ui.screen_fix);
+        fprintf(stderr, "Hardware check: screen fix %d\n", config_->ui.screen_fix);
+    } else if (!save) {
+        setting_set(config_, settings_find("ui.screen_fix"), screen_fix_saved_);
+    }
+    close_check();
 }
 
 void Ui::save_calibration() {
@@ -1419,10 +1462,9 @@ void Ui::check_click() {
             }
             break;
         case HW_TEST_TOUCH: {
-            int best = 0;
-            if (hw_->touch_taps() >= HwCheck::kTouchTargets && touch_fix(&best)) {
-                apply_and_save(settings_find("ui.touch_orientation"), best);
-            }
+            TouchFit fit;
+            float err = -1.0f;
+            if (touch_fix(&fit, &err)) save_touch_fit(fit);
             hw_->click(now_sec_);   // tap the crosses again
             break;
         }
@@ -1440,7 +1482,15 @@ void Ui::check_touch(const InputEvent &raw, const InputEvent &event) {
         case HW_TEST_TOUCH:
             if (hw_->touch_taps() < HwCheck::kTouchTargets) {
                 // Every tap counts for the cross on show, wherever it lands.
-                if (up) hw_->tap(cv::Point(raw.x, raw.y));
+                if (up) {
+                    hw_->tap(cv::Point(raw.x, raw.y));
+                    TouchFit fit;
+                    float err = -1.0f;
+                    if (hw_->touch_fit(&config_->ui, kWidth, kHeight, &err, &fit)) {
+                        fprintf(stderr, "Hardware check: touch taps off by %.1f px; best fix %.1f px\n", err,
+                                fit.err);
+                    }
+                }
                 break;
             }
             if (!up) break;
@@ -1449,10 +1499,17 @@ void Ui::check_touch(const InputEvent &raw, const InputEvent &event) {
             } else if (kBtnCancel.contains(p)) {
                 hw_->click(now_sec_);
             } else if (kBtnConfirm.contains(p)) {
-                int best = 0;
-                if (touch_fix(&best)) check_click();
+                TouchFit fit;
+                float err = -1.0f;
+                if (touch_fix(&fit, &err)) check_click();
                 else close_check();
             }
+            break;
+        case HW_TEST_SCREEN:
+            if (!up) break;
+            if (title) screen_fix_close(false);
+            else if (kBtnCancel.contains(p)) screen_fix_step(+1);
+            else if (kBtnConfirm.contains(p)) screen_fix_close(true);
             break;
         case HW_TEST_SERVOS:
             if (title) {
@@ -1484,6 +1541,7 @@ void Ui::draw_check(cv::Mat &screen, const cv::Mat &live_view) {
         case HW_TEST_SERVOS: draw_check_servos(screen); break;
         case HW_TEST_LASER: draw_check_laser(screen, live_view); break;
         case HW_TEST_TOUCH: draw_check_touch(screen); break;
+        case HW_TEST_SCREEN: draw_check_screen(screen); break;
         case HW_TEST_KNOB: draw_check_knob(screen); break;
         default: break;
     }
@@ -1721,7 +1779,7 @@ void Ui::draw_check_touch(cv::Mat &screen) {
             if (current) cv::circle(screen, t, 12, c, 2, cv::LINE_AA);
         }
         if (i < (int)raw.size()) {
-            const cv::Point p = touch_orient(config_->ui.touch_orientation, kWidth, kHeight, raw[i]);
+            const cv::Point p = touch_map(&config_->ui, kWidth, kHeight, raw[i]);
             cv::line(screen, t, p, kWarn, 1, cv::LINE_AA);
             cv::circle(screen, p, 5, kWarn, cv::FILLED, cv::LINE_AA);
         }
@@ -1732,24 +1790,29 @@ void Ui::draw_check_touch(cv::Mat &screen) {
         return;
     }
 
-    float best_err = -1.0f, current_err = -1.0f;
-    const int current = config_->ui.touch_orientation;
-    const int best = hw_->touch_best(current, kWidth, kHeight, &best_err, &current_err);
+    TouchFit fit;
+    float current_err = -1.0f;
+    const bool fix = touch_fix(&fit, &current_err);
     std::string msg;
     cv::Scalar color = kGood;
-    char buf[160];
-    if (best != current) {
+    char buf[200];
+    if (fix && fit.orientation != config_->ui.touch_orientation) {
         const SettingDef *def = settings_find("ui.touch_orientation");
-        snprintf(buf, sizeof(buf), "Touch looks turned. With '%s' the taps are off by %.0f px at most. "
-                 "Click to use it.", def->choices[best], best_err);
+        snprintf(buf, sizeof(buf), "Touch looks turned ('%s'). Click to fix it: the taps would be off by %.0f px "
+                 "at most.", def->choices[fit.orientation], fit.err);
         msg = buf;
         color = kWarn;
-    } else if (current_err <= 25.0f) {
+    } else if (fix) {
+        snprintf(buf, sizeof(buf), "Touch is off by up to %.0f px. Click to line it up: then off by %.0f px at most.",
+                 current_err, fit.err);
+        msg = buf;
+        color = kWarn;
+    } else if (current_err <= kTouchGoodPx) {
         snprintf(buf, sizeof(buf), "Touch lines up: off by %.0f px at most.", current_err);
         msg = buf;
     } else {
-        snprintf(buf, sizeof(buf), "Touch is off by up to %.0f px. Calibrate the touchscreen in the "
-                 "operating system.", current_err);
+        snprintf(buf, sizeof(buf), "Touch is off by up to %.0f px and no fix does better. Tap the crosses again, "
+                 "dead centre, with a fingernail.", current_err);
         msg = buf;
         color = kWarn;
     }
@@ -1760,7 +1823,38 @@ void Ui::draw_check_touch(cv::Mat &screen) {
         text(screen, lines[i], cv::Point(box.x + 12, box.y + 28 + (int)i * 22), 0.5, color, 1);
     }
     button(screen, kBtnCancel, "Again", false);
-    button(screen, kBtnConfirm, best != current ? "Apply" : "Done", true);
+    button(screen, kBtnConfirm, fix ? "Apply" : "Done", true);
+}
+
+// Colour bars named for what they should look like, and the fix in use:
+// turning the knob tries the next one.
+void Ui::draw_check_screen(cv::Mat &screen) {
+    draw_title_bar(screen, "< Screen", NULL);
+    struct Bar { const char *name; cv::Scalar bgr; };
+    static const Bar kBars[] = {
+        {"Red", cv::Scalar(0, 0, 230)}, {"Green", cv::Scalar(0, 200, 0)}, {"Blue", cv::Scalar(230, 60, 0)},
+        {"White", cv::Scalar(255, 255, 255)}, {"Black", cv::Scalar(0, 0, 0)},
+    };
+    const int n = (int)(sizeof(kBars) / sizeof(kBars[0]));
+    const int w = (kWidth - 28) / n;
+    for (int i = 0; i < n; ++i) {
+        const cv::Rect r(14 + i * w, kTitleH + 12, w - 8, 70);
+        cv::rectangle(screen, r, kBars[i].bgr, cv::FILLED);
+        cv::rectangle(screen, r, kDim, 1);
+        text_center(screen, kBars[i].name, r.x + r.width / 2, r.br().y + 22, 0.5, kText, 1);
+    }
+    const SettingDef *def = settings_find("ui.screen_fix");
+    char line[96];
+    snprintf(line, sizeof(line), "Fix: %s", def->choices[config_->ui.screen_fix]);
+    text(screen, line, cv::Point(14, 160), 0.55, kAccent, 1);
+    const std::vector<std::string> lines = wrap_text(
+        "Turn the knob (or tap Next) until each bar matches its name and this reads the right way up.", kWidth - 28,
+        0.45);
+    for (size_t i = 0; i < lines.size() && i < 3; ++i) {
+        text(screen, lines[i], cv::Point(14, 186 + (int)i * 19), 0.45, kDim, 1);
+    }
+    button(screen, kBtnCancel, "Next", false);
+    button(screen, kBtnConfirm, config_->ui.screen_fix != screen_fix_saved_ ? "Save" : "Done", true);
 }
 
 void Ui::draw_check_knob(cv::Mat &screen) {
