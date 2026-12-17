@@ -65,6 +65,16 @@ jobs:
           grep -q 'SIM SUMMARY' ../sim.log
           ls ../snapshots/*.png > /dev/null
 
+      # Main menu > Hardware check on a simulated toy with the pan servo
+      # reversed, the axes swapped and the touchscreen turned 90 degrees: the
+      # check must find all three.
+      - name: Smoke test (hardware check)
+        shell: bash
+        working-directory: examples/gatoino/dist/gatoino-sim-windows
+        run: |
+          ./gatoino-sim.exe --headless --hw-check --miswire pan,swap --touch-turned 1 2>&1 | tee ../hw-check.log
+          grep 'HW CHECK RESULT' ../hw-check.log | grep 'reverse_pan=1 reverse_tilt=0 swap_axes=1' | grep -q 'touch_orientation=1'
+
       # The .exe must run on a bare Windows install: no VC++ runtime or
       # OpenCV DLLs, only DLLs that ship with Windows.
       - name: Check DLL dependencies
@@ -165,6 +175,7 @@ jobs:
             examples/gatoino/dist/snapshots/
             examples/gatoino/dist/sim.log
             examples/gatoino/dist/window.log
+            examples/gatoino/dist/hw-check.log
           retention-days: 14
           if-no-files-found: ignore
 
@@ -175,6 +186,7 @@ jobs:
           echo "Download: [gatoino-sim-windows](${{ steps.upload.outputs.artifact-url }}), unzip, double-click \`gatoino-sim.exe\`." >> "$GITHUB_STEP_SUMMARY"
           echo '```' >> "$GITHUB_STEP_SUMMARY"
           grep -E 'Game over|SIM SUMMARY' examples/gatoino/dist/sim.log >> "$GITHUB_STEP_SUMMARY"
+          grep 'HW CHECK RESULT' examples/gatoino/dist/hw-check.log >> "$GITHUB_STEP_SUMMARY"
           echo '```' >> "$GITHUB_STEP_SUMMARY"
 
   release:
