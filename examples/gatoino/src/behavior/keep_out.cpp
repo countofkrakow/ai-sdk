@@ -41,27 +41,82 @@ static void add_zone(KeepOutZones *out, float x, float y, float w, float h, Keep
     z.kind = kind;
 }
 
-// How long a person box stays a keep-out zone after it was seen.
+// How long a person box stays a keep-out zone after it was seen, and the
+// width of a history slot.
 static const double kPeopleMemorySec = 1.0;
+static const double kPeopleSlotSec = 0.1;
 
 void init_people_history(PeopleHistory *history) {
     history->count = 0;
 }
 
+static float box_area(const Yolov5TrackedBox &b) {
+    return b.width * b.height;
+}
+
+static Yolov5TrackedBox box_union(const Yolov5TrackedBox &a, const Yolov5TrackedBox &b) {
+    Yolov5TrackedBox u = a;
+    u.x = fminf(a.x, b.x);
+    u.y = fminf(a.y, b.y);
+    u.width = fmaxf(a.x + a.width, b.x + b.width) - u.x;
+    u.height = fmaxf(a.y + a.height, b.y + b.height) - u.y;
+    u.confidence = fmaxf(a.confidence, b.confidence);
+    return u;
+}
+
+static bool boxes_overlap(const Yolov5TrackedBox &a, const Yolov5TrackedBox &b) {
+    return a.x < b.x + b.width && b.x < a.x + a.width && a.y < b.y + b.height && b.y < a.y + a.height;
+}
+
+// Adds a box to a slot: merged into an overlapping box, else appended, else
+// (slot full) merged into the box whose union grows least. The slot's
+// covered area only ever grows.
+static void slot_add(PeopleHistory *history, int slot, const Yolov5TrackedBox &box) {
+    Yolov5TrackedBox *boxes = history->people[slot];
+    int &n = history->person_count[slot];
+    for (int j = 0; j < n; ++j) {
+        if (boxes_overlap(boxes[j], box)) {
+            boxes[j] = box_union(boxes[j], box);
+            return;
+        }
+    }
+    if (n < YOLOV5_MAX_SCENE_PEOPLE) {
+        boxes[n++] = box;
+        return;
+    }
+    int best = 0;
+    float best_growth = FLT_MAX;
+    for (int j = 0; j < n; ++j) {
+        const float growth = box_area(box_union(boxes[j], box)) - box_area(boxes[j]);
+        if (growth < best_growth) {
+            best_growth = growth;
+            best = j;
+        }
+    }
+    boxes[best] = box_union(boxes[best], box);
+}
+
 void remember_people(PeopleHistory *history, const Yolov5SceneDetections *scene, double scene_sec) {
     if (scene == NULL) return;
     if (history->count > 0 && history->scene_sec[0] >= scene_sec) return;   // already have it
-    const int keep = history->count < KEEP_OUT_PEOPLE_HISTORY ? history->count : KEEP_OUT_PEOPLE_HISTORY - 1;
-    for (int i = keep; i > 0; --i) {
-        history->scene_sec[i] = history->scene_sec[i - 1];
-        history->person_count[i] = history->person_count[i - 1];
-        for (int j = 0; j < history->person_count[i]; ++j) history->people[i][j] = history->people[i - 1][j];
+
+    // A new slot every 0.1 s; detections in between merge into the newest.
+    if (history->count == 0 || scene_sec - history->slot_start_sec[0] >= kPeopleSlotSec) {
+        const int keep = history->count < KEEP_OUT_PEOPLE_HISTORY ? history->count : KEEP_OUT_PEOPLE_HISTORY - 1;
+        for (int i = keep; i > 0; --i) {
+            history->slot_start_sec[i] = history->slot_start_sec[i - 1];
+            history->scene_sec[i] = history->scene_sec[i - 1];
+            history->person_count[i] = history->person_count[i - 1];
+            for (int j = 0; j < history->person_count[i]; ++j) history->people[i][j] = history->people[i - 1][j];
+        }
+        history->count = keep + 1;
+        history->slot_start_sec[0] = scene_sec;
+        history->person_count[0] = 0;
     }
     history->scene_sec[0] = scene_sec;
-    history->person_count[0] = scene->person_count < YOLOV5_MAX_SCENE_PEOPLE ? scene->person_count
-                                                                              : YOLOV5_MAX_SCENE_PEOPLE;
-    for (int j = 0; j < history->person_count[0]; ++j) history->people[0][j] = scene->people[j];
-    history->count = keep + 1;
+    for (int j = 0; j < scene->person_count && j < YOLOV5_MAX_SCENE_PEOPLE; ++j) {
+        slot_add(history, 0, scene->people[j]);
+    }
 }
 
 void build_keep_out_zones(KeepOutZones *out, const Yolov5SceneDetections *scene,
@@ -249,15 +304,20 @@ KeepOutPlan plan_keep_out(const KeepOutZones *zones, const cv::Point2f &dot, con
     plan.blank = false;
     plan.on_cat = false;
     plan.on_person = false;
+    plan.near_box = false;
     plan.adjusted = false;
     plan.rerouted = false;
     if (zones->count == 0) return plan;
 
-    // On a box (or nearly): laser off until the dot is clear of it.
+    // On a box, or within the buffer around it: laser off until the dot is
+    // clear. Only the box itself counts as being on the cat (a catch).
     for (int i = 0; i < zones->count; ++i) {
         const KeepOutZone &z = zones->zones[i];
         if (strictly_inside(grow(z.box, kBlankMarginShare * zones->margin), dot, 0.0f)) {
             plan.blank = true;
+            plan.near_box = true;
+        }
+        if (strictly_inside(z.box, dot, 0.0f)) {
             if (z.kind == KEEP_OUT_CAT) plan.on_cat = true;
             else plan.on_person = true;
         }

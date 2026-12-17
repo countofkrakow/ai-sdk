@@ -300,7 +300,7 @@ int run_control_loop(GatoinoConfig *config,
         KeepOutZones zones;
         build_keep_out_zones(&zones, scene_recent ? &snapshot.scene : NULL, &smoothed, &behavior.people,
                              now_sec, config->laser.keep_out_margin_px);
-        KeepOutPlan keep_out = {target_point, false, false, false, false, false};
+        KeepOutPlan keep_out = {target_point, false, false, false, false, false, false};
         if (steering) {
             keep_out = plan_keep_out(&zones, current_laser, target_point, frame.cols, frame.rows);
             target_point = keep_out.target;
@@ -362,7 +362,8 @@ int run_control_loop(GatoinoConfig *config,
                 current_laser.x, current_laser.y, dot_seen ? "" : " est",
                 config_servo_speed_deg_per_sec(config) * speed_factor,
                 keep_out.rerouted ? " keepout=route" : (keep_out.adjusted ? " keepout=moved" : ""),
-                keep_out.blank ? (keep_out.on_cat ? " blank=cat" : (keep_out.on_person ? " blank=person" : " blank=boxed_in")) : "",
+                !keep_out.blank ? "" : keep_out.on_cat ? " blank=cat" : keep_out.on_person ? " blank=person"
+                                     : keep_out.near_box ? " blank=near_box" : " blank=boxed_in",
                 snapshot.inference_running ? " inference_busy" : "");
 
         // ---- screen: input, UI, debug view
