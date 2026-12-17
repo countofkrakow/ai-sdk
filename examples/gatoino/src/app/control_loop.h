@@ -1,0 +1,23 @@
+#ifndef GATOINO_APP_CONTROL_LOOP_H_
+#define GATOINO_APP_CONTROL_LOOP_H_
+
+#include <signal.h>
+
+#include "app/ports.h"
+#include "config.h"
+#include "vision/inference_worker.h"
+
+/*
+ * The ~30 ms control loop: frame -> detections -> supervisor -> behaviour
+ * target -> servo step -> laser, plus the camera deadman. Shared by the
+ * device build and the desktop simulator. Returns when *stop_requested is
+ * set or the frontend asks to quit.
+ */
+int run_control_loop(const GatoinoConfig *config,
+                     FrameSource &frames,
+                     InferenceWorker *worker,
+                     Actuators &actuators,
+                     Frontend &frontend,
+                     volatile sig_atomic_t *stop_requested);
+
+#endif

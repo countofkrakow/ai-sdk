@@ -13,23 +13,37 @@ MODEL_DIR = ../yolov5/model
 INCLUDE += -Isrc -I$(INSTALL_PREFIX)/usr/include -I$(STAGING_DIR)/usr/include/opencv4 -I../libawnn_viplite -I../libawutils -I../../
 LIBS    += -L $(INSTALL_PREFIX)/usr/lib -L $(INSTALL_PREFIX)/usr/lib/aarch64-linux-gnu -Wl,-rpath-link,$(INSTALL_PREFIX)/usr/lib -Wl,-rpath-link,$(INSTALL_PREFIX)/usr/lib/aarch64-linux-gnu -lopencv_core -lopencv_imgcodecs -lopencv_imgproc -lopencv_videoio -lopencv_highgui -ljpeg -lperiphery
 
-APP_SRCS = \
-	src/main.cpp \
+# Hardware-independent code, shared by the device build and the simulator.
+COMMON_SRCS = \
+	src/app/control_loop.cpp \
 	src/config.cpp \
-	src/hw/servo_control.cpp \
-	src/hw/pca9685.cpp \
-	src/hw/encoder.cpp \
-	src/hw/rig.cpp \
 	src/vision/inference_worker.cpp \
 	src/vision/tracking_utils.cpp \
-	src/vision/yolov5_pre_process.cpp \
-	src/vision/yolov5_post_process.cpp \
 	src/behavior/supervisor.cpp \
 	src/behavior/play_algorithms.cpp \
+	src/behavior/servo_tracking.cpp \
 	src/behavior/wave_detector.cpp \
 	src/behavior/bait.cpp \
 	src/behavior/random_scan.cpp \
 	src/ui/debug_view.cpp
+
+# Device only: camera, NPU, v4 hat.
+DEVICE_SRCS = \
+	src/main.cpp \
+	src/hw/servo_control.cpp \
+	src/hw/pca9685.cpp \
+	src/hw/encoder.cpp \
+	src/hw/rig.cpp \
+	src/vision/npu_detector.cpp \
+	src/vision/yolov5_pre_process.cpp \
+	src/vision/yolov5_post_process.cpp
+
+APP_SRCS = $(COMMON_SRCS) $(DEVICE_SRCS)
+
+# Desktop simulator: needs only a host compiler and OpenCV 4 (pkg-config opencv4).
+SIM_SRCS = $(COMMON_SRCS) src/sim/sim_world.cpp src/sim/sim_main.cpp
+HOST_CXX ?= g++
+SIM_TARGET = gatoino-sim
 
 SDK_SRCS = ../libawnn_viplite/awnn_lib.c ../libawnn_viplite/awnn_quantize.c ../libawutils/image_utils.c
 
@@ -71,7 +85,16 @@ install: $(TARGET)
 	-@mkdir -p $(INSTALL_PREFIX_NORM)/etc/npu/gatoino/model
 	@cp -f $(MODEL_DIR)/$(NPU_VERSION)/* $(INSTALL_PREFIX_NORM)/etc/npu/gatoino/model
 
-clean:
-	rm -rf $(TARGET) *.o *~
+sim: $(SIM_TARGET)
 
-.PHONY: all install clean
+$(SIM_TARGET): $(SIM_SRCS)
+	$(HOST_CXX) -std=gnu++17 -O2 -g -Wall -Wextra -Wno-unused-parameter -Isrc -o $@ $^ $(shell pkg-config --cflags --libs opencv4) -pthread
+
+# Scripted 40 s run of the simulator with no window; prints a summary line.
+sim-check: $(SIM_TARGET)
+	./$(SIM_TARGET) --headless --seconds 40 --seed 1
+
+clean:
+	rm -rf $(TARGET) $(SIM_TARGET) *.o *~
+
+.PHONY: all install clean sim sim-check

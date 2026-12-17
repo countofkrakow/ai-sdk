@@ -1,0 +1,39 @@
+#ifndef GATOINO_APP_PORTS_H_
+#define GATOINO_APP_PORTS_H_
+
+#include <opencv2/core.hpp>
+
+#include "ui/input.h"
+
+/*
+ * The control loop talks to the outside world only through these three
+ * interfaces. The device build plugs in the camera, the laser rig and the
+ * knob; the desktop simulator plugs in a simulated room.
+ */
+
+class FrameSource {
+public:
+    virtual ~FrameSource() {}
+    // Returns false when no frame is available right now (camera stall).
+    virtual bool read(cv::Mat &frame) = 0;
+};
+
+class Actuators {
+public:
+    virtual ~Actuators() {}
+    virtual int set_angles(float pan_deg, float tilt_deg) = 0;
+    virtual int set_rails(bool powered) = 0;
+    virtual int set_laser(bool on) = 0;
+};
+
+class Frontend {
+public:
+    virtual ~Frontend() {}
+    // Shows the debug view for this tick. Returns false when the user asked
+    // to quit.
+    virtual bool present(const cv::Mat &debug_view) = 0;
+    // Pops the next pending input event; false when there is none.
+    virtual bool poll_input(InputEvent &event) = 0;
+};
+
+#endif
