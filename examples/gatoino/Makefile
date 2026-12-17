@@ -52,7 +52,10 @@ endif
 INCLUDE += -I$(VIP_LIB_DIR)/inc
 # The NPU runtime libs live in the SDK tree, not on the system library path.
 # Embed their absolute location so the binary runs without LD_LIBRARY_PATH.
-LIBS_VIP += -Wl,-rpath,$(abspath $(VIP_LIB_DIR))
+# --disable-new-dtags emits DT_RPATH rather than DT_RUNPATH: RUNPATH only
+# covers the executable's direct deps, and libNBGlinker.so itself needs
+# libVIPhal.so, which must be found through the executable's path too.
+LIBS_VIP += -Wl,--disable-new-dtags -Wl,-rpath,$(abspath $(VIP_LIB_DIR))
 
 
 $(TARGET): $(SRCS)
