@@ -78,6 +78,11 @@ or the `<` corner) hands control back straight away.
   yellow and the chip reads "Keeping off cat/person").
 - Aiming uses the same closed loop as play: the servos step until the dot
   the camera sees sits on the touch point.
+- If the cat is in the way, or on the dot when you aim elsewhere, the dot
+  leaves on the side facing your aim point and takes the shortest way
+  around (see below), so it keeps up with your finger.
+- In the simulators you can also aim from the camera view: click or drag
+  anywhere that is not the cat.
 - Time spent aiming by hand during a game shows as "By hand" in the game's
   mode mix.
 
@@ -143,10 +148,18 @@ Keep-out margin, 24 px), is a keep-out zone (thin yellow boxes in the debug
 view). Before the servos move, each target goes through a planner:
 
 - a target inside a zone moves to the nearest point outside it;
-- if the straight path to the target crosses a zone, the dot first goes to
-  a corner of that zone, so it travels around the cat or person, not over;
+- if the straight path to the target crosses zones, the dot takes the
+  shortest way around them, corner to corner, so it travels around the cat
+  or person, not over;
 - if a cat or person moves onto the dot, the laser switches off while the
-  dot is on their box and the dot heads straight out of the zone;
+  dot is on or right next to their box, and the dot heads straight out of
+  the zone on the side that leads to the target (the nearest side unless
+  another is clearly quicker), never across the box, aiming a little past
+  the edge so a following cat does not keep it inside;
+- detour corners and moved targets stay where the servos can reach, worked
+  out from the dot's position, the servo limits and the learned
+  pixels-per-degree mapping, so the dot is not sent past the end of its
+  travel;
 - person boxes from the last second all count, so a waving arm or a
   swaying person does not open a gap.
 
@@ -211,6 +224,7 @@ make sim-check                # 40 s scripted run, no window, prints a summary
 | `w` | person waves (wake gesture) |
 | `x` | stall the camera (deadman) |
 | drag the cat | move it by hand |
+| click or drag elsewhere on the camera view | aim the laser (opens the live view, like touching it) |
 | click or drag on the screen panel | touch (drag on the live view to aim the laser) |
 | `q` or close the window | quit |
 
@@ -234,7 +248,8 @@ The simulator also runs in a web browser: `make web` compiles the same
 control loop, UI and simulated room to WebAssembly with Emscripten. The page
 (`src/web/index.html`) shows the camera view and the toy's screen side by
 side, or stacked on a phone, with on-screen knob and room buttons. It takes
-the same keys as the desktop simulator except `x` and `q`, and the mouse
+the same keys as the desktop simulator except `x` and `q`, the same mouse
+controls (click the camera view to aim, drag the cat), and the mouse
 wheel over the screen turns the knob. Settings and game history are kept in
 the browser's IndexedDB. A web page has no threads without special server
 headers, so `src/web/inference_worker_web.cpp` replaces the detector thread

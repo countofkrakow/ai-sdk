@@ -139,6 +139,14 @@ EMSCRIPTEN_KEEPALIVE void gatoino_touch(int phase, int x, int y) {
     g_frontend->push(type, 0, x, y);
 }
 
+// Aiming the laser from the camera view, in camera pixels (640x480): phase
+// 0 = press, 1 = move, 2 = release. Opens the live view on the toy's screen.
+EMSCRIPTEN_KEEPALIVE void gatoino_aim(int phase, int x, int y) {
+    if (g_frontend == NULL) return;
+    const InputEventType type = phase == 0 ? INPUT_AIM_DOWN : (phase == 1 ? INPUT_AIM_MOVE : INPUT_AIM_UP);
+    g_frontend->push(type, 0, x, y);
+}
+
 // Dragging the cat around the camera view, in camera pixels (640x480):
 // phase 0 = grab (returns 1 when the point is on the cat), 1 = move, 2 = let
 // go, 3 = only ask whether the point is on the cat (for the cursor).

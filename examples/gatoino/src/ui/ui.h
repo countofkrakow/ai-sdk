@@ -54,9 +54,10 @@ public:
     // A game just ended: show its summary now, or once the menus are closed.
     void show_game_over(const GameSummary &game, double now_sec);
 
-    // Touch aiming on the live view. True while a finger is on the picture
-    // and for laser.touch_hold_sec after it lifts; *target is in camera-frame
-    // pixels. Ends as soon as the live view is left.
+    // Touch aiming on the live view (or AIM_* input, which opens it). True
+    // while a finger is on the picture and for laser.touch_hold_sec after it
+    // lifts; *target is in camera-frame pixels. Ends as soon as the live view
+    // is left.
     bool manual_target(double now_sec, cv::Point2f *target) const;
     // Draws the current screen. live_view is the camera debug view (any size).
     void render(cv::Mat &screen, const UiStatus &status, const cv::Mat &live_view, double now_sec);
@@ -109,6 +110,7 @@ private:
     bool screen_to_frame(const cv::Point &p, cv::Point2f *out) const;
     cv::Point frame_to_screen(const cv::Point2f &p) const;
     void handle_touch(const InputEvent &event);
+    void handle_aim(const InputEvent &event);
     int menu_row_at(int y) const;
 
     void draw_status(cv::Mat &screen, const UiStatus &status, const cv::Mat &live_view);

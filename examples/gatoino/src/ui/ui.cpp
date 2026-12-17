@@ -648,12 +648,43 @@ void Ui::handle_touch(const InputEvent &event) {
     }
 }
 
+// Aiming from the simulator's camera view: the same as a finger on the live
+// view, which it opens (leaving any menu, an unsaved edit undone) so the
+// crosshair shows on the screen too.
+void Ui::handle_aim(const InputEvent &event) {
+    if (event.type == INPUT_AIM_UP) {
+        if (screen_ == SCREEN_LIVE && aim_touching_) {
+            aim_touching_ = false;
+            aim_release_sec_ = now_sec_;
+        }
+        return;
+    }
+    if (screen_ != SCREEN_LIVE) {
+        if (event.type != INPUT_AIM_DOWN) return;   // the live view was left mid-drag
+        if (screen_ == SCREEN_EDIT) finish_edit(false);
+        enter_live();
+    }
+    // A drag past the edge of the picture aims at the nearest edge.
+    float x = (float)event.x, y = (float)event.y;
+    if (live_size_.width > 0 && live_size_.height > 0) {
+        x = std::max(0.0f, std::min(x, (float)(live_size_.width - 1)));
+        y = std::max(0.0f, std::min(y, (float)(live_size_.height - 1)));
+    }
+    aim_point_ = cv::Point2f(x, y);
+    aim_touching_ = true;
+    aim_active_ = true;
+}
+
 void Ui::handle_input(const InputEvent &event, double now_sec) {
     now_sec_ = now_sec;
     last_input_sec_ = now_sec;
 
     if (event.type == INPUT_TOUCH_DOWN || event.type == INPUT_TOUCH_MOVE || event.type == INPUT_TOUCH_UP) {
         handle_touch(event);
+        return;
+    }
+    if (event.type == INPUT_AIM_DOWN || event.type == INPUT_AIM_MOVE || event.type == INPUT_AIM_UP) {
+        handle_aim(event);
         return;
     }
 
