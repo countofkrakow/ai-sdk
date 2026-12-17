@@ -82,7 +82,8 @@ or the `<` corner) hands control back straight away.
   leaves on the side facing your aim point and takes the shortest way
   around (see below), so it keeps up with your finger.
 - In the simulators you can also aim from the camera view: click or drag
-  anywhere that is not the cat.
+  anywhere that is not the cat. The toy's screen stays on whatever it was
+  showing.
 - Time spent aiming by hand during a game shows as "By hand" in the game's
   mode mix.
 
@@ -147,7 +148,9 @@ Every detected cat and person box, grown by a margin (Settings > Laser >
 Keep-out margin, 24 px), is a keep-out zone (thin yellow boxes in the debug
 view). Before the servos move, each target goes through a planner:
 
-- a target inside a zone moves to the nearest point outside it;
+- a target inside a zone moves to the nearest point outside it, straight
+  left, right, up or down and past any boxes overlapping that way, so a
+  cluster of boxes (a waving person) is left by its near side;
 - if the straight path to the target crosses zones, the dot takes the
   shortest way around them, corner to corner, so it travels around the cat
   or person, not over;
@@ -225,8 +228,14 @@ make sim-check                # 40 s scripted run, no window, prints a summary
 | `x` | stall the camera (deadman) |
 | drag the cat | move it by hand |
 | click or drag elsewhere on the camera view | aim the laser (opens the live view, like touching it) |
-| click or drag on the screen panel | touch (drag on the live view to aim the laser) |
+| click or drag on the screen panel | touch |
 | `q` or close the window | quit |
+
+The camera view is the live feed, so it shows once: next to the toy's
+screen while that shows its status page (without its small live picture)
+or menus, and on its own, as the whole window, while the toy's live view is
+open (turn the knob on the status page or pick Live view; Esc, `b` or a
+turn goes back).
 
 `--headless --seconds N --snapshots DIR` runs the scripted scenario (cat
 plays, person arrives, cat leaves so bait mode starts, person waves, room
@@ -250,7 +259,9 @@ control loop, UI and simulated room to WebAssembly with Emscripten. The page
 side, or stacked on a phone, with on-screen knob and room buttons. It takes
 the same keys as the desktop simulator except `x` and `q`, the same mouse
 controls (click the camera view to aim, drag the cat), and the mouse
-wheel over the screen turns the knob. Settings and game history are kept in
+wheel over the screen turns the knob. As in the desktop simulator the
+camera is the one live feed: beside the toy's screen, or filling the page
+with a Back button while the toy's live view is open. Settings and game history are kept in
 the browser's IndexedDB. A web page has no threads without special server
 headers, so `src/web/inference_worker_web.cpp` replaces the detector thread
 with one that runs the fake detector on the main thread and holds each result

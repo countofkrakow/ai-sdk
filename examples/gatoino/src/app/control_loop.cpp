@@ -105,6 +105,7 @@ static bool update_frontend(Frontend &frontend, Ui &ui, const UiStatus &status,
     }
     cv::Mat screen;
     ui.render(screen, status, debug_view, now_sec);
+    frontend.set_live_view_open(ui.live_view_open());
     return frontend.present(debug_view, screen);
 }
 
@@ -123,6 +124,7 @@ int run_control_loop(GatoinoConfig *config,
     GameTracker games;
     GameSummary finished_game;
     Ui ui(config, &history, monotonic_time_sec());
+    ui.set_status_live_picture(!frontend.shows_camera());
     cv::Mat last_debug_view(480, 640, CV_8UC3, cv::Scalar(0, 0, 0));
 
     ServoState servo_state = {0.0f, 0.0f};
