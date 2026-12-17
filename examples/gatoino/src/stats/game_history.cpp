@@ -20,10 +20,15 @@ const char *const kEndKeys[GAME_END_REASON_COUNT] = {
 const char *const kModeEngagementKeys[GAME_CHASE_MODE_COUNT] = {
     "circling_engagement", "stare_dart_engagement", "zigzag_engagement",
 };
+const char *const kModeSecKeys[GAME_CHASE_MODE_COUNT] = {
+    "circling_mode_sec", "stare_dart_mode_sec", "zigzag_mode_sec",
+};
 // started_at, 3 times, activities, 8 counters, started_by, end_reason, then
-// the per-mode engagement (added later; older rows stop at end_reason).
+// the per-mode engagement and the per-mode time, each added later: older rows
+// stop at end_reason or after the engagement.
 const int kBaseColumns = 4 + GAME_ACTIVITY_COUNT + 8 + 2;
-const int kColumns = kBaseColumns + GAME_CHASE_MODE_COUNT;
+const int kEngagementColumns = kBaseColumns + GAME_CHASE_MODE_COUNT;
+const int kColumns = kEngagementColumns + GAME_CHASE_MODE_COUNT;
 
 void write_header(FILE *f) {
     fprintf(f, "started_at,duration_sec,play_sec,laser_sec");
@@ -31,6 +36,7 @@ void write_header(FILE *f) {
     fprintf(f, ",catches,pounces,cat_seen_sec,cat_active_sec,engagement_avg,engagement_peak,"
                "max_cats,max_people,started_by,end_reason");
     for (int m = 0; m < GAME_CHASE_MODE_COUNT; ++m) fprintf(f, ",%s", kModeEngagementKeys[m]);
+    for (int m = 0; m < GAME_CHASE_MODE_COUNT; ++m) fprintf(f, ",%s", kModeSecKeys[m]);
     fprintf(f, "\n");
 }
 
@@ -46,6 +52,7 @@ void write_row(FILE *f, const GameSummary &g) {
             g.engagement_avg, g.engagement_peak, g.max_cats, g.max_people,
             g.started_by_wave ? "wave" : "cat", kEndKeys[g.end_reason]);
     for (int m = 0; m < GAME_CHASE_MODE_COUNT; ++m) fprintf(f, ",%.3f", g.mode_engagement[m]);
+    for (int m = 0; m < GAME_CHASE_MODE_COUNT; ++m) fprintf(f, ",%.1f", g.mode_sec[m]);
     fprintf(f, "\n");
 }
 
@@ -81,17 +88,22 @@ bool parse_row(char *line, GameSummary *g) {
         if (n > kColumns) return false;
         fields[n++] = tok;
     }
-    // A full row has the per-mode engagement at the end. Rows from older
-    // builds stop at end_reason, and the oldest also have fewer activity
-    // columns (manual_sec and dodge_sec were appended); the rest stay 0.
-    const bool has_mode_engagement = (n == kColumns);
+    // A full row ends with the per-mode engagement and then the per-mode
+    // time. Rows from older builds stop after the engagement or at
+    // end_reason, and the oldest also have fewer activity columns
+    // (manual_sec and dodge_sec were appended); the rest stay 0.
+    const bool has_mode_sec = (n == kColumns);
+    const bool has_mode_engagement = has_mode_sec || n == kEngagementColumns;
     const int base = has_mode_engagement ? kBaseColumns : n;
     const int missing = kBaseColumns - base;
     if (missing < 0 || missing > GAME_ACTIVITY_COUNT - GAME_ACTIVITY_MANUAL) return false;
     const int activities = GAME_ACTIVITY_COUNT - missing;
 
     *g = GameSummary();
-    for (int m = 0; m < GAME_CHASE_MODE_COUNT; ++m) g->mode_engagement[m] = -1.0f;
+    for (int m = 0; m < GAME_CHASE_MODE_COUNT; ++m) {
+        g->mode_engagement[m] = -1.0f;
+        g->mode_sec[m] = -1.0;
+    }
     struct tm t;
     memset(&t, 0, sizeof(t));
     if (sscanf(fields[0], "%d-%d-%dT%d:%d:%d", &t.tm_year, &t.tm_mon, &t.tm_mday,
@@ -129,6 +141,11 @@ bool parse_row(char *line, GameSummary *g) {
             if (!parse_float(fields[i++], &g->mode_engagement[m])) return false;
             if (g->mode_engagement[m] > 1.0f) return false;
             if (g->mode_engagement[m] < 0.0f) g->mode_engagement[m] = -1.0f;
+        }
+    }
+    if (has_mode_sec) {
+        for (int m = 0; m < GAME_CHASE_MODE_COUNT; ++m) {
+            if (!parse_double(fields[i++], &g->mode_sec[m]) || g->mode_sec[m] < 0.0) return false;
         }
     }
     return true;

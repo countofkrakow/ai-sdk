@@ -133,7 +133,10 @@ int run_control_loop(GatoinoConfig *config,
     for (size_t i = history.size(); i-- > 0;) {   // oldest first
         const GameSummary &g = history.recent(i);
         for (int m = 0; m < GAME_CHASE_MODE_COUNT; ++m) {
-            add_mode_engagement(&mode_preference, m, g.mode_engagement[m], (float)g.activity_sec[m]);
+            // Weighted by the mode's own time, dodges included; rows from
+            // older builds only have the time without dodges.
+            const double sec = g.mode_sec[m] >= 0.0 ? g.mode_sec[m] : g.activity_sec[m];
+            add_mode_engagement(&mode_preference, m, g.mode_engagement[m], (float)sec);
         }
     }
     BehaviorState behavior;
