@@ -257,6 +257,7 @@ int main(int argc, char **argv) {
     const char *snapshot_dir = NULL;
     double snapshot_every = 2.0;
     int brightness_arg = -1;
+    bool analog_arg = false;
     bool config_given = false;
     unsigned int seed = (unsigned int)time(NULL);
 
@@ -281,7 +282,7 @@ int main(int argc, char **argv) {
             config.settings_path = strcmp(path, "none") == 0 ? NULL : path;
             config_given = true;
         } else if (strcmp(arg, "--analog") == 0) {
-            config.servo.analog_mode = true;
+            analog_arg = true;
         } else if (strcmp(arg, "--seed") == 0 && i + 1 < argc) {
             seed = (unsigned int)strtoul(argv[++i], NULL, 10);
         } else if (strcmp(arg, "--brightness") == 0 && i + 1 < argc) {
@@ -296,7 +297,9 @@ int main(int argc, char **argv) {
     // only touch a file when one is named, so test runs stay repeatable.
     if (!config_given) config.settings_path = headless ? NULL : "gatoino-sim.conf";
     if (settings_load(&config, config.settings_path) < 0) return -1;
-    if (brightness_arg >= 0) config.laser.brightness_percent = (unsigned int)brightness_arg;  // CLI wins
+    // CLI flags win over the settings file.
+    if (brightness_arg >= 0) config.laser.brightness_percent = (unsigned int)brightness_arg;
+    if (analog_arg) config.servo.analog_mode = true;
 
     srand(seed);
     fprintf(stderr, "Gatoino sim: seed=%u %s\n", seed, headless ? "headless" : "interactive");
