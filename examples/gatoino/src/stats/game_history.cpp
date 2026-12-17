@@ -1,6 +1,7 @@
 #include "stats/game_history.h"
 
 #include <errno.h>
+#include <math.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -37,6 +38,30 @@ void write_row(FILE *f, const GameSummary &g) {
             g.started_by_wave ? "wave" : "cat", kEndKeys[g.end_reason]);
 }
 
+// Strict number parsing: the whole field must be a finite number.
+bool parse_double(const char *text, double *out) {
+    char *end = NULL;
+    const double v = strtod(text, &end);
+    if (end == text || *end != '\0' || !isfinite(v)) return false;
+    *out = v;
+    return true;
+}
+
+bool parse_int(const char *text, int *out) {
+    char *end = NULL;
+    const long v = strtol(text, &end, 10);
+    if (end == text || *end != '\0' || v < 0 || v > 1000000000L) return false;
+    *out = (int)v;
+    return true;
+}
+
+bool parse_float(const char *text, float *out) {
+    double v = 0.0;
+    if (!parse_double(text, &v)) return false;
+    *out = (float)v;
+    return true;
+}
+
 bool parse_row(char *line, GameSummary *g) {
     char *fields[kColumns + 1];
     int n = 0;
@@ -60,18 +85,20 @@ bool parse_row(char *line, GameSummary *g) {
     g->started_at = mktime(&t);
 
     int i = 1;
-    g->duration_sec = atof(fields[i++]);
-    g->play_sec = atof(fields[i++]);
-    g->laser_sec = atof(fields[i++]);
-    for (int a = 0; a < GAME_ACTIVITY_COUNT; ++a) g->activity_sec[a] = atof(fields[i++]);
-    g->catches = atoi(fields[i++]);
-    g->pounces = atoi(fields[i++]);
-    g->cat_seen_sec = atof(fields[i++]);
-    g->cat_active_sec = atof(fields[i++]);
-    g->engagement_avg = (float)atof(fields[i++]);
-    g->engagement_peak = (float)atof(fields[i++]);
-    g->max_cats = atoi(fields[i++]);
-    g->max_people = atoi(fields[i++]);
+    bool ok = parse_double(fields[i++], &g->duration_sec) &&
+              parse_double(fields[i++], &g->play_sec) &&
+              parse_double(fields[i++], &g->laser_sec);
+    for (int a = 0; ok && a < GAME_ACTIVITY_COUNT; ++a) ok = parse_double(fields[i++], &g->activity_sec[a]);
+    ok = ok &&
+         parse_int(fields[i++], &g->catches) &&
+         parse_int(fields[i++], &g->pounces) &&
+         parse_double(fields[i++], &g->cat_seen_sec) &&
+         parse_double(fields[i++], &g->cat_active_sec) &&
+         parse_float(fields[i++], &g->engagement_avg) &&
+         parse_float(fields[i++], &g->engagement_peak) &&
+         parse_int(fields[i++], &g->max_cats) &&
+         parse_int(fields[i++], &g->max_people);
+    if (!ok) return false;
     g->started_by_wave = strcmp(fields[i++], "wave") == 0;
     const char *end = fields[i++];
     g->end_reason = GAME_END_CAT_LEFT;
