@@ -327,7 +327,9 @@ void HwCheck::finish_calibration() {
         }
     }
     // A red thing that is there with the laser off explains most failures.
-    if (r.problem != NULL && r.false_dot) {
+    if (r.problem != NULL && config_->laser.brightness_percent == 0) {
+        r.problem = "Laser brightness is 0%, so the laser never lights. Raise it in Settings > Laser, then try again.";
+    } else if (r.problem != NULL && r.false_dot) {
         r.problem = "Something red in view looks like the dot, even with the laser off. Move it out of view or "
                     "dim the lights, then try again.";
     }

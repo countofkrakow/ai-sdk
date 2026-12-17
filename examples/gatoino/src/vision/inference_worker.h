@@ -17,7 +17,8 @@
  *
  * The control loop submits the latest camera frame (newest wins, older
  * unprocessed frames are dropped) and reads back the most recent detections
- * with inference_worker_snapshot(). Frames never touch the disk.
+ * with inference_worker_snapshot(). Frames stay in memory here; only Record a
+ * clip (app/clip_recorder.h), when started from the menu, saves any.
  */
 struct InferenceSnapshot {
     int has_track_info;

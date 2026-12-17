@@ -39,7 +39,7 @@ powershell -ExecutionPolicy Bypass -File examples\gatoino\windows\build-sim.ps1
 ```
 
 The first build downloads and compiles a small static OpenCV (core, imgproc,
-imgcodecs, highgui; about 10 minutes) into `%LOCALAPPDATA%\gatoino-sim-deps`.
+imgcodecs with PNG and JPEG, highgui; about 10 minutes) into `%LOCALAPPDATA%\gatoino-sim-deps`.
 Later builds reuse it and take seconds. The result is
 `examples\gatoino\dist\gatoino-sim-windows\gatoino-sim.exe`, plus a .zip of that
 folder.

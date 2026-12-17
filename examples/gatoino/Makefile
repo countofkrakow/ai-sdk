@@ -17,6 +17,7 @@ LIBS    += -L $(INSTALL_PREFIX)/usr/lib -L $(INSTALL_PREFIX)/usr/lib/aarch64-lin
 COMMON_SRCS = \
 	src/app/control_loop.cpp \
 	src/app/hw_check.cpp \
+	src/app/play_clock.cpp \
 	src/config.cpp \
 	src/settings.cpp \
 	src/vision/inference_worker.cpp \
@@ -25,6 +26,7 @@ COMMON_SRCS = \
 	src/behavior/play_algorithms.cpp \
 	src/behavior/servo_tracking.cpp \
 	src/behavior/bait.cpp \
+	src/behavior/finale.cpp \
 	src/behavior/keep_out.cpp \
 	src/behavior/random_scan.cpp \
 	src/behavior/speed_profile.cpp \
@@ -32,6 +34,12 @@ COMMON_SRCS = \
 	src/stats/game_history.cpp \
 	src/ui/debug_view.cpp \
 	src/ui/ui.cpp
+
+# Record a clip and replaying clips: need imgcodecs and a file system, so
+# the device and the desktop simulator have them and the browser build doesn't.
+CLIP_SRCS = \
+	src/app/clip.cpp \
+	src/app/clip_recorder.cpp
 
 # Device only: camera, NPU, v4 hat.
 DEVICE_SRCS = \
@@ -44,10 +52,10 @@ DEVICE_SRCS = \
 	src/vision/yolov5_pre_process.cpp \
 	src/vision/yolov5_post_process.cpp
 
-APP_SRCS = $(COMMON_SRCS) $(DEVICE_SRCS)
+APP_SRCS = $(COMMON_SRCS) $(CLIP_SRCS) $(DEVICE_SRCS)
 
 # Desktop simulator: needs only a host compiler and OpenCV 4 (pkg-config opencv4).
-SIM_SRCS = $(COMMON_SRCS) src/sim/sim_world.cpp src/sim/sim_main.cpp
+SIM_SRCS = $(COMMON_SRCS) $(CLIP_SRCS) src/sim/sim_world.cpp src/sim/replay.cpp src/sim/sim_main.cpp
 HOST_CXX ?= g++
 SIM_TARGET = gatoino-sim
 

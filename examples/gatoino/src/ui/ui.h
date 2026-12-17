@@ -7,6 +7,8 @@
 #include <opencv2/core.hpp>
 
 #include "app/hw_check.h"
+#include "app/play_clock.h"
+#include "app/ports.h"
 #include "config.h"
 #include "settings.h"
 #include "stats/game_history.h"
@@ -28,6 +30,8 @@
  *   Touch          tap a row = select and open; editor has - / + / OK buttons
  *   Hardware check a test page per part (app/hw_check.h): turn and click
  *                  run the test, long press = back
+ *   Record a clip  last row of the main menu when the toy can save clips:
+ *                  records while the toy plays; a red REC chip shows meanwhile
  *
  * Menus fall back to the status screen after ui.menu_timeout_sec without
  * input. Settings edits apply live and are written to the settings file.
@@ -70,6 +74,12 @@ public:
     // The tests behind Main menu > Hardware check; without it that menu's
     // tests do nothing.
     void set_hw_check(HwCheck *hw) { hw_ = hw; }
+    // Saves clips for Main menu > Record a clip; without it that row and
+    // Settings > Clips are left out.
+    void set_clips(ClipSink *clips);
+    // Settings > Play time: the status screen says when the toy rests and how
+    // long the game runs.
+    void set_play_clock(const PlayClock *clock) { play_clock_ = clock; }
     // Main menu > Hardware check, or one of its tests, is open: play pauses
     // so the toy holds still while someone works on it.
     bool in_hardware_check() const;
@@ -82,7 +92,10 @@ public:
 private:
     enum Screen { SCREEN_STATUS, SCREEN_LIVE, SCREEN_MENU, SCREEN_EDIT, SCREEN_CONFIRM, SCREEN_SUMMARY, SCREEN_CHECK };
     enum ItemKind { ITEM_BACK, ITEM_SUBMENU, ITEM_SETTING, ITEM_ACTION, ITEM_INFO, ITEM_GAME };
-    enum Action { ACTION_NONE, ACTION_STATUS, ACTION_LIVE, ACTION_RESET_DEFAULTS, ACTION_CLEAR_HISTORY, ACTION_HW_TEST };
+    enum Action {
+        ACTION_NONE, ACTION_STATUS, ACTION_LIVE, ACTION_RESET_DEFAULTS, ACTION_CLEAR_HISTORY, ACTION_HW_TEST,
+        ACTION_RECORD,
+    };
 
     struct Item {
         Item() : kind(ITEM_INFO), submenu(-1), setting(NULL), action(ACTION_NONE), game(-1), test(HW_TEST_NONE) {}
@@ -152,6 +165,9 @@ private:
     void draw_check_laser(cv::Mat &screen, const cv::Mat &live_view);
     void draw_check_touch(cv::Mat &screen);
     void draw_check_knob(cv::Mat &screen);
+    void toggle_recording();
+    void update_record_row();
+    void draw_rec_chip(cv::Mat &screen, int right_x, int y);
 
     GatoinoConfig *config_;
     GameHistory *history_;
@@ -159,6 +175,10 @@ private:
     int history_menu_;
     int hw_menu_;
     HwCheck *hw_;
+    ClipSink *clips_;
+    const PlayClock *play_clock_;
+    bool was_recording_;
+    int settings_menu_;
     std::vector<Menu> menus_;
     std::vector<Frame> stack_;
     double last_input_sec_;

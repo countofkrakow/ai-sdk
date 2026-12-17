@@ -75,6 +75,20 @@ jobs:
           ./gatoino-sim.exe --headless --hw-check --miswire pan,swap --touch-turned 1 2>&1 | tee ../hw-check.log
           grep 'HW CHECK RESULT' ../hw-check.log | grep 'reverse_pan=1 reverse_tilt=0 swap_axes=1' | grep -q 'touch_orientation=1'
 
+      # Records a clip (JPEG frames) during a headless run, then scores the
+      # Dot finder on it with --replay: needs JPEG support in the static OpenCV.
+      - name: Smoke test (record and replay a clip)
+        shell: bash
+        working-directory: examples/gatoino/dist/gatoino-sim-windows
+        run: |
+          ./gatoino-sim.exe --headless --seconds 20 --seed 1 --record --clips ../clips > ../record.log 2>&1
+          tail -3 ../record.log
+          clip=$(ls -d ../clips/clip-* | head -1)
+          test -n "$clip"
+          echo "Recorded $clip: $(ls "$clip"/*.jpg | wc -l) JPEG frames"
+          ./gatoino-sim.exe --replay "$clip" --headless 2>&1 | tee ../replay.log
+          grep -E 'DOT FINDER SCORE: found ([5-9][0-9]|100)% of [0-9]+ laser-on frames' ../replay.log
+
       # The .exe must run on a bare Windows install: no VC++ runtime or
       # OpenCV DLLs, only DLLs that ship with Windows.
       - name: Check DLL dependencies
@@ -176,6 +190,8 @@ jobs:
             examples/gatoino/dist/sim.log
             examples/gatoino/dist/window.log
             examples/gatoino/dist/hw-check.log
+            examples/gatoino/dist/record.log
+            examples/gatoino/dist/replay.log
           retention-days: 14
           if-no-files-found: ignore
 
@@ -187,6 +203,7 @@ jobs:
           echo '```' >> "$GITHUB_STEP_SUMMARY"
           grep -E 'Game over|SIM SUMMARY' examples/gatoino/dist/sim.log >> "$GITHUB_STEP_SUMMARY"
           grep 'HW CHECK RESULT' examples/gatoino/dist/hw-check.log >> "$GITHUB_STEP_SUMMARY"
+          grep 'DOT FINDER SCORE' examples/gatoino/dist/replay.log >> "$GITHUB_STEP_SUMMARY"
           echo '```' >> "$GITHUB_STEP_SUMMARY"
 
   release:

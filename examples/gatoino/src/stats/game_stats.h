@@ -39,7 +39,9 @@ enum GameEndReason {
     GAME_END_PLAY_OFF = 1,         // play mode switched off from the menu
     GAME_END_CAMERA_LOST = 2,      // camera deadman
     GAME_END_STOPPED = 3,          // app shut down mid-game
-    GAME_END_REASON_COUNT = 4,
+    GAME_END_CAUGHT = 4,           // Play time: the game ended with the cat catching the dot
+    GAME_END_TIME_UP = 5,          // Play time: the game ended, no catch (no pounce, or no cat to catch it)
+    GAME_END_REASON_COUNT = 6,
 };
 
 struct GameSummary {

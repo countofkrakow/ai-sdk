@@ -33,8 +33,9 @@ half of the simulator window.
   the cat", "Waiting for a cat", ...), the supervisor state, cats/people in
   view, laser on/off and a live thumbnail. Under the activity it says which
   game mode is set ("Game mode: Auto (rotate)" or "Game mode: Zig-zag
-  (fixed)"). During a game it shows the play time, catches and pounces so
-  far; between games, the last game.
+  (fixed)"). During a game it shows the play time (out of the Game length),
+  catches and pounces so far; between games, the last game. While the toy
+  rests it says until when (see Play time).
 - **Live view**: the camera with cat/person boxes, the laser dot and the target.
   Touch the picture to aim the laser (see below); the `<` corner goes back.
 - **Knob, Prusa style**: on the status screen click opens the menu and
@@ -53,8 +54,9 @@ half of the simulator window.
   value. Descriptions live in the settings table next to each setting.
 
 Main menu: Status screen, Live view, Game modes, Play (Auto / Off), Laser
-brightness, Game history, Settings (Laser, Motion, Timing, Detection, Bait,
-Knob, Screen, Restore defaults), Hardware check, Info.
+brightness, Game history, Settings (Laser, Motion, Play time, Timing,
+Detection, Dot finder, Bait, Knob, Screen, Clips, Restore defaults),
+Hardware check, Info, Record a clip.
 
 Settings are saved on every change to `/etc/gatoino/settings.conf`
 (`--config FILE` to move it, `--config none` to disable), one
@@ -90,6 +92,52 @@ Without the fixes a miswired rig steers the wrong way: in the simulator
 with the pan servo reversed and the channels swapped, the dot was on the
 cat for 21 frames and on the person for 4 in a 40 s run; after Calibrate aim,
 0 and 0, the same as a correctly wired rig.
+
+## Clips: tuning the dot finder on real footage
+
+The laser-dot finder (`detect_laser_dot`) looks for a small, round, bright
+red blob. Its thresholds are in Settings > Dot finder, and their defaults
+were chosen on the simulator's drawn dot, so a real laser on a real floor,
+or a red toy in the room, may need them changed. Clips let you tune them on
+footage from your own room.
+
+1. **Record on the toy.** Main menu > Record a clip goes back to the status
+   screen and records while the toy plays as usual (60 s, Settings > Clips >
+   Clip length). A red `REC 0:12` chip shows meanwhile; the same row stops it
+   early. Running Hardware check > Calibrate aim while recording makes the
+   best footage, because it switches the laser on and off at known spots.
+   Each clip is a folder in `/var/lib/gatoino/clips` (`--clips DIR`,
+   `--clips none` turns recording off): `clip.txt` plus up to 15 JPEG frames
+   a second, very roughly 20 to 40 MB a minute from a real camera. The newest
+   5 are kept (Clips kept); recording another deletes the oldest. Clips stay on the toy and only record when
+   started from the menu; they include whoever is in view.
+2. **Copy it to a PC**, for example
+   `scp -r toy:/var/lib/gatoino/clips/clip-20261217-113042 .`
+3. **Replay it in the simulator**: `./gatoino-sim --replay clip-20261217-113042`.
+   The clip loops through the real control loop, with the cats and people the
+   toy detected (the PC has no NPU) and the servo and laser commands going
+   nowhere. The bar under the camera view says whether the laser was on, and
+   how the current Dot finder settings score on the clip so far: how often
+   they find the dot while the laser was on (near where the servos pointed,
+   if the toy was calibrated, shown as a white cross and ring) and how often
+   they "find" one while it was off. Change Settings > Dot finder on the
+   right and the count starts again. `--headless` just prints the score.
+4. **Or let it search**: `./gatoino-sim --replay CLIP --tune-dot --config toy.conf`
+   tries the Dot finder settings one at a time (about a minute), prints the
+   score before and after, and saves the best into `toy.conf`. Start from a
+   copy of the toy's own `/etc/gatoino/settings.conf` and copy it back
+   afterwards (then restart the app), or type the printed values into
+   Settings > Dot finder on the toy. Without `--config` nothing is saved.
+
+A frame counts only when the laser had held its state for 0.3 s, so the
+camera's lag doesn't count against the finder. The search first clears
+look-alikes while still finding the dot in most frames, so it does not
+"fix" false dots by losing the real one. In the simulator, with a dim red
+toy mouse and a pink sticker painted into a recorded clip, the defaults
+found a dot in all 51 laser-off frames; after `--tune-dot` (min colour depth
+140, min brightness 180, min roundness 0.5) they found none, and still found
+the dot in 92% of the 348 laser-on frames, the same as the defaults on the
+clip without the look-alikes (the dot was out of the picture in the rest).
 
 ## Aiming the laser by touch
 
@@ -170,6 +218,46 @@ speed up and slow down with it, dodges never go below 1.4x the average, and
 the speed shows in the log line (`speed=`). All timing uses the measured
 loop time, so the play speed does not depend on how fast the loop runs.
 
+## Play time: ending with a catch, rests and a daily limit
+
+Settings > Play time decides how long the toy plays and when, so the cat
+gets a few short games a day that each end with a win, rather than one long
+chase whenever it walks past.
+
+| Setting | Default | What it does |
+|---|---|---|
+| Game length | 10 min | After this much play the game ends with a catch (below). No limit = never |
+| Catch wait | 8 s | How long the dot holds still by the cat for the pounce |
+| Rest between games | 20 min | After a game ends that way, no new game starts for this long, even with the cat in view |
+| Daily limit | No limit | Most play per calendar day; when it is used up the game ends with a catch and the toy rests until midnight |
+| Play hours | Any time | Or Set hours: play only from Start at (8:00) to Stop at (22:00), local time; earlier Stop at runs past midnight. A game running at Stop at ends with a catch |
+
+**The catch.** Instead of the dot vanishing mid-chase, it slows to a creep
+and settles on the floor beside the cat's paws or in front of it (the side
+nearest the dot, never above it), just outside the keep-out margin, then
+holds still with a small twitch every 1.6 s. When the cat moves onto it
+(its box comes within half the margin of the dot) the laser goes off at
+once: the cat caught it, the game ends "Caught the dot" and the catch
+counts in the stats. If the cat doesn't go for it within Catch wait, the
+laser goes off anyway and the game ends "Time's up". The dot still never
+goes onto the cat: the spot is outside the keep-out zone, and the catch is
+the cat moving onto a dot that stays put. A game that runs out while there
+is no cat to chase (luring, cooling down) just ends, "Time's up".
+
+While the toy rests the status screen says so ("Resting until 14:20",
+"Done for today", "Plays from 8:00"), the laser stays off and the servos
+centre. Aiming by touch still works. Today's play and the rest after the last
+game are worked out from the game history at startup, so a restart doesn't
+reset them; they use the board's clock, so it needs the right time (NTP).
+
+In the simulator (`play.game_minutes = 0.5`, `play.rest_minutes = 1`) the
+game ended at 0:30 of play, the dot settled beside the cat, the cat turned
+and got it a second later, and the game ended "Caught the dot"; the toy then
+rested for the minute with the cat in view and started a new game after it.
+With a 5 min daily limit and 4:50 already played today, the next game ended
+with the catch once the limit was reached; with play hours that excluded
+the current hour, no game started.
+
 ## Keeping the laser off cats and people
 
 Every detected cat and person box, grown by a margin (Settings > Laser >
@@ -206,8 +294,8 @@ The simulator counts these frames (see below).
 ## Game stats
 
 A game starts when the toy enters play and ends when it goes back to sleep
-(cat gone, room empty), when play is switched off, when the camera is lost
-or when the app stops. Short cool-downs inside a game do not end it, and
+(cat gone, room empty), when Play time ends it, when play is switched off,
+when the camera is lost or when the app stops. Short cool-downs inside a game do not end it, and
 games with under 5 s of play are not kept. For each game it records:
 
 | Stat | Meaning |
@@ -219,7 +307,7 @@ games with under 5 s of play are not kept. For each game it records:
 | Engagement | how much the cat moved (toward the dot counting double), averaged over chase time; also per chase mode |
 | Laser on | time the laser was enabled |
 | Mode mix | time in each mode: circling, stare & dart, zig-zag, pause, dodge, bait, waiting, by hand |
-| Ended | cat left, play turned off, camera lost, stopped |
+| Ended | cat left, caught the dot, time's up, play turned off, camera lost, stopped |
 
 Main menu > Game history lists today's total and the last 100 games (newest
 first). Click one for its summary; turn the knob there to step through older
@@ -244,6 +332,7 @@ make sim
 ./gatoino-sim                 # interactive window
 make sim-check                # 40 s scripted run, no window, prints a summary
 make sim-hwcheck              # every Hardware check test on a miswired rig
+./gatoino-sim --replay CLIP   # play a clip recorded on the toy (see Clips)
 ```
 
 On Windows, download the ready-to-run `gatoino-sim.exe` (nothing to install)
@@ -280,7 +369,9 @@ simulated servos turn the wrong way or swaps their channels, and
 `--headless --hw-check` runs every Hardware check test instead of the play
 script (a person walks through mid-calibration; `--touch-turned N` turns the
 pretend touch panel) and ends with a `HW CHECK RESULT` line of the fixes it
-saved. The play run prints a `Game over:` line for every game
+saved. `--record` starts recording a clip at once (into `gatoino-sim-clips`,
+or `--clips DIR`), which makes clips for trying `--replay` and `--tune-dot`
+without a toy. The play run prints a `Game over:` line for every game
 and ends with a `SIM SUMMARY` line: laser-on time, time the dot was near the
 cat, time the cat spent chasing, the simulated cat's real pounces and
 catches, to compare with the game stats, and `dot_on_cat_frames` /
@@ -335,8 +426,12 @@ PlayDrop.
 |---|---|
 | `src/main.cpp` | Device startup/shutdown: camera, NPU, rig, knob wired into the control loop |
 | `src/app/control_loop.{h,cpp}` | The ~30 ms control loop (frame, perception, supervisor, behaviour, actuation, deadman) |
-| `src/app/ports.h` | `FrameSource`, `Actuators`, `Frontend`: the loop's only links to the outside world |
+| `src/app/ports.h` | `FrameSource`, `Actuators`, `Frontend` (and the optional `ClipSink`): the loop's only links to the outside world |
 | `src/app/hw_check.{h,cpp}` | Hardware check tests: aim calibration, servo jog, laser and camera, touch, knob |
+| `src/app/play_clock.{h,cpp}` | Play time: game length, rest between games, daily limit, play hours |
+| `src/app/clip.{h,cpp}` | Clip format, scoring the dot finder on a clip and searching its settings |
+| `src/app/clip_recorder.{h,cpp}` | Record a clip: writes frames and what the toy did on a thread of its own |
+| `src/sim/replay.{h,cpp}` | `--replay`: a clip as the simulator's camera and detector, with the score overlay |
 | `src/ui/input.h` | Device-independent input events (knob and touch) |
 | `src/sim/` | Desktop simulator: simulated room, fake detector, keyboard/mouse frontend |
 | `src/web/` | Browser build of the simulator: page, wasm entry point, threadless inference worker, PlayDrop listing |
@@ -358,6 +453,7 @@ PlayDrop.
 | `src/behavior/keep_out.{h,cpp}` | Keep-out zones around cats and people, target and path planning around them, dot position estimate |
 | `src/behavior/speed_profile.{h,cpp}` | Variable play speed around the average setting |
 | `src/behavior/bait.{h,cpp}` | Lure orbit near the last-seen cat |
+| `src/behavior/finale.{h,cpp}` | The catch that ends a game: settle by the cat, wait for the pounce |
 | `src/behavior/random_scan.{h,cpp}` | Random sweeps while waking |
 | `src/behavior/servo_tracking.{h,cpp}` | Closed-loop servo step toward the target using the observed dot |
 | `src/ui/debug_view.{h,cpp}` | Debug window overlay: cat/person boxes, active cat, laser dot, target, state |
@@ -412,7 +508,10 @@ rewire them or change channels in `config.cpp`.
 
 ## Known limitations
 
-- Laser-dot CV thresholds are hard-coded in `tracking_utils.cpp`.
+- The laser-dot finder's defaults were tuned on the simulator's drawn dot;
+  tune them on a clip from your room (see Clips).
+- Replaying a clip can't re-run cat and person detection on the PC: it uses
+  what the toy's NPU found while recording.
 - "Brightness" below 100% is a software on/off cycle at the control tick rate,
   so it blinks rather than dims.
 

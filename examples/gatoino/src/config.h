@@ -121,6 +121,19 @@ enum PlayMode {
 
 struct PlayConfig {
     int mode;                             // PlayMode
+    // Play time (Settings > Play time): how long and when the toy plays.
+    double game_minutes;                  // a game ends with a catch after this; 0 = no limit
+    double catch_wait_sec;                // how long the dot waits by the cat for the pounce
+    double rest_minutes;                  // no new game this long after one ends with a catch
+    double daily_minutes;                 // most play in a day; 0 = no limit
+    int hours;                            // PlayHours
+    int start_hour;                       // 0..23, local time
+    int end_hour;                         // 0..23; before start_hour = past midnight
+};
+
+enum PlayHours {
+    PLAY_HOURS_ANY = 0,
+    PLAY_HOURS_SET = 1,                   // only from start_hour to end_hour
 };
 
 enum GameModeSelect {
@@ -167,16 +180,38 @@ enum TouchOrientation {
     TOUCH_ORIENTATION_COUNT = 8,
 };
 
+// How the camera tells the laser dot from other red things (detect_laser_dot).
+// The defaults suit a drawn dot; tune them on a clip recorded on the toy.
+struct DotFinderConfig {
+    int min_saturation;   // 0..255: how deep the red must be
+    int min_brightness;   // 0..255: how bright
+    int hue_width;        // hue steps either side of pure red (OpenCV hue is 0..179)
+    float min_area;       // blob size, square pixels
+    float max_area;
+    float min_roundness;  // 1 = a perfect circle
+    float min_redness;    // red minus the mean of green and blue at the blob centre
+};
+
+// Main menu > Record a clip: the camera picture plus what the toy did, saved
+// on the toy for replaying in the simulator.
+struct ClipConfig {
+    double seconds;       // length of one clip
+    int keep;             // newest clips kept; older ones are deleted
+};
+
 struct GatoinoConfig {
     const char *model_path;
     bool servo_test_mode;
     const char *settings_path;            // NULL: do not load or save settings
     const char *history_path;             // game history CSV; NULL: keep history in memory only
+    const char *clips_dir;                // recorded clips; NULL: recording is not offered
 
     HardwareConfig hardware;
     ServoConfig servo;
     CalibrationConfig calibration;
     LaserConfig laser;
+    DotFinderConfig dot;
+    ClipConfig clip;
     LoopConfig loop;
     PresenceConfig presence;
     SupervisorConfig supervisor;

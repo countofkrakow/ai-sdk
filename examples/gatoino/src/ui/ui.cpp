@@ -140,6 +140,10 @@ Ui::Ui(GatoinoConfig *config, GameHistory *history, double now_sec)
       history_menu_(-1),
       hw_menu_(-1),
       hw_(NULL),
+      clips_(NULL),
+      play_clock_(NULL),
+      was_recording_(false),
+      settings_menu_(-1),
       last_input_sec_(now_sec),
       now_sec_(now_sec),
       edit_def_(NULL),
@@ -174,6 +178,7 @@ int Ui::add_menu(const std::string &title) {
 void Ui::build_menus() {
     const int root = add_menu("Main menu");
     const int settings = add_menu("Settings");
+    settings_menu_ = settings;
     const int info = add_menu("Info");
     history_menu_ = add_menu("Game history");  // filled in each time it opens
     hw_menu_ = add_menu("Hardware check");      // likewise
@@ -232,6 +237,7 @@ void Ui::build_menus() {
     int setting_count = 0;
     const SettingDef *table = settings_table(&setting_count);
     for (int g = 0; g < group_count; ++g) {
+        if (strcmp(groups[g], "Clips") == 0) continue;   // added by set_clips()
         const int sub = add_menu(std::string("Settings > ") + groups[g]);
         Item back;
         back.kind = ITEM_BACK; back.label = "< Back";
@@ -604,6 +610,8 @@ void Ui::activate(const Item &item) {
                 ask_confirm(item.action);
             } else if (item.action == ACTION_HW_TEST) {
                 open_check(item.test);
+            } else if (item.action == ACTION_RECORD) {
+                toggle_recording();
             }
             break;
         case ITEM_GAME:
@@ -830,6 +838,11 @@ const char *Ui::activity_label(const UiStatus &s) {
     if (strcmp(a, "wake_scan") == 0) return "Looking around";
     if (strcmp(a, "manual") == 0) return "Aiming by hand";
     if (strcmp(a, "manual_avoid") == 0) return "Keeping off cat/person";
+    if (strcmp(a, "catch_settle") == 0 || strcmp(a, "catch_wait") == 0) return "Ending with a catch";
+    if (strcmp(a, "caught") == 0) return "Caught it!";
+    if (strcmp(a, "resting") == 0) return "Resting";
+    if (strcmp(a, "day_done") == 0) return "Done for today";
+    if (strcmp(a, "off_hours") == 0) return "Outside play hours";
     const char *st = s.state ? s.state : "";
     if (strcmp(st, "IDLE") == 0) return "Waiting for a cat";
     if (strcmp(st, "DETECT") == 0) return "Something moved...";
@@ -843,20 +856,124 @@ const char *Ui::activity_label(const UiStatus &s) {
 void Ui::draw_title_bar(cv::Mat &screen, const std::string &title, const UiStatus *status) {
     cv::rectangle(screen, cv::Rect(0, 0, kWidth, kTitleH), kPanel, cv::FILLED);
     text(screen, title, cv::Point(10, 23), 0.6, kText, 1);
+    int right = kWidth - 8;
     if (status != NULL && status->state != NULL) {
         const std::string chip = status->state;
         const cv::Size sz = text_size(chip, 0.5, 1);
         const cv::Rect r(kWidth - sz.width - 22, 6, sz.width + 14, 22);
         cv::rectangle(screen, r, state_color(status->state), cv::FILLED);
         text(screen, chip, cv::Point(r.x + 7, r.y + 16), 0.5, kAccentText, 1);
+        right = r.x - 6;
     }
+    draw_rec_chip(screen, right, 6);
+}
+
+// A red "REC 0:12" chip, right-aligned at right_x, while a clip records.
+void Ui::draw_rec_chip(cv::Mat &screen, int right_x, int y) {
+    if (clips_ == NULL || !clips_->recording()) return;
+    const int sec = (int)clips_->recorded_sec(now_sec_);
+    char chip[24];
+    snprintf(chip, sizeof(chip), "REC %d:%02d", sec / 60, sec % 60);
+    const cv::Size sz = text_size(chip, 0.5, 1);
+    const cv::Rect r(right_x - sz.width - 30, y, sz.width + 30, 22);
+    cv::rectangle(screen, r, cv::Scalar(40, 40, 200), cv::FILLED);
+    cv::circle(screen, cv::Point(r.x + 10, r.y + 11), 4, cv::Scalar(255, 255, 255), cv::FILLED, cv::LINE_AA);
+    text(screen, chip, cv::Point(r.x + 20, r.y + 16), 0.5, cv::Scalar(255, 255, 255), 1);
+}
+
+// ---- Record a clip
+
+void Ui::set_clips(ClipSink *clips) {
+    if (clips == NULL || clips_ != NULL) {
+        clips_ = clips;
+        return;
+    }
+    clips_ = clips;
+    Item item;
+    item.kind = ITEM_ACTION;
+    item.label = "Record a clip";
+    item.action = ACTION_RECORD;
+    item.help = "Saves the camera picture and what the toy did while it plays, for tuning in the simulator. "
+                "Stays on the toy.";
+    menus_[0].items.push_back(item);
+
+    // Settings > Clips, before Restore defaults.
+    const int sub = add_menu("Settings > Clips");
+    Item back;
+    back.kind = ITEM_BACK;
+    back.label = "< Back";
+    menus_[sub].items.push_back(back);
+    int count = 0;
+    const SettingDef *table = settings_table(&count);
+    for (int i = 0; i < count; ++i) {
+        if (strcmp(table[i].group, "Clips") != 0) continue;
+        Item row = back;
+        row.kind = ITEM_SETTING;
+        row.label = table[i].label;
+        row.setting = &table[i];
+        menus_[sub].items.push_back(row);
+    }
+    Item open = back;
+    open.kind = ITEM_SUBMENU;
+    open.label = "Clips";
+    open.submenu = sub;
+    open.help = settings_group_help("Clips");
+    std::vector<Item> &rows = menus_[settings_menu_].items;
+    rows.insert(rows.end() - 1, open);
+}
+
+void Ui::update_record_row() {
+    if (clips_ == NULL) return;
+    std::vector<Item> &rows = menus_[0].items;
+    for (size_t i = 0; i < rows.size(); ++i) {
+        if (rows[i].action != ACTION_RECORD) continue;
+        if (clips_->recording()) {
+            const int sec = (int)clips_->recorded_sec(now_sec_);
+            char info[24];
+            snprintf(info, sizeof(info), "REC %d:%02d", sec / 60, sec % 60);
+            rows[i].label = "Stop recording";
+            rows[i].info = info;
+        } else {
+            char info[24];
+            snprintf(info, sizeof(info), "%.0f s", config_->clip.seconds);
+            rows[i].label = "Record a clip";
+            rows[i].info = info;
+        }
+    }
+}
+
+void Ui::toggle_recording() {
+    if (clips_ == NULL) return;
+    if (clips_->recording()) {
+        clips_->stop();   // render() shows how it went
+        return;
+    }
+    if (!clips_->start(now_sec_)) {
+        show_toast(clips_->last_result(), now_sec_);
+        return;
+    }
+    was_recording_ = true;
+    // Back to the status screen so the toy plays while it records.
+    stack_.clear();
+    screen_ = SCREEN_STATUS;
+    char msg[48];
+    snprintf(msg, sizeof(msg), "Recording for %.0f s", config_->clip.seconds);
+    show_toast(msg, now_sec_);
 }
 
 void Ui::draw_status(cv::Mat &screen, const UiStatus &s, const cv::Mat &live_view) {
     draw_title_bar(screen, "Gatoino", &s);
 
     const cv::Scalar activity_color = s.deadman ? kBad : (!s.play_enabled ? kWarn : kAccent);
-    text(screen, activity_label(s), cv::Point(14, 76), 0.95, activity_color, 2);
+    // Resting, done for today or outside play hours: say until when.
+    std::string label = activity_label(s);
+    const char *a = s.activity ? s.activity : "";
+    if (play_clock_ != NULL && !s.deadman && s.play_enabled &&
+        (strcmp(a, "resting") == 0 || strcmp(a, "day_done") == 0 || strcmp(a, "off_hours") == 0)) {
+        const std::string why = play_clock_->gate_text(time(NULL));
+        if (!why.empty()) label = why;
+    }
+    text(screen, label, cv::Point(14, 76), 0.95, activity_color, 2);
 
     // Which game mode setting is in force (Main menu > Game modes).
     char line[96];
@@ -891,7 +1008,13 @@ void Ui::draw_game_lines(cv::Mat &screen, const UiStatus &s, int y) {
     char line[96];
     if (s.game != NULL) {
         format_game_duration(s.game->play_sec, dur, sizeof(dur));
-        snprintf(line, sizeof(line), "Game %s", dur);
+        if (config_->play.game_minutes > 0.0) {
+            char len[16];
+            format_game_duration(config_->play.game_minutes * 60.0, len, sizeof(len));
+            snprintf(line, sizeof(line), "Game %s of %s", dur, len);
+        } else {
+            snprintf(line, sizeof(line), "Game %s", dur);
+        }
         text(screen, line, cv::Point(14, y), 0.6, kAccent, 2);
         snprintf(line, sizeof(line), "Catches %d  Pounces %d", s.game->catches, s.game->pounces);
         text(screen, line, cv::Point(14, y + 28), 0.55, kText, 1);
@@ -910,6 +1033,7 @@ void Ui::draw_game_lines(cv::Mat &screen, const UiStatus &s, int y) {
 void Ui::draw_live(cv::Mat &screen, const UiStatus &s, const cv::Mat &live_view) {
     live_rect_ = blit_fit(screen, live_view, cv::Rect(0, 0, kWidth, kHeight));
     live_size_ = live_view.size();
+    draw_rec_chip(screen, kWidth - 6, 6);
 
     // Back corner.
     cv::rectangle(screen, kLiveBack, kPanel, cv::FILLED);
@@ -1181,6 +1305,12 @@ void Ui::render(cv::Mat &screen, const UiStatus &status, const cv::Mat &live_vie
         screen_ = SCREEN_SUMMARY;
     }
 
+    // A clip that stopped by itself (time up, disk full) says how it went.
+    const bool recording = clips_ != NULL && clips_->recording();
+    if (was_recording_ && !recording) show_toast(clips_->last_result(), now_sec);
+    was_recording_ = recording;
+    update_record_row();
+
     screen.create(kHeight, kWidth, CV_8UC3);
     screen.setTo(kBg);
     switch (screen_) {
@@ -1261,12 +1391,19 @@ void Ui::save_calibration() {
     setting_set(config_, settings_find("calibration.y_per_deg"), r.px_per_deg_y / r.frame.height);
     setting_set(config_, settings_find("calibration.center_x"), r.center.x / r.frame.width);
     setting_set(config_, settings_find("calibration.center_y"), r.center.y / r.frame.height);
-    hw_->set_calibration_saved();
-    if (config_->settings_path == NULL) show_toast("Applied (no settings file)", now_sec_);
-    else if (settings_save(config_, config_->settings_path) == 0) show_toast("Calibration saved", now_sec_);
-    else show_toast("Save failed", now_sec_);
-    fprintf(stderr, "Hardware check: calibration saved (reverse_pan=%d reverse_tilt=%d swap=%d)\n",
-            config_->servo.reverse_pan, config_->servo.reverse_tilt, config_->servo.swap_axes);
+    // A failed save stays unsaved, so the next click tries again.
+    if (config_->settings_path == NULL) {
+        hw_->set_calibration_saved();
+        show_toast("Applied (no settings file)", now_sec_);
+    } else if (settings_save(config_, config_->settings_path) == 0) {
+        hw_->set_calibration_saved();
+        show_toast("Calibration saved", now_sec_);
+    } else {
+        show_toast("Save failed, click to try again", now_sec_);
+    }
+    fprintf(stderr, "Hardware check: calibration applied, %s (reverse_pan=%d reverse_tilt=%d swap=%d)\n",
+            hw_->calibration_saved() ? "saved" : "NOT saved", config_->servo.reverse_pan,
+            config_->servo.reverse_tilt, config_->servo.swap_axes);
 }
 
 void Ui::check_click() {
@@ -1521,9 +1658,15 @@ void Ui::draw_check_laser(cv::Mat &screen, const cv::Mat &live_view) {
 
     std::string verdict;
     cv::Scalar color = kDim;
-    if (on && seen_on >= 0.0f) {
-        if (seen_on >= 0.8f) { verdict = "The camera sees the dot."; color = kGood; }
-        else if (seen_on >= 0.3f) { verdict = "The camera loses the dot now and then. Try dimmer light or another spot."; color = kWarn; }
+    // The laser flickers at the brightness setting, so expect the dot in
+    // about that share of frames.
+    const float duty = config_->laser.brightness_percent / 100.0f;
+    if (on && config_->laser.brightness_percent == 0) {
+        verdict = "Laser brightness is 0%, so the laser never lights. Raise it in Settings > Laser.";
+        color = kBad;
+    } else if (on && seen_on >= 0.0f) {
+        if (seen_on >= 0.8f * duty) { verdict = "The camera sees the dot."; color = kGood; }
+        else if (seen_on >= 0.3f * duty) { verdict = "The camera loses the dot now and then. Try dimmer light or another spot."; color = kWarn; }
         else { verdict = "The camera can't find the dot. Is the laser on, and pointing where the camera looks?"; color = kBad; }
     } else if (!on && seen_off > 0.05f) {
         verdict = "Something red looks like the dot. Move it out of view.";

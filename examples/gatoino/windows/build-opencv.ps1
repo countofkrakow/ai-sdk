@@ -4,7 +4,7 @@
 
 .DESCRIPTION
   Downloads the OpenCV source and builds only what gatoino-sim uses (core,
-  imgproc, imgcodecs with PNG, highgui with the Win32 backend) as static
+  imgproc, imgcodecs with PNG and JPEG, highgui with the Win32 backend) as static
   libraries with the static C runtime, so gatoino-sim.exe ends up as one file
   with no DLLs and no Visual C++ redistributable to install.
 
@@ -68,7 +68,7 @@ if (-not (Test-Path (Join-Path $src 'CMakeLists.txt'))) {
     Remove-Item $zip
 }
 
-Write-Host "OpenCV ${OpenCVVersion}: configuring (static, core/imgproc/imgcodecs/highgui)"
+Write-Host "OpenCV ${OpenCVVersion}: configuring (static, core/imgproc/imgcodecs/highgui, PNG+JPEG)"
 $flags = @(
     '-DBUILD_SHARED_LIBS=OFF',
     '-DBUILD_WITH_STATIC_CRT=ON',
@@ -76,9 +76,12 @@ $flags = @(
     '-DBUILD_TESTS=OFF', '-DBUILD_PERF_TESTS=OFF', '-DBUILD_EXAMPLES=OFF', '-DBUILD_DOCS=OFF',
     '-DBUILD_opencv_apps=OFF', '-DBUILD_JAVA=OFF', '-DBUILD_opencv_python3=OFF',
     '-DOPENCV_GENERATE_PKGCONFIG=OFF',
-    # Image formats: PNG only (snapshots), with bundled libpng and zlib.
+    # Image formats: PNG (snapshots) and JPEG (recorded clips), bundled. The
+    # JPEG SIMD code needs NASM, which Visual Studio does not ship; clips are
+    # small enough that plain C is fine.
     '-DWITH_PNG=ON', '-DBUILD_PNG=ON', '-DBUILD_ZLIB=ON', '-DWITH_SPNG=OFF',
-    '-DWITH_JPEG=OFF', '-DWITH_TIFF=OFF', '-DWITH_WEBP=OFF', '-DWITH_OPENJPEG=OFF',
+    '-DWITH_JPEG=ON', '-DBUILD_JPEG=ON', '-DENABLE_LIBJPEG_TURBO_SIMD=OFF',
+    '-DWITH_TIFF=OFF', '-DWITH_WEBP=OFF', '-DWITH_OPENJPEG=OFF',
     '-DWITH_JASPER=OFF', '-DWITH_OPENEXR=OFF', '-DWITH_AVIF=OFF', '-DWITH_JPEGXL=OFF',
     '-DWITH_IMGCODEC_GIF=OFF',
     # GUI: plain Win32 window.
