@@ -156,6 +156,10 @@ window, or Ctrl-C in the terminal. The laser goes off.
 
 ### 5. Run the hardware check (once)
 
+Keep the cat out of the room for these tests. The laser tests hold the
+laser off while a cat or person is in the camera's view (a red bar says so),
+so they can't finish with the cat watching.
+
 Click the knob to open the menu, then open **Hardware check** and run the
 tests in this order:
 
@@ -168,8 +172,8 @@ tests in this order:
 3. **Laser & camera.** Click to turn the laser on. The screen shows how
    often the camera finds the dot. It should be close to 100 % with the
    laser on and close to 0 % with it off.
-4. **Calibrate aim.** Clear everyone out of the camera's view; the laser
-   waits while anyone is in it. Clear away anything red, too. The dot visits
+4. **Calibrate aim.** Make sure no cat or person is in the camera's view,
+   and clear away anything red. The dot visits
    9 spots, and the toy works out which way each motor turns, whether
    they're swapped, and how far the dot moves per degree. Click to save.
 5. **Touch.** Tap the 5 crosses. If the screen is mounted turned or

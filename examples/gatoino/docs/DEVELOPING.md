@@ -246,7 +246,8 @@ Interactive runs keep settings in `gatoino-sim.conf` and games in
 `--config` and `--history`. `--miswire pan,tilt,swap` (any of them) makes the
 simulated servos turn the wrong way or swaps their channels, and
 `--headless --hw-check` runs every Hardware check test instead of the play
-script (a person walks through mid-calibration; `--touch-turned N` turns the
+script (the room starts empty, then the cat and a person walk through
+mid-calibration and the laser waits for each; `--touch-turned N` turns the
 pretend touch panel) and ends with a `HW CHECK RESULT` line of the fixes it
 saved. `--record` starts recording a clip at once (into `gatoino-sim-clips`,
 or `--clips DIR`), which makes clips for trying `--replay` and `--tune-dot`

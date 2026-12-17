@@ -292,8 +292,10 @@ history is a plain spreadsheet file (CSV) on the toy.
 
 Main menu > Hardware check is for the first power-up of a new toy, and for
 after you rebuild one. While it's open the toy stops playing and holds still,
-and each test drives the motors and laser itself. The laser only comes on
-while nobody is in view of the camera. A red bar shows while it waits.
+and each test drives the motors and laser itself. As in play, the laser
+never lights a cat or person: it only comes on while neither is in view of
+the camera, and a red bar shows while it waits. So keep the cat out of the
+room while you run the tests.
 
 | Test | What it does |
 |---|---|
