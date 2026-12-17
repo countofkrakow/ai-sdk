@@ -37,10 +37,17 @@ void clip_write_header(FILE *f, const cv::Size &size, const CalibrationConfig &c
     fprintf(f, "gatoino-clip 1\n");
     fprintf(f, "# Recorded by Gatoino (Main menu > Record a clip). Replay: gatoino-sim --replay <this folder>\n");
     fprintf(f, "size %d %d\n", size.width, size.height);
-    fprintf(f, "calibration %.6f %.6f %.4f %.4f\n", c.x_per_deg, c.y_per_deg, c.center_x, c.center_y);
+    fputs(clip_format_calibration(c).c_str(), f);
     fprintf(f, "dot_finder %d %d %d %.1f %.1f %.2f %.1f\n", d.min_saturation, d.min_brightness, d.hue_width,
             d.min_area, d.max_area, d.min_roundness, d.min_redness);
     fprintf(f, "# f frame t pan tilt laser state dot dot_x dot_y cats [conf x y w h]... people [conf x y w h]...\n");
+}
+
+std::string clip_format_calibration(const CalibrationConfig &c) {
+    char buf[120];
+    snprintf(buf, sizeof(buf), "calibration %.6f %.6f %.4f %.4f\n", c.x_per_deg, c.y_per_deg, c.center_x,
+             c.center_y);
+    return buf;
 }
 
 std::string clip_format_row(int frame, double t, const ClipTick &tick) {
@@ -83,6 +90,8 @@ bool clip_load(const std::string &dir, Clip *clip, std::string *error) {
     std::string line;
     bool magic = false;
     int line_no = 0;
+    CalibrationConfig calibration;   // applies to the f lines that follow it
+    memset(&calibration, 0, sizeof(calibration));
     while (std::getline(in, line)) {
         ++line_no;
         if (line.empty() || line[0] == '#') continue;
@@ -94,8 +103,13 @@ bool clip_load(const std::string &dir, Clip *clip, std::string *error) {
         } else if (kind == "size") {
             ls >> clip->size.width >> clip->size.height;
         } else if (kind == "calibration") {
-            CalibrationConfig &c = clip->calibration;
+            CalibrationConfig c;
             ls >> c.x_per_deg >> c.y_per_deg >> c.center_x >> c.center_y;
+            if (ls.fail()) {
+                fprintf(stderr, "Clip: %s line %d is damaged; skipped\n", path.c_str(), line_no);
+                continue;
+            }
+            calibration = c;
         } else if (kind == "dot_finder") {
             DotFinderConfig &d = clip->finder;
             ls >> d.min_saturation >> d.min_brightness >> d.hue_width >> d.min_area >> d.max_area >>
@@ -112,6 +126,7 @@ bool clip_load(const std::string &dir, Clip *clip, std::string *error) {
             for (int i = 0; i < r.scene.cat_count; ++i) read_box(ls, &r.scene.cats[i]);
             ls >> people;
             r.has_scene = people >= 0;
+            r.calibration = calibration;
             r.scene.person_count = std::max(0, std::min(people, YOLOV5_MAX_SCENE_PEOPLE));
             for (int i = 0; i < r.scene.person_count; ++i) read_box(ls, &r.scene.people[i]);
             if (ls.fail()) {
@@ -119,6 +134,7 @@ bool clip_load(const std::string &dir, Clip *clip, std::string *error) {
                 continue;
             }
             clip->rows.push_back(r);
+            if (calibration.x_per_deg > 0.0f && calibration.y_per_deg > 0.0f) clip->calibrated = true;
         }
     }
     if (!magic) {
@@ -135,7 +151,7 @@ bool clip_load(const std::string &dir, Clip *clip, std::string *error) {
 // ---- judging the dot finder
 
 bool clip_expected_dot(const Clip &clip, const ClipRow &row, cv::Point2f *at) {
-    const CalibrationConfig &c = clip.calibration;
+    const CalibrationConfig &c = row.calibration;
     if (c.x_per_deg <= 0.0f || c.y_per_deg <= 0.0f) return false;
     const float w = (float)clip.size.width, h = (float)clip.size.height;
     *at = cv::Point2f((c.center_x + c.x_per_deg * row.pan_deg) * w, (c.center_y + c.y_per_deg * row.tilt_deg) * h);
@@ -209,8 +225,7 @@ static bool row_near(const Clip &clip, const ClipRow &row, const LaserDotObserva
 
 DotScore clip_score_dot_finder(const Clip &clip, const DotFinderConfig &finder, int step) {
     DotScore score;
-    cv::Point2f unused;
-    score.calibrated = !clip.rows.empty() && clip_expected_dot(clip, clip.rows[0], &unused);
+    score.calibrated = clip.calibrated;
     const std::vector<int> labels = clip_labels(clip);
     int seen = 0;
     for (size_t i = 0; i < clip.rows.size(); ++i) {
@@ -337,8 +352,7 @@ bool clip_tune_dot_finder(const Clip &clip, DotFinderConfig *finder, DotScore *b
         if (labels[i] == CLIP_LASER_ON) on++;
         if (labels[i] == CLIP_LASER_OFF) off++;
     }
-    cv::Point2f unused;
-    const bool calibrated = clip_expected_dot(clip, clip.rows[0], &unused);
+    const bool calibrated = clip.calibrated;
     if (on < kMinLabelled) {
         char buf[200];
         snprintf(buf, sizeof(buf),
