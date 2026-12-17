@@ -167,7 +167,7 @@ When the laser can be on at all:
 
 - Only while playing or luring, with play switched on, inside play time, with
   a cat or person in the room, and with the camera working. Or while someone
-  is aiming by hand.
+  is aiming by hand and the recogniser is up to date.
 - Never while waiting, cooling down, sleeping or resting.
 - If the camera stops delivering frames for 2 s, a **deadman** switch centres
   the motors, cuts their power and turns the laser off until the frames come
@@ -199,7 +199,9 @@ ring around the crosshair counts down), then the toy goes back to playing on
 its own. Leaving the live view hands control back at once.
 
 - Aiming works whatever the toy is doing, even with play off or while it
-  rests. Only a lost camera stops it.
+  rests. Only a lost camera stops it. If the recogniser stops reporting who
+  is in view, the laser stays off ("Laser off: can't see who's there")
+  until it is back, since the dot can't be kept off anyone it can't see.
 - The keep-out rules still apply. Aim at a cat or person and the dot stops at
   the nearest spot outside their zone (the crosshair turns yellow and reads
   "Keeping off cat/person").
@@ -316,8 +318,9 @@ The dot finder's defaults were chosen on the simulator's drawn dot. A real
 laser on a real floor, or a red toy lying in the room, may need different
 settings. Clips let you tune them on footage from your own room.
 
-1. **Record.** Main menu > Record a clip goes back to the status screen and
-   records while the toy plays as usual, for 60 s. A red `REC` chip shows,
+1. **Record.** Set Laser brightness to 100 % first (a dimmer laser blinks).
+   Main menu > Record a clip goes back to the status screen and records while
+   the toy plays as usual, for 60 s. A red `REC` chip shows,
    and the same menu row stops it early. Running Hardware check > Calibrate
    aim while recording gives the best footage, because the laser goes on and
    off at known spots.

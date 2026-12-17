@@ -212,9 +212,21 @@ int GameHistory::save(const char *path) const {
     return 0;
 }
 
+static bool same_local_day(time_t a, time_t b) {
+    struct tm ta, tb;
+    localtime_r(&a, &ta);
+    localtime_r(&b, &tb);
+    return ta.tm_year == tb.tm_year && ta.tm_yday == tb.tm_yday;
+}
+
 void GameHistory::add(const GameSummary &game) {
     games_.push_back(game);
-    while (games_.size() > kMaxGames) games_.pop_front();
+    // The last kMaxGames games, plus any older ones from the newest game's
+    // day, so that day's total (the Play time daily limit) still adds up
+    // after a restart however many games it had.
+    while (games_.size() > kMaxGames && !same_local_day(games_.front().started_at, games_.back().started_at)) {
+        games_.pop_front();
+    }
 }
 
 void GameHistory::clear() {

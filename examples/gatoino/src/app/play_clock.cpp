@@ -46,7 +46,9 @@ void PlayClock::game_ended(const GameSummary &game, time_t now) {
         day_ = day;
         today_sec_ = 0.0;
     }
-    today_sec_ += game.play_sec;
+    // A game counts toward the day it started, the same rule as
+    // GameHistory::day_totals, which load() uses after a restart.
+    if (local_day(game.started_at) == day_) today_sec_ += game.play_sec;
     if (ends_with_rest(game.end_reason)) last_finish_ = now;
 }
 

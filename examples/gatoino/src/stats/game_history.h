@@ -9,7 +9,8 @@
 #include "stats/game_stats.h"
 
 /*
- * The last kMaxGames games, kept as a CSV file (one row per game, header on
+ * The last kMaxGames games (plus the rest of the newest game's day, if it had
+ * more), kept as a CSV file (one row per game, header on
  * the first line) so the history survives restarts and opens in a
  * spreadsheet. The file is rewritten atomically after every game.
  */

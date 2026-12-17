@@ -30,14 +30,14 @@ static void inference_thread_main(InferenceWorker *worker) {
         Yolov5SceneDetections scene_info;
         memset(&scene_info, 0, sizeof(scene_info));
 
-        if (!frame.empty() &&
-            worker->detect(worker->detect_user, frame, &track_info, &scene_info) != 0) {
-            track_info = Yolov5CatTrackInfo();
-            memset(&scene_info, 0, sizeof(scene_info));
-        }
+        // A failed detection publishes nothing: the last scene then goes
+        // stale, and everything that needs to know who is in view treats a
+        // stale scene as unknown rather than as an empty room.
+        const bool ok = !frame.empty() &&
+            worker->detect(worker->detect_user, frame, &track_info, &scene_info) == 0;
 
         lock.lock();
-        if (publish_generation == worker->publish_generation) {
+        if (ok && publish_generation == worker->publish_generation) {
             worker->latest_track = track_info;
             worker->has_cat_info = 1;
             worker->latest_scene = scene_info;

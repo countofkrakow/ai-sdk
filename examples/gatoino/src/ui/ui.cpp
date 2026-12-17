@@ -838,6 +838,7 @@ const char *Ui::activity_label(const UiStatus &s) {
     if (strcmp(a, "wake_scan") == 0) return "Looking around";
     if (strcmp(a, "manual") == 0) return "Aiming by hand";
     if (strcmp(a, "manual_avoid") == 0) return "Keeping off cat/person";
+    if (strcmp(a, "manual_blind") == 0) return "Laser off: can't see who's there";
     if (strcmp(a, "catch_settle") == 0 || strcmp(a, "catch_wait") == 0) return "Ending with a catch";
     if (strcmp(a, "caught") == 0) return "Caught it!";
     if (strcmp(a, "resting") == 0) return "Resting";
@@ -1043,7 +1044,8 @@ void Ui::draw_live(cv::Mat &screen, const UiStatus &s, const cv::Mat &live_view)
     cv::Point2f aim;
     if (manual_target(now_sec_, &aim)) {
         // Yellow while the dot is held off a cat or person short of the aim point.
-        const bool held_off = s.activity != NULL && strcmp(s.activity, "manual_avoid") == 0;
+        const bool held_off = s.activity != NULL &&
+            (strcmp(s.activity, "manual_avoid") == 0 || strcmp(s.activity, "manual_blind") == 0);
         const cv::Scalar color = held_off ? kWarn : kAccent;
         const cv::Point c = frame_to_screen(aim);
         cv::circle(screen, c, 14, color, 2, cv::LINE_AA);
@@ -1488,7 +1490,7 @@ void Ui::draw_check(cv::Mat &screen, const cv::Mat &live_view) {
     if (hw_->laser_blocked()) {
         const cv::Rect r(0, kTitleH, kWidth, 26);
         cv::rectangle(screen, r, kBad, cv::FILLED);
-        text_center(screen, "Laser off: a cat or person is in view", kWidth / 2, r.y + 18, 0.5, kText, 1);
+        text_center(screen, "Laser off: a cat or person may be in view", kWidth / 2, r.y + 18, 0.5, kText, 1);
     }
 }
 

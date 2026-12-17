@@ -26,6 +26,7 @@ struct InFlight {
     uint64_t generation;
     Yolov5CatTrackInfo track;
     Yolov5SceneDetections scene;
+    bool ok;                     // the detector succeeded
 };
 
 InFlight g_job;
@@ -36,10 +37,8 @@ void start_job(InferenceWorker *worker, const cv::Mat &frame, double now_sec) {
     g_job.generation = worker->publish_generation;
     g_job.track = (Yolov5CatTrackInfo){0, 0, 0, 0, 0, 0};
     memset(&g_job.scene, 0, sizeof(g_job.scene));
-    if (!frame.empty() && worker->detect(worker->detect_user, frame, &g_job.track, &g_job.scene) != 0) {
-        g_job.track = (Yolov5CatTrackInfo){0, 0, 0, 0, 0, 0};
-        memset(&g_job.scene, 0, sizeof(g_job.scene));
-    }
+    // A failed detection publishes nothing (see inference_worker.cpp).
+    g_job.ok = !frame.empty() && worker->detect(worker->detect_user, frame, &g_job.track, &g_job.scene) == 0;
     worker->inference_running = 1;
 }
 
@@ -47,7 +46,7 @@ void start_job(InferenceWorker *worker, const cv::Mat &frame, double now_sec) {
 void pump(InferenceWorker *worker) {
     const double now_sec = monotonic_time_sec();
     if (g_job.busy && now_sec >= g_job.ready_sec) {
-        if (g_job.generation == worker->publish_generation) {
+        if (g_job.ok && g_job.generation == worker->publish_generation) {
             worker->latest_track = g_job.track;
             worker->has_cat_info = 1;
             worker->latest_scene = g_job.scene;

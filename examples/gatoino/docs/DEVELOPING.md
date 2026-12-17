@@ -307,7 +307,9 @@ per saved frame (`000000.jpg`, ...). `clip.txt` is plain text: a header with
 the frame size, the calibration and the Dot finder settings in force, then
 one line per frame with the time, the servo aim in camera terms, whether the
 laser was meant to be on, the supervisor state, the dot the toy found and
-the cat and person boxes it detected. A new `calibration` line appears
+the cat and person boxes it detected. The laser column is what the laser
+actually did on that tick, so below 100 % brightness it blinks; record at
+100 % for tuning. A new `calibration` line appears
 mid-clip when the aim is calibrated while recording, and applies to the
 frames after it. The format is documented at the top of `src/app/clip.h`.
 
@@ -362,6 +364,8 @@ These runs back up the behaviour the README describes.
 
 `/var/lib/gatoino/history.csv` (`--history FILE` to move it, `--history none`
 to keep it in memory only) has one row per game and a header row, so it
-opens in a spreadsheet. It keeps the last 100 games. The thresholds for
+opens in a spreadsheet. It keeps the last 100 games, plus every game of
+the newest game's day beyond that, so the daily play limit still adds up
+after a restart. The thresholds for
 pounces and cat activity are first guesses in `src/stats/game_stats.cpp` and
 should be tuned on real footage.

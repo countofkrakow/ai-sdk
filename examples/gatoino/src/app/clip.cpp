@@ -354,10 +354,11 @@ bool clip_tune_dot_finder(const Clip &clip, DotFinderConfig *finder, DotScore *b
     }
     const bool calibrated = clip.calibrated;
     if (on < kMinLabelled) {
-        char buf[200];
+        char buf[320];
         snprintf(buf, sizeof(buf),
                  "The laser was steadily on in only %d frames. Record a clip while the toy plays, or while "
-                 "Calibrate aim runs.", on);
+                 "Calibrate aim runs, with Laser brightness at 100%% (below that the laser blinks, so it is "
+                 "never steadily on).", on);
         *error = buf;
         return false;
     }

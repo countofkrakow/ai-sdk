@@ -204,8 +204,9 @@ Red objects in the room, or a floor that reflects the laser oddly, can
 confuse the dot finder. Record a clip on the toy and tune the Dot finder on a
 PC:
 
-1. On the toy, go to Main menu > **Record a clip**. Then run Hardware check >
-   Calibrate aim while it records.
+1. On the toy, set **Laser brightness** to 100 % (a dimmer laser blinks,
+   which spoils the clip), go to Main menu > **Record a clip**, then run
+   Hardware check > Calibrate aim while it records.
 2. Copy the clip to the PC:
    `scp -r <toy>:/var/lib/gatoino/clips/clip-<date>-<time> .`
 3. Copy the toy's settings as well, and let the simulator search for better

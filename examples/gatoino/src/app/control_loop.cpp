@@ -251,15 +251,18 @@ int run_control_loop(GatoinoConfig *config,
             const bool scene_recent = snapshot.has_scene_info &&
                 (now_sec - snapshot.scene_time_sec) <= kKeepOutSceneSec;
             const Yolov5SceneDetections *scene_ptr = scene_recent ? &snapshot.scene : NULL;
-            // The laser test lights must never land on a cat or a person.
+            // The laser test lights must never land on a cat or a person. With
+            // no recent detections (detector stalled or failing) nobody can be
+            // ruled out, so the laser waits then too.
             const bool someone_in_view =
-                scene_ptr != NULL && (scene_ptr->person_count > 0 || scene_ptr->cat_count > 0);
+                scene_ptr == NULL || scene_ptr->person_count > 0 || scene_ptr->cat_count > 0;
             const LaserDotObservation seen = detect_laser_dot(frame, config->dot);
             const HwOutput out = hw_check.tick(now_sec, frame.size(), seen, someone_in_view);
             if (out.raw) actuators.set_angles(out.pan_deg, out.tilt_deg);
             else send_angles(actuators, config, out.pan_deg, out.tilt_deg);
             // Same brightness as play, so the tests see the dot as play will.
-            actuators.set_laser(out.laser && laser_pwm_on_ticks > 0 && laser_pwm_tick < laser_pwm_on_ticks);
+            const bool hw_laser_on = out.laser && laser_pwm_on_ticks > 0 && laser_pwm_tick < laser_pwm_on_ticks;
+            actuators.set_laser(hw_laser_on);
             laser_pwm_tick = (laser_pwm_tick + 1) % config->laser.pwm_cycle_ticks;
             if (clips != NULL && clips->recording()) {
                 // Calibrate aim makes good tuning footage: the laser on and
@@ -271,7 +274,7 @@ int run_control_loop(GatoinoConfig *config,
                     if (config->servo.reverse_pan) pan = -pan;
                     if (config->servo.reverse_tilt) tilt = -tilt;
                 }
-                const ClipTick tick = {now_sec, pan, tilt, out.laser, "CHECK", &seen, scene_ptr};
+                const ClipTick tick = {now_sec, pan, tilt, hw_laser_on, "CHECK", &seen, scene_ptr};
                 clips->add(frame, tick);
             }
 
@@ -446,6 +449,13 @@ int run_control_loop(GatoinoConfig *config,
             if (manual && (keep_out.adjusted || keep_out.blank)) algo_name = "manual_avoid";
         }
         bool laser_enabled = laser_wanted && !keep_out.blank;
+        // Aiming by hand skips the play gates, so it needs its own check that
+        // the keep-out zones are current: with no recent detections (detector
+        // stalled or failing) the laser stays off until they come back.
+        if (manual && !scene_recent) {
+            laser_enabled = false;
+            algo_name = "manual_blind";
+        }
         bool finale_caught = false;
         if (in_finale) {
             finale_caught = finale_check_catch(&finale, &zones, keep_out, current_laser, now_sec,
@@ -475,7 +485,7 @@ int run_control_loop(GatoinoConfig *config,
         laser_pwm_tick = (laser_pwm_tick + 1) % config->laser.pwm_cycle_ticks;
 
         if (clips != NULL && clips->recording()) {
-            const ClipTick tick = {now_sec, servo_state.pan_deg, servo_state.tilt_deg, laser_enabled,
+            const ClipTick tick = {now_sec, servo_state.pan_deg, servo_state.tilt_deg, laser_on_this_tick,
                                    supervisor_state_name(supervisor.state), &raw_laser, scene_ptr};
             clips->add(frame, tick);
         }
