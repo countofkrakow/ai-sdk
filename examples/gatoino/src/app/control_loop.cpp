@@ -79,12 +79,17 @@ static void record_game(const GameSummary &game, GameHistory *history, const Gat
                         Ui *ui, double now_sec) {
     char dur[16];
     format_game_duration(game.play_sec, dur, sizeof(dur));
+    char modes[GAME_CHASE_MODE_COUNT][8];
+    for (int m = 0; m < GAME_CHASE_MODE_COUNT; ++m) {
+        if (game.mode_engagement[m] >= 0.0f) snprintf(modes[m], sizeof(modes[m]), "%.0f%%", 100.0 * game.mode_engagement[m]);
+        else snprintf(modes[m], sizeof(modes[m]), "-");
+    }
     fprintf(stderr,
-            "Game over: played %s, %d catches, %d pounces, cat active %.0f%%, engagement %.0f%%, "
-            "ended: %s\n",
+            "Game over: played %s, %d catches, %d pounces, cat active %.0f%%, engagement %.0f%% "
+            "(circling %s, stare & dart %s, zig-zag %s), ended: %s\n",
             dur, game.catches, game.pounces,
             game.cat_seen_sec > 0.0 ? 100.0 * game.cat_active_sec / game.cat_seen_sec : 0.0,
-            100.0 * game.engagement_avg, game_end_reason_label(game.end_reason));
+            100.0 * game.engagement_avg, modes[0], modes[1], modes[2], game_end_reason_label(game.end_reason));
     history->add(game);
     if (config->history_path != NULL) history->save(config->history_path);
     if (ui != NULL) ui->show_game_over(game, now_sec);
@@ -121,6 +126,16 @@ int run_control_loop(GatoinoConfig *config,
     cv::Mat last_debug_view(480, 640, CV_8UC3, cv::Scalar(0, 0, 0));
 
     ServoState servo_state = {0.0f, 0.0f};
+    // Which modes this cat engages with: survives resets and games, and
+    // starts from the saved history so Auto's lean carries over restarts.
+    ModePreference mode_preference;
+    init_mode_preference(&mode_preference);
+    for (size_t i = history.size(); i-- > 0;) {   // oldest first
+        const GameSummary &g = history.recent(i);
+        for (int m = 0; m < GAME_CHASE_MODE_COUNT; ++m) {
+            add_mode_engagement(&mode_preference, m, g.mode_engagement[m], (float)g.activity_sec[m]);
+        }
+    }
     BehaviorState behavior;
     reset_behavior_state(&behavior, config, monotonic_time_sec());
     retarget_random_scan(&behavior.random_scan, &config->scan);
@@ -258,6 +273,7 @@ int run_control_loop(GatoinoConfig *config,
         cv::Point2f target_point((float)frame.cols * 0.5f, (float)frame.rows * 0.5f);
         const char *algo_name = "idle";
         bool laser_wanted = false;
+        bool chasing = false;
         const bool outputs_allowed = play_enabled && !supervisor.room_empty_confirmed && !deadman_active;
         const bool in_play = supervisor.state == SUPERVISOR_PLAY;
         if (manual) {
@@ -267,9 +283,11 @@ int run_control_loop(GatoinoConfig *config,
             speed_factor = 1.0f;
         } else if (outputs_allowed && in_play &&
             supervisor.play_mode == PLAY_LOOP_CHASE && smoothed.has_cat) {
+            chasing = true;
             target_point = build_cat_play_target(&behavior.play, smoothed, current_laser,
                                                  frame.cols, frame.rows, tick_dt, speed_factor,
-                                                 &config->game, config->laser.keep_out_margin_px, &algo_name);
+                                                 &config->game, config->laser.keep_out_margin_px,
+                                                 &mode_preference, &algo_name);
             if (strcmp(algo_name, "dodge") == 0) speed_factor = fmaxf(speed_factor, kDodgeSpeedFactor);
             laser_wanted = true;
         } else if (outputs_allowed && in_play &&
@@ -344,6 +362,7 @@ int run_control_loop(GatoinoConfig *config,
         game_tick.laser_detected = stable_laser.detected != 0;
         game_tick.laser = stable_laser.center;
         game_tick.cat_on_dot = steering && keep_out.on_cat && !manual;
+        game_tick.chase_mode = chasing ? cat_play_current_mode(&behavior.play) : -1;
         game_tick.engagement = behavior.play.engagement_score;
         if (games.update(game_tick, &finished_game)) {
             record_game(finished_game, &history, config, &ui, now_sec);

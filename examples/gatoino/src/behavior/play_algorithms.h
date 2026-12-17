@@ -65,6 +65,19 @@ struct CatPlayState {
     cv::Point2f zigzag_retreat_point;
 };
 
+// What Auto has learned about the cat: average engagement per chase mode,
+// over roughly the last five minutes of that mode's play. Lives across games
+// (seeded from the game history at startup) and biases Auto's next pick.
+#define CAT_PLAY_MODE_COUNT 3
+struct ModePreference {
+    float engagement[CAT_PLAY_MODE_COUNT];   // 0..1
+    float weight_sec[CAT_PLAY_MODE_COUNT];   // play time behind it, capped
+};
+
+void init_mode_preference(struct ModePreference *pref);
+// Folds in sec seconds of a mode at the given average engagement.
+void add_mode_engagement(struct ModePreference *pref, int mode, float engagement, float sec);
+
 void init_cat_play_state(struct CatPlayState *state);
 
 // One chase tick: where the dot should go next. speed_factor (around 1.0)
@@ -81,7 +94,11 @@ cv::Point2f build_cat_play_target(
     float speed_factor,
     const GameConfig *game,
     float keep_out_margin,
+    struct ModePreference *pref,
     const char **algo_name_out);
+
+// The chase mode in play (its dodges included), or -1 during a rest break.
+int cat_play_current_mode(const struct CatPlayState *state);
 
 // The chase mode that runs now: the fixed one, or in Auto the current pick.
 const char *cat_play_algorithm_name(enum CatPlayAlgorithm algorithm);

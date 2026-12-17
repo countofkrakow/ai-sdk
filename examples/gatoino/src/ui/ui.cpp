@@ -984,20 +984,33 @@ void Ui::draw_summary(cv::Mat &screen) {
     // Second row: how lively the cat was, how much the laser ran.
     if (g.cat_seen_sec > 0.0) snprintf(buf, sizeof(buf), "Cat active %.0f%%", 100.0 * g.cat_active_sec / g.cat_seen_sec);
     else snprintf(buf, sizeof(buf), "Cat active -");
-    text(screen, buf, cv::Point(14, 142), 0.5, kText, 1);
+    text(screen, buf, cv::Point(14, 138), 0.5, kText, 1);
+    format_game_duration(g.laser_sec, dur, sizeof(dur));
+    snprintf(buf, sizeof(buf), "Laser on %s", dur);
+    text_right(screen, buf, kWidth - 14, 138, 0.5, kText, 1);
+
+    // Third row: engagement overall and per chase mode, so it shows which
+    // games this cat answers.
     double chase_sec = 0.0;
     for (int a = 0; a < GAME_ACTIVITY_COUNT; ++a) {
         if (game_activity_is_chase((GameActivity)a)) chase_sec += g.activity_sec[a];
     }
     if (chase_sec > 0.0) snprintf(buf, sizeof(buf), "Engagement %.0f%%", 100.0 * g.engagement_avg);
     else snprintf(buf, sizeof(buf), "Engagement -");
-    text_center(screen, buf, kWidth / 2, 142, 0.5, kText, 1);
-    format_game_duration(g.laser_sec, dur, sizeof(dur));
-    snprintf(buf, sizeof(buf), "Laser on %s", dur);
-    text_right(screen, buf, kWidth - 14, 142, 0.5, kText, 1);
+    text(screen, buf, cv::Point(14, 162), 0.5, kText, 1);
+    static const char *const kModeShort[GAME_CHASE_MODE_COUNT] = {"Circling", "Stare", "Zig-zag"};
+    std::string per_mode;
+    for (int m = 0; m < GAME_CHASE_MODE_COUNT; ++m) {
+        char part[32];
+        if (g.mode_engagement[m] >= 0.0f) snprintf(part, sizeof(part), "%s %.0f%%", kModeShort[m], 100.0 * g.mode_engagement[m]);
+        else snprintf(part, sizeof(part), "%s -", kModeShort[m]);
+        if (!per_mode.empty()) per_mode += "   ";
+        per_mode += part;
+    }
+    text_right(screen, per_mode, kWidth - 14, 162, 0.45, kText, 1);
 
     // Mode mix: one bar, then a two-column legend with times.
-    const cv::Rect bar(14, 154, kWidth - 28, 16);
+    const cv::Rect bar(14, 172, kWidth - 28, 12);
     cv::rectangle(screen, bar, kPanel, cv::FILLED);
     double total = 0.0;
     for (int a = 0; a < GAME_ACTIVITY_COUNT; ++a) total += g.activity_sec[a];
@@ -1014,7 +1027,7 @@ void Ui::draw_summary(cv::Mat &screen) {
         const int col = a % 2;
         const int row = a / 2;
         const int x = 14 + col * 236;
-        const int y = 194 + row * 22;
+        const int y = 208 + row * 20;
         const bool used = g.activity_sec[a] > 0.5;
         cv::rectangle(screen, cv::Rect(x, y - 11, 12, 12), kActivityColors[a], cv::FILLED);
         text(screen, game_activity_label((GameActivity)a), cv::Point(x + 20, y), 0.5, used ? kText : kDim, 1);
@@ -1032,9 +1045,9 @@ void Ui::draw_summary(cv::Mat &screen) {
         snprintf(cats, sizeof(cats), "  -  %d cats", g.max_cats);
         strncat(buf, cats, sizeof(buf) - strlen(buf) - 1);
     }
-    text(screen, buf, cv::Point(14, 286), 0.45, kDim, 1);
+    text(screen, buf, cv::Point(14, 291), 0.45, kDim, 1);
     text(screen, summary_index_ < 0 ? "Click: close" : "Turn: older / newer    Click: back",
-         cv::Point(14, 310), 0.45, kDim, 1);
+         cv::Point(14, 312), 0.45, kDim, 1);
 }
 
 void Ui::render(cv::Mat &screen, const UiStatus &status, const cv::Mat &live_view, double now_sec) {
