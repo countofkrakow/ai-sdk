@@ -1,0 +1,115 @@
+# Builds the Gatoino desktop simulator as a ready-to-run Windows .exe
+# (examples/gatoino/windows/README.md). Every run uploads
+# gatoino-sim-windows as an artifact; a gatoino-sim-v* tag also publishes it
+# as a GitHub release.
+name: gatoino sim (Windows)
+
+on:
+  push:
+    branches: [main]
+    tags: ['gatoino-sim-v*']
+    paths:
+      - 'examples/gatoino/**'
+      - '.github/workflows/gatoino-sim-windows.yml'
+  pull_request:
+    paths:
+      - 'examples/gatoino/**'
+      - '.github/workflows/gatoino-sim-windows.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: gatoino-sim-windows-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build:
+    runs-on: windows-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v6
+
+      # The static OpenCV takes ~10 minutes to build. It is cached until
+      # build-opencv.ps1 (version or flags) changes, and saved as soon as it
+      # is built so a later failure does not throw it away.
+      - name: Restore OpenCV
+        id: opencv-cache
+        uses: actions/cache/restore@v5
+        with:
+          path: ${{ runner.temp }}/gatoino-sim-deps/opencv-install
+          key: opencv-static-${{ runner.os }}-${{ hashFiles('examples/gatoino/windows/build-opencv.ps1') }}
+
+      - name: Build OpenCV
+        if: steps.opencv-cache.outputs.cache-hit != 'true'
+        shell: pwsh
+        run: ./examples/gatoino/windows/build-sim.ps1 -DepsDir "$env:RUNNER_TEMP\gatoino-sim-deps" -OpenCVOnly
+
+      - name: Save OpenCV
+        if: steps.opencv-cache.outputs.cache-hit != 'true'
+        uses: actions/cache/save@v5
+        with:
+          path: ${{ runner.temp }}/gatoino-sim-deps/opencv-install
+          key: ${{ steps.opencv-cache.outputs.cache-primary-key }}
+
+      - name: Build gatoino-sim.exe
+        shell: pwsh
+        run: ./examples/gatoino/windows/build-sim.ps1 -DepsDir "$env:RUNNER_TEMP\gatoino-sim-deps"
+
+      - name: Smoke test (20 s headless run)
+        shell: bash
+        working-directory: examples/gatoino/dist/gatoino-sim-windows
+        run: |
+          ./gatoino-sim.exe --headless --seconds 20 --seed 1 --snapshots ../snapshots 2>&1 | tee ../sim.log
+          grep -q 'SIM SUMMARY' ../sim.log
+          ls ../snapshots/*.png > /dev/null
+
+      - name: Upload gatoino-sim-windows
+        id: upload
+        uses: actions/upload-artifact@v6
+        with:
+          name: gatoino-sim-windows
+          path: examples/gatoino/dist/gatoino-sim-windows/
+          if-no-files-found: error
+
+      - name: Upload smoke-test snapshots
+        if: always()
+        uses: actions/upload-artifact@v6
+        with:
+          name: smoke-test-snapshots
+          path: |
+            examples/gatoino/dist/snapshots/
+            examples/gatoino/dist/sim.log
+          retention-days: 14
+          if-no-files-found: ignore
+
+      - name: Summary
+        shell: bash
+        run: |
+          echo "### gatoino-sim for Windows" >> "$GITHUB_STEP_SUMMARY"
+          echo "Download: [gatoino-sim-windows](${{ steps.upload.outputs.artifact-url }}), unzip, double-click \`gatoino-sim.exe\`." >> "$GITHUB_STEP_SUMMARY"
+          echo '```' >> "$GITHUB_STEP_SUMMARY"
+          grep -E 'Game over|SIM SUMMARY' examples/gatoino/dist/sim.log >> "$GITHUB_STEP_SUMMARY"
+          echo '```' >> "$GITHUB_STEP_SUMMARY"
+
+  release:
+    if: startsWith(github.ref, 'refs/tags/gatoino-sim-v')
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v7
+        with:
+          name: gatoino-sim-windows
+          path: gatoino-sim-windows
+      - name: Publish release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          (cd gatoino-sim-windows && zip -r ../gatoino-sim-windows.zip .)
+          gh release create "$GITHUB_REF_NAME" gatoino-sim-windows.zip \
+            --repo "$GITHUB_REPOSITORY" \
+            --title "Gatoino simulator for Windows ($GITHUB_REF_NAME)" \
+            --notes "Unzip and double-click gatoino-sim.exe. Nothing to install. See examples/gatoino/windows/README.md."

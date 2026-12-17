@@ -5,7 +5,8 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
-#include <sys/stat.h>
+
+#include "util/platform.h"
 
 namespace {
 
@@ -161,7 +162,7 @@ int GameHistory::save(const char *path) const {
     for (size_t i = 0; i < games_.size(); ++i) write_row(f, games_[i]);
     const bool ok = (fflush(f) == 0) && (ferror(f) == 0);
     fclose(f);
-    if (!ok || rename(tmp, path) != 0) {
+    if (!ok || replace_file(tmp, path) != 0) {
         fprintf(stderr, "History: cannot save %s: %s\n", path, strerror(errno));
         remove(tmp);
         return -1;

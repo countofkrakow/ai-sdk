@@ -3,7 +3,8 @@
  *
  * Runs the real control loop, supervisor and play behaviours against a
  * simulated room (sim/sim_world.cpp) so the app can be developed and tested
- * on a PC with no board, NPU or hat. Build with `make sim`.
+ * on a PC with no board, NPU or hat. Build with `make sim` on Linux, or with
+ * CMake on Windows (see windows/README.md).
  *
  *   gatoino-sim                      interactive window
  *   gatoino-sim --headless [--seconds N] [--snapshots DIR]
@@ -14,7 +15,6 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
-#include <sys/stat.h>
 #include <time.h>
 
 #include <deque>
@@ -31,6 +31,7 @@
 #include "settings.h"
 #include "sim/sim_world.h"
 #include "util/common.h"
+#include "util/platform.h"
 #include "vision/inference_worker.h"
 
 static volatile sig_atomic_t g_stop = 0;
@@ -83,6 +84,8 @@ public:
         cv::imshow(kWindow, compose(view, screen));
 
         const int key = cv::waitKeyEx(1);
+        // Closing the window quits, rather than having imshow reopen it.
+        if (cv::getWindowProperty(kWindow, cv::WND_PROP_VISIBLE) < 1.0) return false;
         return handle_key(key);
     }
 
@@ -249,12 +252,20 @@ static void print_usage(const char *argv0) {
             argv0, kHelp);
 }
 
+// Where interactive runs keep settings and game history between runs: the
+// working directory on Linux, %APPDATA%\Gatoino on Windows (so it does not
+// matter where the .exe was unzipped). settings/history saving creates the
+// folder on first save.
+static std::string sim_data_path(const char *name) {
+#ifdef _WIN32
+    const char *appdata = getenv("APPDATA");
+    if (appdata != NULL && appdata[0] != '\0') return std::string(appdata) + "/Gatoino/" + name;
+#endif
+    return name;
+}
+
 int main(int argc, char **argv) {
-    struct sigaction sa;
-    memset(&sa, 0, sizeof(sa));
-    sa.sa_handler = handle_sigint;
-    sigemptyset(&sa.sa_mask);
-    sigaction(SIGINT, &sa, NULL);
+    signal(SIGINT, handle_sigint);
 
     bool headless = false;
     double seconds = 40.0;
@@ -302,10 +313,12 @@ int main(int argc, char **argv) {
         }
     }
 
-    // Interactive runs remember settings and game history next to the binary;
+    // Interactive runs remember settings and game history (see sim_data_path);
     // headless runs only touch a file when one is named, so runs stay repeatable.
-    if (!config_given) config.settings_path = headless ? NULL : "gatoino-sim.conf";
-    if (!history_given) config.history_path = headless ? NULL : "gatoino-sim-history.csv";
+    const std::string default_settings = sim_data_path("gatoino-sim.conf");
+    const std::string default_history = sim_data_path("gatoino-sim-history.csv");
+    if (!config_given) config.settings_path = headless ? NULL : default_settings.c_str();
+    if (!history_given) config.history_path = headless ? NULL : default_history.c_str();
     if (settings_load(&config, config.settings_path) < 0) return -1;
     // CLI flags win over the settings file.
     if (brightness_arg >= 0) config.laser.brightness_percent = (unsigned int)brightness_arg;

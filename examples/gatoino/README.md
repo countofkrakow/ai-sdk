@@ -100,6 +100,9 @@ make sim
 make sim-check                # 40 s scripted run, no window, prints a summary
 ```
 
+On Windows, download the ready-to-run `gatoino-sim.exe` (nothing to install)
+or build it with Visual Studio; see [windows/README.md](windows/README.md).
+
 | Key / mouse | Does |
 |---|---|
 | `a` / `d` or arrow keys | turn the knob |

@@ -5,7 +5,8 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
-#include <sys/stat.h>
+
+#include "util/platform.h"
 
 namespace {
 
@@ -288,7 +289,7 @@ int settings_save(const GatoinoConfig *config, const char *path) {
 
     const bool ok = (fflush(f) == 0) && (ferror(f) == 0);
     fclose(f);
-    if (!ok || rename(tmp, path) != 0) {
+    if (!ok || replace_file(tmp, path) != 0) {
         fprintf(stderr, "Settings: cannot save %s: %s\n", path, strerror(errno));
         remove(tmp);
         return -1;

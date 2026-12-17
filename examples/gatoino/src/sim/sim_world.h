@@ -1,7 +1,7 @@
 #ifndef GATOINO_SIM_SIM_WORLD_H_
 #define GATOINO_SIM_SIM_WORLD_H_
 
-#include <pthread.h>
+#include <mutex>
 #include <random>
 
 #include <opencv2/core.hpp>
@@ -83,7 +83,7 @@ private:
 
     int width_;
     int height_;
-    pthread_mutex_t mutex_;
+    std::mutex mutex_;
     std::mt19937 rng_;
     cv::Mat background_;
     double last_step_sec_;
