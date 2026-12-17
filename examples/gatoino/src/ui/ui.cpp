@@ -3,6 +3,7 @@
 #include <math.h>
 #include <stdio.h>
 #include <string.h>
+#include <time.h>
 
 #include <opencv2/imgproc.hpp>
 
@@ -18,6 +19,16 @@ const cv::Scalar kAccentText(20, 20, 20);
 const cv::Scalar kGood(90, 200, 90);
 const cv::Scalar kWarn(40, 180, 255);
 const cv::Scalar kBad(60, 60, 230);
+
+// One colour per GameActivity, for the summary's mode-mix bar.
+const cv::Scalar kActivityColors[GAME_ACTIVITY_COUNT] = {
+    cv::Scalar(0, 150, 255),    // circling
+    cv::Scalar(255, 170, 60),   // stare & dart
+    cv::Scalar(90, 200, 90),    // zig-zag
+    cv::Scalar(200, 120, 180),  // pause
+    cv::Scalar(60, 210, 230),   // bait
+    cv::Scalar(110, 110, 110),  // waiting
+};
 
 const int kTitleH = 34;
 const int kRowH = 35;
@@ -69,6 +80,13 @@ cv::Scalar state_color(const char *state) {
     return kDim;
 }
 
+// Big number with a caption underneath, on a panel.
+void tile(cv::Mat &img, const cv::Rect &r, const std::string &value, const std::string &caption) {
+    cv::rectangle(img, r, kPanel, cv::FILLED);
+    text_center(img, value, r.x + r.width / 2, r.y + 42, 1.2, kText, 2);
+    text_center(img, caption, r.x + r.width / 2, r.y + r.height - 10, 0.5, kDim, 1);
+}
+
 // Fits the image inside w x h keeping its aspect ratio; returns the placed rect.
 cv::Rect blit_fit(cv::Mat &dst, const cv::Mat &src, const cv::Rect &area) {
     if (src.empty()) return cv::Rect();
@@ -84,9 +102,11 @@ cv::Rect blit_fit(cv::Mat &dst, const cv::Mat &src, const cv::Rect &area) {
 
 }  // namespace
 
-Ui::Ui(GatoinoConfig *config, double now_sec)
+Ui::Ui(GatoinoConfig *config, GameHistory *history, double now_sec)
     : config_(config),
+      history_(history),
       screen_(SCREEN_STATUS),
+      history_menu_(-1),
       last_input_sec_(now_sec),
       now_sec_(now_sec),
       edit_def_(NULL),
@@ -94,7 +114,13 @@ Ui::Ui(GatoinoConfig *config, double now_sec)
       edit_value_(0.0),
       touch_row_(-1),
       touch_active_(false),
-      toast_until_sec_(0.0) {
+      toast_until_sec_(0.0),
+      confirm_action_(ACTION_NONE),
+      summary_(),
+      summary_index_(-1),
+      summary_until_sec_(0.0),
+      summary_pending_(false),
+      pending_game_() {
     build_menus();
 }
 
@@ -109,11 +135,9 @@ void Ui::build_menus() {
     const int root = add_menu("Main menu");
     const int settings = add_menu("Settings");
     const int info = add_menu("Info");
+    history_menu_ = add_menu("Game history");  // filled in each time it opens
 
     Item item;
-    item.submenu = -1;
-    item.setting = NULL;
-    item.action = ACTION_NONE;
 
     // Root: like Prusa, the first row returns to the status ("info") screen.
     item.kind = ITEM_ACTION; item.label = "Status screen"; item.action = ACTION_STATUS;
@@ -121,6 +145,10 @@ void Ui::build_menus() {
     item.label = "Live view"; item.action = ACTION_LIVE;
     menus_[root].items.push_back(item);
     item.action = ACTION_NONE;
+
+    item.kind = ITEM_SUBMENU; item.label = "Game history"; item.submenu = history_menu_;
+    menus_[root].items.push_back(item);
+    item.submenu = -1;
 
     item.kind = ITEM_SETTING; item.setting = settings_find("play.mode"); item.label = item.setting->label;
     menus_[root].items.push_back(item);
@@ -145,7 +173,7 @@ void Ui::build_menus() {
     for (int g = 0; g < group_count; ++g) {
         const int sub = add_menu(std::string("Settings > ") + groups[g]);
         Item back;
-        back.kind = ITEM_BACK; back.label = "< Back"; back.submenu = -1; back.setting = NULL; back.action = ACTION_NONE;
+        back.kind = ITEM_BACK; back.label = "< Back";
         menus_[sub].items.push_back(back);
         for (int i = 0; i < setting_count; ++i) {
             if (strcmp(table[i].group, groups[g]) != 0) continue;
@@ -172,6 +200,9 @@ void Ui::build_menus() {
     item.label = "Settings file";
     item.info = config_->settings_path ? config_->settings_path : "(not saved)";
     menus_[info].items.push_back(item);
+    item.label = "History file";
+    item.info = config_->history_path ? config_->history_path : "(not saved)";
+    menus_[info].items.push_back(item);
     char buf[64];
     snprintf(buf, sizeof(buf), "%u Hz %s", config_->servo.analog_mode ? config_->servo.analog_frequency_hz
                                                                      : config_->servo.digital_frequency_hz,
@@ -182,7 +213,58 @@ void Ui::build_menus() {
     menus_[info].items.push_back(item);
 }
 
+void Ui::rebuild_history_menu() {
+    Menu &m = menus_[history_menu_];
+    m.items.clear();
+    Item back;
+    back.kind = ITEM_BACK; back.label = "< Back";
+    m.items.push_back(back);
+
+    if (history_ == NULL || history_->size() == 0) {
+        Item none;
+        none.kind = ITEM_INFO; none.label = "No games yet";
+        m.items.push_back(none);
+        return;
+    }
+
+    const time_t now = time(NULL);
+    char dur[16];
+    char buf[64];
+    int games = 0, catches = 0;
+    double play_sec = 0.0;
+    history_->day_totals(now, &games, &play_sec, &catches);
+    format_game_duration(play_sec, dur, sizeof(dur));
+    Item today;
+    today.kind = ITEM_INFO; today.label = "Today";
+    snprintf(buf, sizeof(buf), "%d game%s, %s", games, games == 1 ? "" : "s", dur);
+    today.info = buf;
+    m.items.push_back(today);
+
+    for (size_t i = 0; i < history_->size(); ++i) {
+        const GameSummary &g = history_->recent(i);
+        Item row;
+        row.kind = ITEM_GAME;
+        row.game = (int)i;
+        format_game_time(g.started_at, now, buf, sizeof(buf));
+        row.label = buf;
+        format_game_duration(g.play_sec, dur, sizeof(dur));
+        snprintf(buf, sizeof(buf), "%s  %d catch%s", dur, g.catches, g.catches == 1 ? "" : "es");
+        row.info = buf;
+        m.items.push_back(row);
+    }
+
+    Item clear;
+    clear.kind = ITEM_ACTION; clear.label = "Clear history"; clear.action = ACTION_CLEAR_HISTORY;
+    m.items.push_back(clear);
+}
+
+// Row of a history game in the Game history menu ("< Back", "Today", games...).
+static int history_row_for_game(int index) {
+    return index + 2;
+}
+
 void Ui::open_menu(int menu) {
+    if (menu == history_menu_) rebuild_history_menu();
     Frame f;
     f.menu = menu;
     f.cursor = 0;
@@ -199,6 +281,73 @@ void Ui::go_back() {
 void Ui::show_toast(const std::string &text, double now_sec) {
     toast_ = text;
     toast_until_sec_ = now_sec + 1.8;
+}
+
+void Ui::ask_confirm(Action action) {
+    confirm_action_ = action;
+    screen_ = SCREEN_CONFIRM;
+}
+
+void Ui::answer_confirm(bool accept) {
+    if (accept && confirm_action_ == ACTION_RESET_DEFAULTS) {
+        settings_reset(config_);
+        if (config_->settings_path) settings_save(config_, config_->settings_path);
+        show_toast("Defaults restored", now_sec_);
+    } else if (accept && confirm_action_ == ACTION_CLEAR_HISTORY && history_ != NULL) {
+        history_->clear();
+        if (config_->history_path) history_->save(config_->history_path);
+        rebuild_history_menu();
+        stack_.back().cursor = 0;
+        stack_.back().scroll = 0;
+        show_toast("History cleared", now_sec_);
+    }
+    confirm_action_ = ACTION_NONE;
+    screen_ = SCREEN_MENU;
+}
+
+void Ui::show_game_over(const GameSummary &game, double now_sec) {
+    // The game was just added to the history, so every history index moved by one.
+    if (!stack_.empty() && stack_.back().menu == history_menu_) {
+        rebuild_history_menu();
+        if (screen_ == SCREEN_MENU && stack_.back().cursor >= history_row_for_game(0)) move_cursor(+1);
+    }
+    if (screen_ == SCREEN_SUMMARY && summary_index_ >= 0) summary_index_++;
+
+    if (config_->ui.summary_sec <= 0.0) return;
+    summary_until_sec_ = now_sec + config_->ui.summary_sec;
+    if (screen_ == SCREEN_STATUS || screen_ == SCREEN_LIVE) {
+        summary_ = game;
+        summary_index_ = -1;
+        stack_.clear();
+        screen_ = SCREEN_SUMMARY;
+        summary_pending_ = false;
+    } else {
+        // Do not yank the person out of a menu; show it when they are done.
+        pending_game_ = game;
+        summary_pending_ = true;
+    }
+}
+
+void Ui::open_history_game(int index) {
+    if (history_ == NULL || index < 0 || index >= (int)history_->size()) return;
+    summary_ = history_->recent((size_t)index);
+    summary_index_ = index;
+    screen_ = SCREEN_SUMMARY;
+}
+
+void Ui::close_summary() {
+    if (summary_index_ >= 0 && !stack_.empty()) {
+        // Back to the history list, on the game that was shown last.
+        rebuild_history_menu();
+        Frame &f = stack_.back();
+        f.cursor = 0;
+        f.scroll = 0;
+        move_cursor(history_row_for_game(summary_index_));
+        screen_ = SCREEN_MENU;
+    } else {
+        stack_.clear();
+        screen_ = SCREEN_STATUS;
+    }
 }
 
 void Ui::apply_and_save(const SettingDef *def, double value) {
@@ -255,9 +404,12 @@ void Ui::activate(const Item &item) {
             } else if (item.action == ACTION_LIVE) {
                 stack_.clear();
                 screen_ = SCREEN_LIVE;
-            } else if (item.action == ACTION_RESET_DEFAULTS) {
-                screen_ = SCREEN_CONFIRM;
+            } else if (item.action == ACTION_RESET_DEFAULTS || item.action == ACTION_CLEAR_HISTORY) {
+                ask_confirm(item.action);
             }
+            break;
+        case ITEM_GAME:
+            open_history_game(item.game);
             break;
         case ITEM_INFO:
             break;
@@ -326,14 +478,11 @@ void Ui::handle_touch(const InputEvent &event) {
             break;
         case SCREEN_CONFIRM:
             if (event.type != INPUT_TOUCH_UP) break;
-            if (kBtnConfirm.contains(p)) {
-                settings_reset(config_);
-                if (config_->settings_path) settings_save(config_, config_->settings_path);
-                show_toast("Defaults restored", now_sec_);
-                screen_ = SCREEN_MENU;
-            } else if (kBtnCancel.contains(p)) {
-                screen_ = SCREEN_MENU;
-            }
+            if (kBtnConfirm.contains(p)) answer_confirm(true);
+            else if (kBtnCancel.contains(p)) answer_confirm(false);
+            break;
+        case SCREEN_SUMMARY:
+            if (event.type == INPUT_TOUCH_UP) close_summary();
             break;
     }
 }
@@ -384,13 +533,17 @@ void Ui::handle_input(const InputEvent &event, double now_sec) {
             break;
 
         case SCREEN_CONFIRM:
-            if (event.type == INPUT_CLICK) {
-                settings_reset(config_);
-                if (config_->settings_path) settings_save(config_, config_->settings_path);
-                show_toast("Defaults restored", now_sec);
-                screen_ = SCREEN_MENU;
-            } else if (event.type == INPUT_BACK) {
-                screen_ = SCREEN_MENU;
+            if (event.type == INPUT_CLICK) answer_confirm(true);
+            else if (event.type == INPUT_BACK) answer_confirm(false);
+            break;
+
+        case SCREEN_SUMMARY:
+            if (summary_index_ >= 0 && event.type == INPUT_ROTATE) {
+                // Browsing history: clockwise = older.
+                const int last = history_ ? (int)history_->size() - 1 : 0;
+                open_history_game(std::max(0, std::min(last, summary_index_ + event.delta)));
+            } else {
+                close_summary();
             }
             break;
     }
@@ -440,6 +593,7 @@ void Ui::draw_status(cv::Mat &screen, const UiStatus &s, const cv::Mat &live_vie
     text(screen, "Laser", cv::Point(14, 156), 0.6, kText, 1);
     text(screen, s.laser_on ? "ON" : "off", cv::Point(80, 156), 0.6, s.laser_on ? kBad : kDim, s.laser_on ? 2 : 1);
     if (s.wave) text(screen, "Wave!", cv::Point(150, 156), 0.6, kWarn, 2);
+    draw_game_lines(screen, s, 196);
 
     // Live thumbnail, bottom right.
     const cv::Rect thumb_area(264, 128, 208, 156);
@@ -450,10 +604,37 @@ void Ui::draw_status(cv::Mat &screen, const UiStatus &s, const cv::Mat &live_vie
     text(screen, "Turn: live view", cv::Point(14, 294), 0.5, kDim, 1);
 }
 
+// Status screen: the running game, or else the last one.
+void Ui::draw_game_lines(cv::Mat &screen, const UiStatus &s, int y) {
+    char dur[16];
+    char line[96];
+    if (s.game != NULL) {
+        format_game_duration(s.game->play_sec, dur, sizeof(dur));
+        snprintf(line, sizeof(line), "Game %s", dur);
+        text(screen, line, cv::Point(14, y), 0.6, kAccent, 2);
+        snprintf(line, sizeof(line), "Catches %d  Pounces %d", s.game->catches, s.game->pounces);
+        text(screen, line, cv::Point(14, y + 28), 0.55, kText, 1);
+    } else if (history_ != NULL && history_->size() > 0) {
+        const GameSummary &g = history_->recent(0);
+        char when[48];
+        format_game_time(g.started_at, time(NULL), when, sizeof(when));
+        snprintf(line, sizeof(line), "Last game  %s", when);
+        text(screen, line, cv::Point(14, y), 0.5, kDim, 1);
+        format_game_duration(g.play_sec, dur, sizeof(dur));
+        snprintf(line, sizeof(line), "%s, %d catch%s", dur, g.catches, g.catches == 1 ? "" : "es");
+        text(screen, line, cv::Point(14, y + 26), 0.55, kText, 1);
+    }
+}
+
 void Ui::draw_live(cv::Mat &screen, const UiStatus &s, const cv::Mat &live_view) {
     blit_fit(screen, live_view, cv::Rect(0, 0, kWidth, kHeight));
     // Small state chip so the screen still says what is going on.
-    const std::string label = activity_label(s);
+    std::string label = activity_label(s);
+    if (s.game != NULL) {
+        char dur[16];
+        format_game_duration(s.game->play_sec, dur, sizeof(dur));
+        label += std::string("  ") + dur;
+    }
     const cv::Size sz = text_size(label, 0.5, 1);
     cv::rectangle(screen, cv::Rect(kWidth - sz.width - 16, kHeight - 26, sz.width + 12, 22), kPanel, cv::FILLED);
     text(screen, label, cv::Point(kWidth - sz.width - 10, kHeight - 10), 0.5, kText, 1);
@@ -486,7 +667,7 @@ void Ui::draw_menu(cv::Mat &screen) {
             setting_format(config_, item.setting, buf, sizeof(buf));
             right = buf;
             if (item.setting->needs_restart) right += " *";
-        } else if (item.kind == ITEM_INFO) {
+        } else if (item.kind == ITEM_INFO || item.kind == ITEM_GAME) {
             right = item.info;
         }
         if (!right.empty()) {
@@ -534,20 +715,109 @@ void Ui::draw_edit(cv::Mat &screen) {
 }
 
 void Ui::draw_confirm(cv::Mat &screen) {
-    draw_title_bar(screen, "Restore defaults", NULL);
-    text_center(screen, "Reset every setting to its default?", kWidth / 2, 120, 0.6, kText, 1);
-    text_center(screen, "Click to restore, hold to cancel", kWidth / 2, 160, 0.5, kDim, 1);
+    const bool clear = confirm_action_ == ACTION_CLEAR_HISTORY;
+    draw_title_bar(screen, clear ? "Clear history" : "Restore defaults", NULL);
+    text_center(screen, clear ? "Delete every saved game?" : "Reset every setting to its default?",
+                kWidth / 2, 120, 0.6, kText, 1);
+    text_center(screen, clear ? "Click to clear, hold to cancel" : "Click to restore, hold to cancel",
+                kWidth / 2, 160, 0.5, kDim, 1);
     button(screen, kBtnCancel, "Cancel", false);
-    button(screen, kBtnConfirm, "Restore", true);
+    button(screen, kBtnConfirm, clear ? "Clear" : "Restore", true);
+}
+
+void Ui::draw_summary(cv::Mat &screen) {
+    const GameSummary &g = summary_;
+    char buf[64];
+    char dur[16];
+
+    if (summary_index_ < 0) {
+        draw_title_bar(screen, "Game over", NULL);
+    } else {
+        snprintf(buf, sizeof(buf), "Game history  %d/%zu", summary_index_ + 1,
+                 history_ ? history_->size() : (size_t)0);
+        draw_title_bar(screen, buf, NULL);
+    }
+    format_game_time(g.started_at, time(NULL), buf, sizeof(buf));
+    text_right(screen, buf, kWidth - 12, 23, 0.55, kDim, 1);
+
+    // Headline numbers.
+    format_game_duration(g.play_sec, dur, sizeof(dur));
+    tile(screen, cv::Rect(8, 42, 150, 74), dur, "play time");
+    tile(screen, cv::Rect(165, 42, 150, 74), std::to_string(g.catches), "catches");
+    tile(screen, cv::Rect(322, 42, 150, 74), std::to_string(g.pounces), "pounces");
+
+    // Second row: how lively the cat was, how much the laser ran.
+    if (g.cat_seen_sec > 0.0) snprintf(buf, sizeof(buf), "Cat active %.0f%%", 100.0 * g.cat_active_sec / g.cat_seen_sec);
+    else snprintf(buf, sizeof(buf), "Cat active -");
+    text(screen, buf, cv::Point(14, 142), 0.5, kText, 1);
+    double chase_sec = 0.0;
+    for (int a = GAME_ACTIVITY_CIRCLING; a <= GAME_ACTIVITY_PAUSE; ++a) chase_sec += g.activity_sec[a];
+    if (chase_sec > 0.0) snprintf(buf, sizeof(buf), "Engagement %.0f%%", 100.0 * g.engagement_avg);
+    else snprintf(buf, sizeof(buf), "Engagement -");
+    text_center(screen, buf, kWidth / 2, 142, 0.5, kText, 1);
+    format_game_duration(g.laser_sec, dur, sizeof(dur));
+    snprintf(buf, sizeof(buf), "Laser on %s", dur);
+    text_right(screen, buf, kWidth - 14, 142, 0.5, kText, 1);
+
+    // Mode mix: one bar, then a two-column legend with times.
+    const cv::Rect bar(14, 154, kWidth - 28, 16);
+    cv::rectangle(screen, bar, kPanel, cv::FILLED);
+    double total = 0.0;
+    for (int a = 0; a < GAME_ACTIVITY_COUNT; ++a) total += g.activity_sec[a];
+    if (total > 0.0) {
+        double acc = 0.0;
+        for (int a = 0; a < GAME_ACTIVITY_COUNT; ++a) {
+            const int x0 = bar.x + (int)lround(bar.width * acc / total);
+            acc += g.activity_sec[a];
+            const int x1 = bar.x + (int)lround(bar.width * acc / total);
+            if (x1 > x0) cv::rectangle(screen, cv::Rect(x0, bar.y, x1 - x0, bar.height), kActivityColors[a], cv::FILLED);
+        }
+    }
+    for (int a = 0; a < GAME_ACTIVITY_COUNT; ++a) {
+        const int col = a % 2;
+        const int row = a / 2;
+        const int x = 14 + col * 236;
+        const int y = 196 + row * 24;
+        const bool used = g.activity_sec[a] > 0.5;
+        cv::rectangle(screen, cv::Rect(x, y - 11, 12, 12), kActivityColors[a], cv::FILLED);
+        text(screen, game_activity_label((GameActivity)a), cv::Point(x + 20, y), 0.5, used ? kText : kDim, 1);
+        format_game_duration(g.activity_sec[a], dur, sizeof(dur));
+        if (total > 0.0) snprintf(buf, sizeof(buf), "%s  %2.0f%%", dur, 100.0 * g.activity_sec[a] / total);
+        else snprintf(buf, sizeof(buf), "%s", dur);
+        text_right(screen, buf, x + 222, y, 0.5, used ? kText : kDim, 1);
+    }
+
+    // How it started and ended.
+    snprintf(buf, sizeof(buf), "Started by %s  -  Ended: %s",
+             g.started_by_wave ? "a wave" : "the cat", game_end_reason_label(g.end_reason));
+    if (g.max_cats > 1) {
+        char cats[24];
+        snprintf(cats, sizeof(cats), "  -  %d cats", g.max_cats);
+        strncat(buf, cats, sizeof(buf) - strlen(buf) - 1);
+    }
+    text(screen, buf, cv::Point(14, 286), 0.45, kDim, 1);
+    text(screen, summary_index_ < 0 ? "Click: close" : "Turn: older / newer    Click: back",
+         cv::Point(14, 310), 0.45, kDim, 1);
 }
 
 void Ui::render(cv::Mat &screen, const UiStatus &status, const cv::Mat &live_view, double now_sec) {
     now_sec_ = now_sec;
-    if (screen_ != SCREEN_STATUS && screen_ != SCREEN_LIVE &&
-        now_sec - last_input_sec_ > config_->ui.menu_timeout_sec) {
+    if (screen_ == SCREEN_SUMMARY && summary_index_ < 0) {
+        // A just-ended game stays up for ui.summary_sec, input or not.
+        if (now_sec >= summary_until_sec_) screen_ = SCREEN_STATUS;
+    } else if (screen_ != SCREEN_STATUS && screen_ != SCREEN_LIVE &&
+               now_sec - last_input_sec_ > config_->ui.menu_timeout_sec) {
         if (screen_ == SCREEN_EDIT) finish_edit(false);
         stack_.clear();
         screen_ = SCREEN_STATUS;
+    }
+    if (summary_pending_ && screen_ == SCREEN_STATUS) {
+        summary_pending_ = false;
+        if (now_sec < summary_until_sec_) {
+            summary_ = pending_game_;
+            summary_index_ = -1;
+            screen_ = SCREEN_SUMMARY;
+        }
     }
 
     screen.create(kHeight, kWidth, CV_8UC3);
@@ -558,6 +828,7 @@ void Ui::render(cv::Mat &screen, const UiStatus &status, const cv::Mat &live_vie
         case SCREEN_MENU: draw_menu(screen); break;
         case SCREEN_EDIT: draw_edit(screen); break;
         case SCREEN_CONFIRM: draw_confirm(screen); break;
+        case SCREEN_SUMMARY: draw_summary(screen); break;
     }
 
     if (!toast_.empty() && now_sec < toast_until_sec_) {

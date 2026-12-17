@@ -8,6 +8,8 @@
 
 #include "config.h"
 #include "settings.h"
+#include "stats/game_history.h"
+#include "stats/game_stats.h"
 #include "ui/input.h"
 
 /*
@@ -19,6 +21,8 @@
  *   Menus          turn = move, click = open / edit / toggle, long press = back,
  *                  "< Back" row on top of every submenu
  *   Value editor   turn = change, click = save, long press = cancel
+ *   Game summary   shown when a game ends; any input closes it. Opened from
+ *                  Game history, turn = older / newer game, click = back
  *   Touch          tap a row = select and open; editor has - / + / OK buttons
  *
  * Menus fall back to the status screen after ui.menu_timeout_sec without
@@ -34,6 +38,7 @@ struct UiStatus {
     bool wave;
     bool deadman;
     bool play_enabled;          // false when play mode is Off
+    const GameSummary *game;    // the game in progress, or NULL
 };
 
 class Ui {
@@ -41,27 +46,32 @@ public:
     static const int kWidth = 480;
     static const int kHeight = 320;
 
-    Ui(GatoinoConfig *config, double now_sec);
+    // history is shown in the Game history menu and may be cleared from it.
+    Ui(GatoinoConfig *config, GameHistory *history, double now_sec);
 
     void handle_input(const InputEvent &event, double now_sec);
+    // A game just ended: show its summary now, or once the menus are closed.
+    void show_game_over(const GameSummary &game, double now_sec);
     // Draws the current screen. live_view is the camera debug view (any size).
     void render(cv::Mat &screen, const UiStatus &status, const cv::Mat &live_view, double now_sec);
 
-    // Human-readable name for what the toy is doing (shared with stats later).
+    // Human-readable name for what the toy is doing.
     static const char *activity_label(const UiStatus &status);
 
 private:
-    enum Screen { SCREEN_STATUS, SCREEN_LIVE, SCREEN_MENU, SCREEN_EDIT, SCREEN_CONFIRM };
-    enum ItemKind { ITEM_BACK, ITEM_SUBMENU, ITEM_SETTING, ITEM_ACTION, ITEM_INFO };
-    enum Action { ACTION_NONE, ACTION_STATUS, ACTION_LIVE, ACTION_RESET_DEFAULTS };
+    enum Screen { SCREEN_STATUS, SCREEN_LIVE, SCREEN_MENU, SCREEN_EDIT, SCREEN_CONFIRM, SCREEN_SUMMARY };
+    enum ItemKind { ITEM_BACK, ITEM_SUBMENU, ITEM_SETTING, ITEM_ACTION, ITEM_INFO, ITEM_GAME };
+    enum Action { ACTION_NONE, ACTION_STATUS, ACTION_LIVE, ACTION_RESET_DEFAULTS, ACTION_CLEAR_HISTORY };
 
     struct Item {
+        Item() : kind(ITEM_INFO), submenu(-1), setting(NULL), action(ACTION_NONE), game(-1) {}
         ItemKind kind;
         std::string label;
         int submenu;                // ITEM_SUBMENU
         const SettingDef *setting;  // ITEM_SETTING
         Action action;              // ITEM_ACTION
-        std::string info;           // ITEM_INFO right-hand text
+        std::string info;           // ITEM_INFO / ITEM_GAME right-hand text
+        int game;                   // ITEM_GAME: history index, 0 = most recent
     };
     struct Menu {
         std::string title;
@@ -75,6 +85,7 @@ private:
 
     int add_menu(const std::string &title);
     void build_menus();
+    void rebuild_history_menu();
     void open_menu(int menu);
     void go_back();
     void activate(const Item &item);
@@ -83,6 +94,10 @@ private:
     void finish_edit(bool save);
     void apply_and_save(const SettingDef *def, double value);
     void show_toast(const std::string &text, double now_sec);
+    void ask_confirm(Action action);
+    void answer_confirm(bool accept);
+    void open_history_game(int index);
+    void close_summary();
     void handle_touch(const InputEvent &event);
     int menu_row_at(int y) const;
 
@@ -91,10 +106,14 @@ private:
     void draw_menu(cv::Mat &screen);
     void draw_edit(cv::Mat &screen);
     void draw_confirm(cv::Mat &screen);
+    void draw_summary(cv::Mat &screen);
+    void draw_game_lines(cv::Mat &screen, const UiStatus &status, int y);
     void draw_title_bar(cv::Mat &screen, const std::string &title, const UiStatus *status);
 
     GatoinoConfig *config_;
+    GameHistory *history_;
     Screen screen_;
+    int history_menu_;
     std::vector<Menu> menus_;
     std::vector<Frame> stack_;
     double last_input_sec_;
@@ -111,6 +130,15 @@ private:
 
     std::string toast_;
     double toast_until_sec_;
+
+    Action confirm_action_;
+
+    // Game summary: the game shown, and where it came from.
+    GameSummary summary_;
+    int summary_index_;          // history index, or -1 for a game that just ended
+    double summary_until_sec_;   // auto-close time for a just-ended game
+    bool summary_pending_;       // a game ended while the menus were open
+    GameSummary pending_game_;
 };
 
 #endif

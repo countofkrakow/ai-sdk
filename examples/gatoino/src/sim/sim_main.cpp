@@ -186,15 +186,19 @@ public:
 
     bool poll_input(InputEvent &event) override {
         // Scripted knob walk through the menus: open Settings > Motion, edit
-        // tracking gain, toggle play mode off and on, visit the live view.
+        // tracking gain, toggle play mode off (ends the first game) and on,
+        // close its summary, visit the live view, then browse Game history.
         struct Step { double t; InputEventType type; int delta; };
         static const Step kKnob[] = {
-            {3.0, INPUT_CLICK, 0},  {3.4, INPUT_ROTATE, 4}, {3.8, INPUT_CLICK, 0},
+            {3.0, INPUT_CLICK, 0},  {3.4, INPUT_ROTATE, 5}, {3.8, INPUT_CLICK, 0},
             {4.2, INPUT_ROTATE, 2}, {4.6, INPUT_CLICK, 0},  {5.0, INPUT_ROTATE, 1},
             {5.4, INPUT_CLICK, 0},  {5.8, INPUT_ROTATE, 4}, {6.2, INPUT_CLICK, 0},
             {6.6, INPUT_BACK, 0},   {7.0, INPUT_BACK, 0},   {7.4, INPUT_ROTATE, -2},
             {7.8, INPUT_CLICK, 0},  {10.0, INPUT_CLICK, 0}, {10.4, INPUT_BACK, 0},
-            {12.0, INPUT_ROTATE, 1}, {14.0, INPUT_ROTATE, 1},
+            {12.0, INPUT_CLICK, 0}, {12.4, INPUT_ROTATE, 1}, {14.0, INPUT_ROTATE, 1},
+            {16.0, INPUT_CLICK, 0}, {16.4, INPUT_ROTATE, 2}, {16.8, INPUT_CLICK, 0},
+            {17.2, INPUT_ROTATE, 2}, {17.6, INPUT_CLICK, 0}, {18.6, INPUT_ROTATE, 1},
+            {19.6, INPUT_CLICK, 0}, {20.0, INPUT_BACK, 0},   {20.4, INPUT_BACK, 0},
         };
         const double t = monotonic_time_sec() - start_sec_;
         if (knob_index_ >= sizeof(kKnob) / sizeof(kKnob[0]) || t < kKnob[knob_index_].t) return false;
@@ -241,7 +245,7 @@ private:
 static void print_usage(const char *argv0) {
     fprintf(stderr,
             "Usage: %s [--headless] [--seconds N] [--snapshots DIR] [--snapshot-every S] [--config FILE|none]\n"
-            "          [--analog] [--seed N] [--brightness P]\n%s",
+            "          [--history FILE|none] [--analog] [--seed N] [--brightness P]\n%s",
             argv0, kHelp);
 }
 
@@ -259,6 +263,7 @@ int main(int argc, char **argv) {
     int brightness_arg = -1;
     bool analog_arg = false;
     bool config_given = false;
+    bool history_given = false;
     unsigned int seed = (unsigned int)time(NULL);
 
     GatoinoConfig config;
@@ -281,6 +286,10 @@ int main(int argc, char **argv) {
             const char *path = argv[++i];
             config.settings_path = strcmp(path, "none") == 0 ? NULL : path;
             config_given = true;
+        } else if (strcmp(arg, "--history") == 0 && i + 1 < argc) {
+            const char *path = argv[++i];
+            config.history_path = strcmp(path, "none") == 0 ? NULL : path;
+            history_given = true;
         } else if (strcmp(arg, "--analog") == 0) {
             analog_arg = true;
         } else if (strcmp(arg, "--seed") == 0 && i + 1 < argc) {
@@ -293,9 +302,10 @@ int main(int argc, char **argv) {
         }
     }
 
-    // Interactive runs remember settings next to the binary; headless runs
-    // only touch a file when one is named, so test runs stay repeatable.
+    // Interactive runs remember settings and game history next to the binary;
+    // headless runs only touch a file when one is named, so runs stay repeatable.
     if (!config_given) config.settings_path = headless ? NULL : "gatoino-sim.conf";
+    if (!history_given) config.history_path = headless ? NULL : "gatoino-sim-history.csv";
     if (settings_load(&config, config.settings_path) < 0) return -1;
     // CLI flags win over the settings file.
     if (brightness_arg >= 0) config.laser.brightness_percent = (unsigned int)brightness_arg;
@@ -328,8 +338,9 @@ int main(int argc, char **argv) {
     const SimStats s = world.stats();
     const double denom = s.frames > 0 ? (double)s.frames : 1.0;
     fprintf(stderr,
-            "SIM SUMMARY frames=%lu laser_on=%.0f%% laser_near_cat=%.0f%% cat_chasing=%.0f%% pounces=%lu\n",
+            "SIM SUMMARY frames=%lu laser_on=%.0f%% laser_near_cat=%.0f%% cat_chasing=%.0f%% pounces=%lu "
+            "catches=%lu\n",
             s.frames, 100.0 * s.laser_on_frames / denom, 100.0 * s.laser_near_cat_frames / denom,
-            100.0 * s.chase_frames / denom, s.pounces);
+            100.0 * s.chase_frames / denom, s.pounces, s.catches);
     return rc;
 }

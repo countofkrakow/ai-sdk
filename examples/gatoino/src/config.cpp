@@ -11,6 +11,7 @@ void config_set_defaults(GatoinoConfig *config) {
     config->model_path = NULL;
     config->servo_test_mode = false;
     config->settings_path = "/etc/gatoino/settings.conf";
+    config->history_path = "/var/lib/gatoino/history.csv";
 
     HardwareConfig *hw = &config->hardware;
     hw->camera_device = "/dev/video0";
@@ -82,6 +83,7 @@ void config_set_defaults(GatoinoConfig *config) {
 
     config->play.mode = PLAY_MODE_AUTO;
     config->ui.menu_timeout_sec = 30.0;
+    config->ui.summary_sec = 120.0;
 }
 
 static int parse_brightness_percent(const char *arg, unsigned int *brightness_percent) {
@@ -102,13 +104,14 @@ static int parse_brightness_percent(const char *arg, unsigned int *brightness_pe
 
 static void print_usage(const char *argv0) {
     fprintf(stderr,
-            "Usage: %s <nbg> [camera_device] [laser_brightness_percent] [--analog] [--test] [--config FILE]\n"
+            "Usage: %s <nbg> [camera_device] [laser_brightness_percent] [--analog] [--test] [--config FILE] [--history FILE]\n"
             "  nbg: path to YOLOv5 .nb model\n"
             "  camera_device: optional V4L2 node (default: /dev/video0)\n"
             "  laser_brightness_percent: optional integer 0..100 (default: 100)\n"
             "  --analog: use 50 Hz PWM timing for analog servos (default: 333 Hz for digital servos)\n"
             "  --test: run a 3-cycle smooth circular servo test and exit\n"
-            "  --config FILE: settings file (default /etc/gatoino/settings.conf; 'none' disables)\n",
+            "  --config FILE: settings file (default /etc/gatoino/settings.conf; 'none' disables)\n"
+            "  --history FILE: game history CSV (default /var/lib/gatoino/history.csv; 'none' disables)\n",
             argv0);
 }
 
@@ -138,6 +141,15 @@ int config_parse_args(GatoinoConfig *config, int argc, char **argv) {
             }
             const char *path = argv[++i];
             config->settings_path = (strcmp(path, "none") == 0) ? NULL : path;
+            continue;
+        }
+        if (strcmp(arg, "--history") == 0) {
+            if (i + 1 >= argc) {
+                print_usage(argv[0]);
+                return -1;
+            }
+            const char *path = argv[++i];
+            config->history_path = (strcmp(path, "none") == 0) ? NULL : path;
             continue;
         }
 

@@ -31,20 +31,25 @@ half of the simulator window.
 
 - **Status screen**: what the toy is doing ("Chase: zig-zag", "Bait: luring
   the cat", "Waiting for a cat", ...), the supervisor state, cats/people in
-  view, laser on/off and a live thumbnail.
+  view, laser on/off and a live thumbnail. During a game it shows the play
+  time, catches and pounces so far; between games, the last game.
 - **Live view**: the camera with cat/person boxes, the laser dot and the target.
 - **Knob, Prusa style**: on the status screen click opens the menu and
   turning shows the live view. In menus turn moves, click opens / edits /
   toggles, long press goes back, and every submenu starts with `< Back`.
   In the value editor turn changes the value (applied live), click saves,
   long press cancels. Menus return to the status screen after 30 s idle.
+- **Game over**: when a game ends its summary comes up for 2 minutes
+  (Settings > Screen > Game summary; 0 turns it off). Any input closes it.
+  If a menu is open at the time, it waits until you are back on the status
+  screen.
 - **Touch**: tap a row to open it, tap the title bar to go back; the editor
   has `-` / `OK` / `+` buttons. (Taps on the live view are reserved for
   steering the laser.)
 
-Main menu: Status screen, Live view, Play mode (Auto / Off), Laser
-brightness, Settings (Laser, Motion, Timing, Detection, Bait, Wave gesture,
-Knob, Screen, Restore defaults), Info.
+Main menu: Status screen, Live view, Game history, Play mode (Auto / Off),
+Laser brightness, Settings (Laser, Motion, Timing, Detection, Bait, Wave
+gesture, Knob, Screen, Restore defaults), Info.
 
 Settings are saved on every change to `/etc/gatoino/settings.conf`
 (`--config FILE` to move it, `--config none` to disable), one
@@ -53,14 +58,40 @@ flags. Settings marked `*` (analog servos, knob direction and long press)
 take effect after a restart. To add a setting, add a row to the table in
 `src/settings.cpp`; the menu and the file pick it up automatically.
 
+## Game stats
+
+A game starts when the toy enters play and ends when it goes back to sleep
+(cat gone, room empty), when play is switched off, when the camera is lost
+or when the app stops. Short cool-downs inside a game do not end it, and
+games with under 5 s of play are not kept. For each game it records:
+
+| Stat | Meaning |
+|---|---|
+| Play time | time spent playing (cool-downs excluded) |
+| Catches | times the dot reached the cat's centre (re-arms once the dot gets away) |
+| Pounces | bursts of fast cat movement (over 2.5 body lengths a second) |
+| Cat active | share of the time the cat was moving rather than sitting or watching |
+| Engagement | the chase behaviours' engagement score, averaged over chase time |
+| Laser on | time the laser was enabled |
+| Mode mix | time in each mode: circling, stare & dart, zig-zag, pause, bait, waiting |
+| Started by / ended | a cat or a wave; cat left, play turned off, camera lost, stopped |
+
+Main menu > Game history lists today's total and the last 100 games (newest
+first). Click one for its summary; turn the knob there to step through older
+and newer games. "Clear history" asks before deleting. The history is kept in
+`/var/lib/gatoino/history.csv` (`--history FILE` to move it, `--history none`
+to keep it in memory only), one row per game with a header row, so it opens
+in a spreadsheet. The thresholds for pounces and cat activity are first
+guesses (`src/stats/game_stats.cpp`) and should be tuned on real footage.
+
 ## Desktop simulator
 
 Everything except the hardware drivers can run on a PC against a simulated
-room: a cartoon cat that wanders, chases the dot when it is close, pounces
-and gets bored, an optional person who can wave, and a laser dot drawn
-where the virtual servos point. The real control loop, supervisor, play
-algorithms and laser-dot detector run unchanged; only the camera, NPU and
-rig are swapped out.
+room: a cartoon cat that wanders, chases the dot when it is close, pounces,
+pins the dot under its paws and gets bored, an optional person who can
+wave, and a laser dot drawn where the virtual servos point. The real control
+loop, supervisor, play algorithms and laser-dot detector run unchanged; only
+the camera, NPU and rig are swapped out.
 
 ```shell
 sudo apt install g++ make pkg-config libopencv-dev   # Debian/Ubuntu
@@ -84,12 +115,14 @@ make sim-check                # 40 s scripted run, no window, prints a summary
 
 `--headless --seconds N --snapshots DIR` runs the scripted scenario (cat
 plays, person arrives, cat leaves so bait mode starts, person waves, room
-empties, plus a knob walk through the menus) and saves the camera view and
-screen side by side every 2 s (`--snapshot-every S`). Interactive runs keep
-settings in `gatoino-sim.conf`; headless runs only use a file named with
-`--config`. The run ends with a
-`SIM SUMMARY` line: laser-on time, time the dot was near the cat, time the
-cat spent chasing, and pounces.
+empties, plus a knob walk through the menus and game history) and saves the
+camera view and screen side by side every 2 s (`--snapshot-every S`).
+Interactive runs keep settings in `gatoino-sim.conf` and games in
+`gatoino-sim-history.csv`; headless runs only use files named with
+`--config` and `--history`. The run prints a `Game over:` line for every game
+and ends with a `SIM SUMMARY` line: laser-on time, time the dot was near the
+cat, time the cat spent chasing, and the simulated cat's real pounces and
+catches, to compare with the game stats.
 
 ## Source layout
 
@@ -100,8 +133,10 @@ cat spent chasing, and pounces.
 | `src/app/ports.h` | `FrameSource`, `Actuators`, `Frontend`: the loop's only links to the outside world |
 | `src/ui/input.h` | Device-independent input events (knob and touch) |
 | `src/sim/` | Desktop simulator: simulated room, fake detector, keyboard/mouse frontend |
-| `src/ui/ui.{h,cpp}` | 480x320 UI: status, live view, Prusa-style menus, value editor, touch |
+| `src/ui/ui.{h,cpp}` | 480x320 UI: status, live view, Prusa-style menus, value editor, game summary and history, touch |
 | `src/settings.{h,cpp}` | Table of user-facing settings; menu binding and the settings file |
+| `src/stats/game_stats.{h,cpp}` | Game tracker: when a game starts and ends, catches, pounces, mode mix |
+| `src/stats/game_history.{h,cpp}` | Last 100 games, kept as a CSV file |
 | `src/config.{h,cpp}` | `GatoinoConfig`: every tunable with its default, CLI parsing |
 | `src/hw/rig.{h,cpp}` | Laser rig: servos via PCA9685, power rails, laser line; probe, `--test` circles, alignment routine |
 | `src/hw/pca9685.{h,cpp}` | PCA9685 I2C PWM driver |

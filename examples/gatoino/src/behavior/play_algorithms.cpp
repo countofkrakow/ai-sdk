@@ -144,8 +144,11 @@ static void apply_confidence_mode_bias(struct CatPlayState *state, float confide
         return;
     }
 
-    // If confidence is strong but engagement is low, escalate novelty.
-    if (confidence > 0.7f && state->engagement_score < 0.15f) {
+    // If confidence is strong but engagement is low, escalate novelty: leave
+    // the oval for a livelier mode. Only from the oval, so this runs once per
+    // switch instead of re-picking a mode every tick (which made the laser
+    // flip between stare & dart and zig-zag each frame and dither in place).
+    if (confidence > 0.7f && state->engagement_score < 0.15f && state->algorithm == CAT_PLAY_OVAL) {
         state->algorithm = (rand() % 2 == 0) ? CAT_PLAY_STARE_DART : CAT_PLAY_ZIGZAG_RETREAT;
     }
 }

@@ -31,6 +31,7 @@ struct SimStats {
     unsigned long laser_near_cat_frames;  // dot within 1.5 cat widths of the cat
     unsigned long chase_frames;           // cat actively chasing the dot
     unsigned long pounces;
+    unsigned long catches;                // cat got its paws on the dot
 };
 
 enum SimCatMode {
@@ -38,6 +39,7 @@ enum SimCatMode {
     SIM_CAT_CHASE = 1,
     SIM_CAT_POUNCE = 2,
     SIM_CAT_REST = 3,
+    SIM_CAT_PIN = 4,     // paws on the dot for a moment, then it escapes
 };
 
 class SimWorld : public FrameSource, public Actuators {
@@ -102,6 +104,8 @@ private:
     SimCatMode cat_mode_;
     double cat_mode_until_sec_;
     double cat_interest_sec_;  // how much longer the cat will keep chasing
+    bool cat_pin_armed_;       // the dot got away since the last catch
+    cv::Point2f pounce_goal_;  // a pounce is a committed leap: the cat aims once and overshoots
 
     // Person.
     bool person_visible_;

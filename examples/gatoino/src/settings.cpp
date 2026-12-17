@@ -79,6 +79,8 @@ const SettingDef kSettings[] = {
 
     {"ui.menu_timeout_sec", "Screen", "Menu timeout", SETTING_DOUBLE, CFG(ui.menu_timeout_sec),
      5, 600, 5, 0, "s", NULL, false},
+    {"ui.summary_sec", "Screen", "Game summary", SETTING_DOUBLE, CFG(ui.summary_sec),
+     0, 600, 10, 0, "s", NULL, false},
 };
 
 #undef CFG
