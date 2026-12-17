@@ -36,7 +36,6 @@ struct UiStatus {
     int cats;
     int people;
     bool laser_on;
-    bool wave;
     bool deadman;
     bool play_enabled;          // false when play mode is Off
     const GameSummary *game;    // the game in progress, or NULL
@@ -54,10 +53,17 @@ public:
     // A game just ended: show its summary now, or once the menus are closed.
     void show_game_over(const GameSummary &game, double now_sec);
 
-    // Touch aiming on the live view. True while a finger is on the picture
-    // and for laser.touch_hold_sec after it lifts; *target is in camera-frame
-    // pixels. Ends as soon as the live view is left.
+    // Touch aiming on the live view, or AIM_* input from a simulator's
+    // camera view (which works on any screen). True while a finger or the
+    // mouse button is down and for laser.touch_hold_sec after it lifts;
+    // *target is in camera-frame pixels. Touch aiming ends as soon as the
+    // live view is left.
     bool manual_target(double now_sec, cv::Point2f *target) const;
+    // The full-screen live view is showing.
+    bool live_view_open() const { return screen_ == SCREEN_LIVE; }
+    // Whether the status page shows a small live picture. Off when the
+    // frontend already shows the camera next to the screen.
+    void set_status_live_picture(bool show) { status_live_picture_ = show; }
     // Draws the current screen. live_view is the camera debug view (any size).
     void render(cv::Mat &screen, const UiStatus &status, const cv::Mat &live_view, double now_sec);
 
@@ -109,6 +115,7 @@ private:
     bool screen_to_frame(const cv::Point &p, cv::Point2f *out) const;
     cv::Point frame_to_screen(const cv::Point2f &p) const;
     void handle_touch(const InputEvent &event);
+    void handle_aim(const InputEvent &event);
     int menu_row_at(int y) const;
 
     void draw_status(cv::Mat &screen, const UiStatus &status, const cv::Mat &live_view);
@@ -140,11 +147,13 @@ private:
     int touch_row_;
     bool touch_active_;
 
-    // Touch aiming on the live view.
+    // Aiming: touches on the live view, or a simulator's camera view.
     cv::Rect live_rect_;         // where the camera picture was drawn
     cv::Size live_size_;         // camera picture size
     bool aim_active_;
     bool aim_touching_;
+    bool aim_external_;          // the aim came from AIM_* input, not the live view
+    bool status_live_picture_;
     double aim_release_sec_;
     cv::Point2f aim_point_;      // camera-frame pixels
     bool live_back_pressed_;

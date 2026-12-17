@@ -54,7 +54,7 @@ half of the simulator window.
 
 Main menu: Status screen, Live view, Game modes, Play (Auto / Off), Laser
 brightness, Game history, Settings (Laser, Motion, Timing, Detection, Bait,
-Wave gesture, Knob, Screen, Restore defaults), Info.
+Knob, Screen, Restore defaults), Info.
 
 Settings are saved on every change to `/etc/gatoino/settings.conf`
 (`--config FILE` to move it, `--config none` to disable), one
@@ -78,6 +78,12 @@ or the `<` corner) hands control back straight away.
   yellow and the chip reads "Keeping off cat/person").
 - Aiming uses the same closed loop as play: the servos step until the dot
   the camera sees sits on the touch point.
+- If the cat is in the way, or on the dot when you aim elsewhere, the dot
+  leaves on the side facing your aim point and takes the shortest way
+  around (see below), so it keeps up with your finger.
+- In the simulators you can also aim from the camera view: click or drag
+  anywhere that is not the cat. The toy's screen stays on whatever it was
+  showing.
 - Time spent aiming by hand during a game shows as "By hand" in the game's
   mode mix.
 
@@ -142,12 +148,22 @@ Every detected cat and person box, grown by a margin (Settings > Laser >
 Keep-out margin, 24 px), is a keep-out zone (thin yellow boxes in the debug
 view). Before the servos move, each target goes through a planner:
 
-- a target inside a zone moves to the nearest point outside it;
-- if the straight path to the target crosses a zone, the dot first goes to
-  a corner of that zone, so it travels around the cat or person, not over;
+- a target inside a zone moves to the nearest point outside it, straight
+  left, right, up or down and past any boxes overlapping that way, so a
+  cluster of boxes (a person moving their arms) is left by its near side;
+- if the straight path to the target crosses zones, the dot takes the
+  shortest way around them, corner to corner, so it travels around the cat
+  or person, not over;
 - if a cat or person moves onto the dot, the laser switches off while the
-  dot is on their box and the dot heads straight out of the zone;
-- person boxes from the last second all count, so a waving arm or a
+  dot is on or right next to their box, and the dot heads straight out of
+  the zone on the side that leads to the target (the nearest side unless
+  another is clearly quicker), never across the box, aiming a little past
+  the edge so a following cat does not keep it inside;
+- detour corners and moved targets stay where the servos can reach, worked
+  out from the dot's position, the servo limits and the learned
+  pixels-per-degree mapping, so the dot is not sent past the end of its
+  travel;
+- person boxes from the last second all count, so a moving arm or a
   swaying person does not open a gap.
 
 Where the dot is comes from the camera when it is visible and is
@@ -175,7 +191,7 @@ games with under 5 s of play are not kept. For each game it records:
 | Engagement | how much the cat moved (toward the dot counting double), averaged over chase time; also per chase mode |
 | Laser on | time the laser was enabled |
 | Mode mix | time in each mode: circling, stare & dart, zig-zag, pause, dodge, bait, waiting, by hand |
-| Started by / ended | a cat or a wave; cat left, play turned off, camera lost, stopped |
+| Ended | cat left, play turned off, camera lost, stopped |
 
 Main menu > Game history lists today's total and the last 100 games (newest
 first). Click one for its summary; turn the knob there to step through older
@@ -189,8 +205,8 @@ guesses (`src/stats/game_stats.cpp`) and should be tuned on real footage.
 
 Everything except the hardware drivers can run on a PC against a simulated
 room: a cartoon cat that wanders, chases the dot when it is close, pounces,
-pins the dot under its paws and gets bored, an optional person who can
-wave, and a laser dot drawn where the virtual servos point. The real control
+pins the dot under its paws and gets bored, an optional person, and a
+laser dot drawn where the virtual servos point. The real control
 loop, supervisor, play algorithms and laser-dot detector run unchanged; only
 the camera, NPU and rig are swapped out.
 
@@ -208,14 +224,20 @@ make sim-check                # 40 s scripted run, no window, prints a summary
 | Esc / `b` / Backspace | long press (back) |
 | `c` | cat leaves / returns |
 | `p` | person leaves / returns |
-| `w` | person waves (wake gesture) |
 | `x` | stall the camera (deadman) |
 | drag the cat | move it by hand |
-| click or drag on the screen panel | touch (drag on the live view to aim the laser) |
+| click or drag elsewhere on the camera view | aim the laser (the toy's screen stays on the page it shows) |
+| click or drag on the screen panel | touch |
 | `q` or close the window | quit |
 
+The camera view is the live feed, so it shows once: next to the toy's
+screen while that shows its status page (without its small live picture)
+or menus, and on its own, as the whole window, while the toy's live view is
+open (turn the knob on the status page or pick Live view; Esc, `b` or a
+turn goes back).
+
 `--headless --seconds N --snapshots DIR` runs the scripted scenario (cat
-plays, person arrives, cat leaves so bait mode starts, person waves, room
+plays, person arrives, cat leaves so bait mode starts, room
 empties, plus a knob walk through the menus and game history and a finger
 dragged across the live view) and saves the
 camera view and screen side by side every 2 s (`--snapshot-every S`).
@@ -234,8 +256,11 @@ The simulator also runs in a web browser: `make web` compiles the same
 control loop, UI and simulated room to WebAssembly with Emscripten. The page
 (`src/web/index.html`) shows the camera view and the toy's screen side by
 side, or stacked on a phone, with on-screen knob and room buttons. It takes
-the same keys as the desktop simulator except `x` and `q`, and the mouse
-wheel over the screen turns the knob. Settings and game history are kept in
+the same keys as the desktop simulator except `x` and `q`, the same mouse
+controls (click the camera view to aim, drag the cat), and the mouse
+wheel over the screen turns the knob. As in the desktop simulator the
+camera is the one live feed: beside the toy's screen, or filling the page
+with a Back button while the toy's live view is open. Settings and game history are kept in
 the browser's IndexedDB. A web page has no threads without special server
 headers, so `src/web/inference_worker_web.cpp` replaces the detector thread
 with one that runs the fake detector on the main thread and holds each result
@@ -295,7 +320,6 @@ PlayDrop.
 | `src/behavior/keep_out.{h,cpp}` | Keep-out zones around cats and people, target and path planning around them, dot position estimate |
 | `src/behavior/speed_profile.{h,cpp}` | Variable play speed around the average setting |
 | `src/behavior/bait.{h,cpp}` | Lure orbit near the last-seen cat |
-| `src/behavior/wave_detector.{h,cpp}` | Coarse person "wave" wake heuristic |
 | `src/behavior/random_scan.{h,cpp}` | Random sweeps while waking |
 | `src/behavior/servo_tracking.{h,cpp}` | Closed-loop servo step toward the target using the observed dot |
 | `src/ui/debug_view.{h,cpp}` | Debug window overlay: cat/person boxes, active cat, laser dot, target, state |
@@ -304,9 +328,9 @@ PlayDrop.
 
 1. **Control loop (main thread, single writer to servos and laser)**: grab a
    frame, hand it to the inference worker (every frame while playing, every
-   3rd/6th while idle), read back the latest detections, update presence and
-   wave state, step the supervisor, pick a target from the active behaviour,
-   step the servos toward it using the observed laser dot, set the laser.
+   3rd/6th while idle), read back the latest detections, update presence,
+   step the supervisor, pick a target from the active behaviour, step the
+   servos toward it using the observed laser dot, set the laser.
 2. **Inference worker**: letterbox the newest frame, run the NPU, decode cats
    and people, publish them under a mutex.
 
@@ -351,7 +375,6 @@ for now. The menus that use them come in a later phase.
 - Laser-dot CV thresholds are hard-coded in `tracking_utils.cpp`.
 - "Brightness" below 100% is a software on/off cycle at the control tick rate,
   so it blinks rather than dims.
-- The wave detector is a bbox-motion heuristic, not a pose model.
 
 ### Servo driver troubleshooting
 
@@ -378,4 +401,4 @@ This is useful for validating PWM + MOSFET power path behavior without running t
 
 ### Minimal control flow
 
-Servo/laser behavior is supervisor-gated: the program idles at reduced cadence, wakes on cat/person activity, chases an actively selected cat when present, switches to bait behavior if a cat was seen recently, and turns the laser off again when the room is empty or cooling down.
+Servo/laser behavior is supervisor-gated: the program idles at reduced cadence, wakes when it sees a cat, chases an actively selected cat when present, switches to bait behavior if a cat was seen recently, and turns the laser off again when the room is empty or cooling down.

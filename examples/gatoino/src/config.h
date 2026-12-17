@@ -77,13 +77,6 @@ struct SupervisorConfig {
     double sleep_to_idle_sec;             // SLEEP -> IDLE
 };
 
-struct WaveConfig {
-    float min_motion_fraction;            // horizontal move (fraction of frame width) to count
-    double flip_window_sec;               // max gap between direction flips
-    int flips_to_trigger;
-    double latch_sec;                     // how long a detected wave stays active
-};
-
 struct BaitConfig {
     float default_radius_x;
     float default_radius_y;
@@ -159,7 +152,6 @@ struct GatoinoConfig {
     LoopConfig loop;
     PresenceConfig presence;
     SupervisorConfig supervisor;
-    WaveConfig wave;
     BaitConfig bait;
     ScanConfig scan;
     EncoderConfig encoder;

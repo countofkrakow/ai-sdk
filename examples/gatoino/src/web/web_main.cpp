@@ -65,11 +65,22 @@ EM_JS(void, draw_rgba, (int which, const unsigned char *pixels, int width, int h
 class WebFrontend : public Frontend {
 public:
     explicit WebFrontend(bool persist)
-        : persist_(persist), last_tick_end_sec_(monotonic_time_sec()), last_persist_sec_(last_tick_end_sec_) {}
+        : persist_(persist), live_view_(false), last_tick_end_sec_(monotonic_time_sec()),
+          last_persist_sec_(last_tick_end_sec_) {}
+
+    // The page shows the camera as the live feed: beside the toy's screen
+    // while that shows its menus, and alone, full size, while the toy's
+    // live view is open.
+    bool shows_camera() const override { return true; }
+    void set_live_view_open(bool open) override {
+        if (open == live_view_) return;
+        live_view_ = open;
+        EM_ASM({ if (Module.gatoinoLiveView) Module.gatoinoLiveView($0); }, open ? 1 : 0);
+    }
 
     bool present(const cv::Mat &debug_view, const cv::Mat &screen) override {
         draw(0, debug_view);
-        draw(1, screen);
+        if (!live_view_) draw(1, screen);
 
         const double now = monotonic_time_sec();
         if (persist_ && now - last_persist_sec_ >= kPersistEverySec) {
@@ -108,6 +119,7 @@ private:
     }
 
     bool persist_;
+    bool live_view_;
     double last_tick_end_sec_;
     double last_persist_sec_;
     cv::Mat rgba_camera_;
@@ -139,6 +151,14 @@ EMSCRIPTEN_KEEPALIVE void gatoino_touch(int phase, int x, int y) {
     g_frontend->push(type, 0, x, y);
 }
 
+// Aiming the laser from the camera view, in camera pixels (640x480): phase
+// 0 = press, 1 = move, 2 = release. Opens the live view on the toy's screen.
+EMSCRIPTEN_KEEPALIVE void gatoino_aim(int phase, int x, int y) {
+    if (g_frontend == NULL) return;
+    const InputEventType type = phase == 0 ? INPUT_AIM_DOWN : (phase == 1 ? INPUT_AIM_MOVE : INPUT_AIM_UP);
+    g_frontend->push(type, 0, x, y);
+}
+
 // Dragging the cat around the camera view, in camera pixels (640x480):
 // phase 0 = grab (returns 1 when the point is on the cat), 1 = move, 2 = let
 // go, 3 = only ask whether the point is on the cat (for the cursor).
@@ -160,26 +180,20 @@ EMSCRIPTEN_KEEPALIVE int gatoino_drag_cat(int phase, float x, float y) {
     return g_dragging_cat ? 1 : 0;
 }
 
-// Room controls: 0 = cat in/out, 1 = person in/out, 2 = person waves.
+// Room controls: 0 = cat in/out, 1 = person in/out.
 EMSCRIPTEN_KEEPALIVE void gatoino_room(int what) {
     if (g_world == NULL) return;
     if (what == 0) {
         g_world->set_cat_visible(!g_world->cat_visible());
     } else if (what == 1) {
-        const bool in = !g_world->person_visible();
-        g_world->set_person_visible(in);
-        if (!in) g_world->set_person_waving(false);
-    } else if (what == 2) {
-        g_world->set_person_visible(true);
-        g_world->set_person_waving(!g_world->person_waving());
+        g_world->set_person_visible(!g_world->person_visible());
     }
 }
 
-// Bit 0 = cat in, bit 1 = person in, bit 2 = person waving.
+// Bit 0 = cat in, bit 1 = person in.
 EMSCRIPTEN_KEEPALIVE int gatoino_room_state(void) {
     if (g_world == NULL) return 0;
-    return (g_world->cat_visible() ? 1 : 0) | (g_world->person_visible() ? 2 : 0) |
-           (g_world->person_waving() ? 4 : 0);
+    return (g_world->cat_visible() ? 1 : 0) | (g_world->person_visible() ? 2 : 0);
 }
 
 // Flushes settings and history now (the page calls this when it is hidden).

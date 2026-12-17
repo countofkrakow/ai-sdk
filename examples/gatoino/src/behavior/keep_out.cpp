@@ -5,11 +5,8 @@
 
 #include "util/common.h"
 
-// A point pushed out of a zone lands this far past its edge, and the dot only
-// counts as inside a zone once it is this far in, so it does not dither on
-// the border.
+// A point pushed out of a zone lands this far past its edge.
 static const float kPushOutPx = 3.0f;
-static const float kInsidePx = 2.0f;
 // Detour corners sit this far outside the padded box.
 static const float kCornerPx = 6.0f;
 // The laser is off while the dot is within this share of the margin of a box.
@@ -24,8 +21,8 @@ static bool strictly_inside(const cv::Rect2f &r, const cv::Point2f &p, float ins
            p.y > r.y + inset && p.y < r.y + r.height - inset;
 }
 
-static bool in_frame(const cv::Point2f &p, int frame_w, int frame_h) {
-    return p.x >= 0.0f && p.y >= 0.0f && p.x <= (float)frame_w - 1.0f && p.y <= (float)frame_h - 1.0f;
+static bool in_reach(const cv::Point2f &p, const cv::Rect2f &reach) {
+    return p.x >= reach.x && p.y >= reach.y && p.x <= reach.x + reach.width && p.y <= reach.y + reach.height;
 }
 
 static float dist(const cv::Point2f &a, const cv::Point2f &b) {
@@ -163,44 +160,53 @@ static int zone_containing(const KeepOutZones *zones, const cv::Point2f &p, floa
     return -1;
 }
 
-// Moves p to the nearest point outside every padded zone, inside the frame.
-// Overlapping zones take a few rounds. Returns false if there is no such point
-// nearby (p is buried in zones or the zones fill the frame there).
-static bool push_out(const KeepOutZones *zones, const cv::Point2f &p, int frame_w, int frame_h,
-                     cv::Point2f *out) {
+// Moves p straight in one direction (0 left, 1 right, 2 up, 3 down) past
+// every padded zone in its way, to the first point clear of all of them.
+// False if that point is out of the dot's reach.
+static bool push_along(const KeepOutZones *zones, const cv::Point2f &p, int dir, const cv::Rect2f &reach,
+                       cv::Point2f *out) {
     cv::Point2f q = p;
-    for (int round = 0; round < 6; ++round) {
+    // Each step clears one zone for good, so this ends.
+    for (int step = 0; step <= zones->count; ++step) {
         const int zi = zone_containing(zones, q, 0.0f);
         if (zi < 0) {
+            if (!in_reach(q, reach)) return false;
             *out = q;
             return true;
         }
         const cv::Rect2f &r = zones->zones[zi].padded;
-        const cv::Point2f candidates[4] = {
-            cv::Point2f(r.x - kPushOutPx, q.y),
-            cv::Point2f(r.x + r.width + kPushOutPx, q.y),
-            cv::Point2f(q.x, r.y - kPushOutPx),
-            cv::Point2f(q.x, r.y + r.height + kPushOutPx),
-        };
-        int best_free = -1, best_any = -1;
-        float best_free_d = FLT_MAX, best_any_d = FLT_MAX;
-        for (int i = 0; i < 4; ++i) {
-            if (!in_frame(candidates[i], frame_w, frame_h)) continue;
-            const float d = dist(q, candidates[i]);
-            if (d < best_any_d) { best_any_d = d; best_any = i; }
-            if (d < best_free_d && zone_containing(zones, candidates[i], 0.0f) < 0) {
-                best_free_d = d;
-                best_free = i;
-            }
+        switch (dir) {
+            case 0: q.x = r.x - kPushOutPx; break;
+            case 1: q.x = r.x + r.width + kPushOutPx; break;
+            case 2: q.y = r.y - kPushOutPx; break;
+            default: q.y = r.y + r.height + kPushOutPx; break;
         }
-        if (best_free >= 0) {
-            *out = candidates[best_free];
-            return true;
-        }
-        if (best_any < 0) return false;
-        q = candidates[best_any];   // inside another zone: push again from there
+        if (!in_reach(q, reach)) return false;
     }
     return false;
+}
+
+// Moves p to the nearest point outside every padded zone that the dot can
+// reach, going straight left, right, up or down (overlapping zones are
+// crossed in the same direction, so a cluster of boxes is left by its near
+// side). Returns false if no direction gets clear within reach.
+static bool push_out(const KeepOutZones *zones, const cv::Point2f &p, const cv::Rect2f &reach,
+                     cv::Point2f *out) {
+    if (zone_containing(zones, p, 0.0f) < 0) {
+        *out = p;
+        return true;
+    }
+    float best = FLT_MAX;
+    for (int dir = 0; dir < 4; ++dir) {
+        cv::Point2f q;
+        if (!push_along(zones, p, dir, reach, &q)) continue;
+        const float d = dist(p, q);
+        if (d < best) {
+            best = d;
+            *out = q;
+        }
+    }
+    return best < FLT_MAX;
 }
 
 // Where a segment first enters the open rectangle r, as a fraction of a->b.
@@ -232,6 +238,163 @@ static bool path_clear(const KeepOutZones *zones, const cv::Point2f &a, const cv
     float t;
     for (int i = 0; i < zones->count; ++i) {
         if (segment_enters(a, b, zones->zones[i].padded, &t)) return false;
+    }
+    return true;
+}
+
+// Detours. The corners of every zone, grown by kCornerPx, that the dot can
+// reach and that lie outside all zones are waypoints; two points are linked
+// when the straight line between them crosses no zone. The dot heads for the
+// waypoint that starts the shortest way round to the goal, however many
+// zones are in the way, and moves on to the next one once it gets there.
+static const int kMaxWaypoints = KEEP_OUT_MAX_ZONES * 4;   // every corner of every zone
+// A dot this close to a waypoint has reached it.
+static const float kArrivedPx = 4.0f;
+
+struct Waypoints {
+    int count;
+    cv::Point2f p[kMaxWaypoints];
+    float to_goal[kMaxWaypoints];   // length of the shortest clear way on to the goal; FLT_MAX: none
+    int next[kMaxWaypoints];        // the waypoint after this one on that way; -1: the goal itself
+};
+
+static void build_waypoints(const KeepOutZones *zones, const cv::Point2f &goal, const cv::Rect2f &reach,
+                            Waypoints *w) {
+    w->count = 0;
+    for (int i = 0; i < zones->count && w->count < kMaxWaypoints; ++i) {
+        const cv::Rect2f r = grow(zones->zones[i].padded, kCornerPx);
+        const cv::Point2f corners[4] = {
+            cv::Point2f(r.x, r.y),
+            cv::Point2f(r.x + r.width, r.y),
+            cv::Point2f(r.x, r.y + r.height),
+            cv::Point2f(r.x + r.width, r.y + r.height),
+        };
+        for (int k = 0; k < 4 && w->count < kMaxWaypoints; ++k) {
+            const cv::Point2f &c = corners[k];
+            if (!in_reach(c, reach) || keep_out_contains(zones, c)) continue;
+            bool duplicate = false;
+            for (int j = 0; j < w->count && !duplicate; ++j) duplicate = dist(w->p[j], c) < 1.0f;
+            if (!duplicate) w->p[w->count++] = c;
+        }
+    }
+
+    // Shortest ways to the goal (Dijkstra; few points, so a plain scan).
+    bool settled[kMaxWaypoints];
+    for (int i = 0; i < w->count; ++i) {
+        settled[i] = false;
+        w->next[i] = -1;
+        w->to_goal[i] = path_clear(zones, w->p[i], goal) ? dist(w->p[i], goal) : FLT_MAX;
+    }
+    for (;;) {
+        int u = -1;
+        float u_len = FLT_MAX;
+        for (int i = 0; i < w->count; ++i) {
+            if (!settled[i] && w->to_goal[i] < u_len) {
+                u_len = w->to_goal[i];
+                u = i;
+            }
+        }
+        if (u < 0) break;
+        settled[u] = true;
+        for (int v = 0; v < w->count; ++v) {
+            if (settled[v]) continue;
+            const float len = u_len + dist(w->p[u], w->p[v]);
+            if (len < w->to_goal[v] && path_clear(zones, w->p[v], w->p[u])) {
+                w->to_goal[v] = len;
+                w->next[v] = u;
+            }
+        }
+    }
+}
+
+// The shortest clear way from p (outside every zone) to the goal: *step is
+// where to head now and *length the whole way. False when there is none.
+static bool route_from(const KeepOutZones *zones, const Waypoints *w, const cv::Point2f &p,
+                       const cv::Point2f &goal, cv::Point2f *step, float *length) {
+    if (path_clear(zones, p, goal)) {
+        *step = goal;
+        *length = dist(p, goal);
+        return true;
+    }
+    int best = -1;
+    float best_len = FLT_MAX;
+    for (int i = 0; i < w->count; ++i) {
+        if (w->to_goal[i] == FLT_MAX) continue;
+        const float len = dist(p, w->p[i]) + w->to_goal[i];
+        if (len < best_len && path_clear(zones, p, w->p[i])) {
+            best_len = len;
+            best = i;
+        }
+    }
+    if (best < 0) return false;
+    *length = best_len;
+    if (dist(p, w->p[best]) > kArrivedPx) *step = w->p[best];
+    else *step = w->next[best] >= 0 ? w->p[w->next[best]] : goal;   // there: on to the next
+    return true;
+}
+
+// Added to the length of a way that crosses a box or leads nowhere: more
+// than any real detour.
+static const float kNoWayPenalty = 100000.0f;
+
+// A dot leaving a zone aims this far past the edge.
+static const float kExitLeadPx = 40.0f;
+
+// Travel inside a zone counts this much more than travel outside, so a much
+// shorter way out still wins over a slightly better-aimed one.
+static const float kInsideCost = 1.5f;
+
+// The way out of zone zi for a dot inside it: of the four straight exits
+// (left, right, up, down; an exit inside a neighbouring zone moves on out of
+// that one too) the one that makes the whole trip to goal shortest,
+// avoiding lines that cross a cat or person box. Returns false when no exit
+// lands within reach.
+static bool exit_toward(const KeepOutZones *zones, const Waypoints *w, int zi, const cv::Point2f &dot,
+                        const cv::Point2f &goal, const cv::Rect2f &reach, cv::Point2f *out) {
+    const cv::Rect2f &r = zones->zones[zi].padded;
+    const cv::Point2f candidates[4] = {
+        cv::Point2f(r.x - kPushOutPx, dot.y),
+        cv::Point2f(r.x + r.width + kPushOutPx, dot.y),
+        cv::Point2f(dot.x, r.y - kPushOutPx),
+        cv::Point2f(dot.x, r.y + r.height + kPushOutPx),
+    };
+    bool found = false;
+    float best_cost = FLT_MAX;
+    for (int i = 0; i < 4; ++i) {
+        cv::Point2f exit;
+        if (!in_reach(candidates[i], reach) || !push_out(zones, candidates[i], reach, &exit)) continue;
+        cv::Point2f step;
+        float onward;
+        if (!route_from(zones, w, exit, goal, &step, &onward)) onward = dist(exit, goal) + kNoWayPenalty;
+        float cost = kInsideCost * (dist(dot, candidates[i]) + dist(candidates[i], exit)) + onward;
+        for (int j = 0; j < zones->count; ++j) {
+            const cv::Rect2f &box = zones->zones[j].box;
+            float t;
+            if (!strictly_inside(box, dot, 0.0f) && segment_enters(dot, exit, box, &t)) {
+                cost += kNoWayPenalty;
+                break;
+            }
+        }
+        if (cost < best_cost) {
+            best_cost = cost;
+            *out = exit;
+            found = true;
+        }
+    }
+    if (!found) return false;
+
+    // Aim a little past the exit: the servos slow down as they near their
+    // target, and a cat that follows the dot could keep it inside the zone.
+    const float d = dist(dot, *out);
+    if (d > 0.0f) {
+        const cv::Point2f dir((out->x - dot.x) / d, (out->y - dot.y) / d);
+        for (float lead = kExitLeadPx; lead >= kExitLeadPx * 0.25f; lead *= 0.5f) {
+            const cv::Point2f past(out->x + dir.x * lead, out->y + dir.y * lead);
+            if (in_reach(past, reach) && path_clear(zones, *out, past)) {
+                *out = past;
+                break;
+            }
+        }
     }
     return true;
 }
@@ -297,8 +460,21 @@ void update_dot_estimate(DotEstimate *e, bool observed, const cv::Point2f &obser
     e->last_seen_sec = now_sec;
 }
 
+cv::Rect2f dot_reach(const DotEstimate *e, float pan_deg, float tilt_deg, float limit_deg, int frame_w,
+                     int frame_h) {
+    const cv::Rect2f frame(0.0f, 0.0f, (float)frame_w - 1.0f, (float)frame_h - 1.0f);
+    const float x0 = e->pos.x - (pan_deg + limit_deg) * e->px_per_deg_x;
+    const float x1 = e->pos.x + (limit_deg - pan_deg) * e->px_per_deg_x;
+    const float y0 = e->pos.y - (tilt_deg + limit_deg) * e->px_per_deg_y;
+    const float y1 = e->pos.y + (limit_deg - tilt_deg) * e->px_per_deg_y;
+    const cv::Rect2f reach = cv::Rect2f(x0, y0, x1 - x0, y1 - y0) & frame;
+    // A reach that misses the frame (a bad estimate) would rule everything
+    // out: fall back to the whole frame.
+    return reach.width > 1.0f && reach.height > 1.0f ? reach : frame;
+}
+
 KeepOutPlan plan_keep_out(const KeepOutZones *zones, const cv::Point2f &dot, const cv::Point2f &desired,
-                          int frame_w, int frame_h) {
+                          const cv::Rect2f &reach) {
     KeepOutPlan plan;
     plan.target = desired;
     plan.blank = false;
@@ -323,65 +499,48 @@ KeepOutPlan plan_keep_out(const KeepOutZones *zones, const cv::Point2f &dot, con
         }
     }
 
-    // Inside a zone: the shortest way out comes first.
-    if (zone_containing(zones, dot, kInsidePx) >= 0) {
+    // A target inside a zone moves to the nearest safe point.
+    cv::Point2f goal;
+    const bool have_goal = push_out(zones, desired, reach, &goal);
+    const int inside = zone_containing(zones, dot, 0.0f);
+    if (!have_goal) {
         plan.adjusted = true;
-        if (!push_out(zones, dot, frame_w, frame_h, &plan.target)) {
+        if (inside >= 0) {
+            // Nowhere safe near the target: just get out, the shortest way.
+            if (!push_out(zones, dot, reach, &plan.target)) {
+                plan.target = dot;
+                plan.blank = true;
+            }
+        } else {
+            plan.target = dot;   // stay put
+        }
+        return plan;
+    }
+    if (goal != desired) plan.adjusted = true;
+    if (inside < 0 && path_clear(zones, dot, goal)) {
+        plan.target = goal;
+        return plan;
+    }
+
+    Waypoints w;
+    build_waypoints(zones, goal, reach, &w);
+    plan.adjusted = true;
+
+    // Inside a zone: get out first, through the side that leads to the target.
+    if (inside >= 0) {
+        if (!exit_toward(zones, &w, inside, dot, goal, reach, &plan.target)) {
             plan.target = dot;
             plan.blank = true;
         }
         return plan;
     }
 
-    // A target inside a zone moves to the nearest safe point.
-    cv::Point2f goal;
-    if (!push_out(zones, desired, frame_w, frame_h, &goal)) {
-        plan.target = dot;   // nowhere safe near the target: stay put
-        plan.adjusted = true;
-        return plan;
-    }
-    if (goal != desired) plan.adjusted = true;
-
-    // Go around the first zone in the way, via its cheapest visible corner.
-    int first = -1;
-    float first_t = FLT_MAX;
-    for (int i = 0; i < zones->count; ++i) {
-        float t;
-        if (segment_enters(dot, goal, zones->zones[i].padded, &t) && t < first_t) {
-            first_t = t;
-            first = i;
-        }
-    }
-    if (first < 0) {
-        plan.target = goal;
-        return plan;
-    }
-
-    const cv::Rect2f r = grow(zones->zones[first].padded, kCornerPx);
-    const cv::Point2f corners[4] = {
-        cv::Point2f(r.x, r.y),
-        cv::Point2f(r.x + r.width, r.y),
-        cv::Point2f(r.x, r.y + r.height),
-        cv::Point2f(r.x + r.width, r.y + r.height),
-    };
-    int best = -1;
-    float best_cost = FLT_MAX;
-    for (int i = 0; i < 4; ++i) {
-        const cv::Point2f &c = corners[i];
-        if (!in_frame(c, frame_w, frame_h) || keep_out_contains(zones, c)) continue;
-        if (!path_clear(zones, dot, c)) continue;
-        const float cost = dist(dot, c) + dist(c, goal);
-        if (cost < best_cost) {
-            best_cost = cost;
-            best = i;
-        }
-    }
-    plan.adjusted = true;
-    if (best < 0) {
+    // Around the zones in the way.
+    float length;
+    if (!route_from(zones, &w, dot, goal, &plan.target, &length)) {
         plan.target = dot;   // boxed in for now: hold until the way clears
         return plan;
     }
-    plan.target = corners[best];
     plan.rerouted = true;
     return plan;
 }

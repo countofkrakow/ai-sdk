@@ -143,6 +143,8 @@ Ui::Ui(GatoinoConfig *config, GameHistory *history, double now_sec)
       touch_active_(false),
       aim_active_(false),
       aim_touching_(false),
+      aim_external_(false),
+      status_live_picture_(true),
       aim_release_sec_(0.0),
       aim_point_(0.0f, 0.0f),
       live_back_pressed_(false),
@@ -203,7 +205,7 @@ void Ui::build_menus() {
     item.help.clear();
 
     item.kind = ITEM_SUBMENU; item.label = "Settings"; item.submenu = settings;
-    item.help = "Laser, motion, timing, detection, bait, wave, knob and screen settings.";
+    item.help = "Laser, motion, timing, detection, bait, knob and screen settings.";
     menus_[root].items.push_back(item);
     item.label = "Info"; item.submenu = info;
     item.help = "Where settings and games are saved, servo timing and the camera.";
@@ -433,7 +435,7 @@ cv::Point Ui::frame_to_screen(const cv::Point2f &p) const {
 }
 
 bool Ui::manual_target(double now_sec, cv::Point2f *target) const {
-    if (screen_ != SCREEN_LIVE || !aim_active_) return false;
+    if (!aim_active_ || (screen_ != SCREEN_LIVE && !aim_external_)) return false;
     if (!aim_touching_ && now_sec - aim_release_sec_ > config_->laser.touch_hold_sec) return false;
     *target = aim_point_;
     return true;
@@ -451,7 +453,7 @@ void Ui::show_game_over(const GameSummary &game, double now_sec) {
     summary_until_sec_ = now_sec + config_->ui.summary_sec;
     cv::Point2f aim;
     const bool aiming = manual_target(now_sec, &aim);
-    if (screen_ == SCREEN_STATUS || (screen_ == SCREEN_LIVE && !aiming)) {
+    if ((screen_ == SCREEN_STATUS || screen_ == SCREEN_LIVE) && !aiming) {
         summary_ = game;
         summary_index_ = -1;
         stack_.clear();
@@ -599,6 +601,7 @@ void Ui::handle_touch(const InputEvent &event) {
                 aim_point_ = frame_point;
                 aim_touching_ = true;
                 aim_active_ = true;
+                aim_external_ = false;
             }
             break;
         }
@@ -648,12 +651,40 @@ void Ui::handle_touch(const InputEvent &event) {
     }
 }
 
+// Aiming from a simulator's camera view: like a finger on the live view,
+// but it leaves the toy's screen as it is (a menu stays open), since the
+// camera view is already showing the live feed.
+void Ui::handle_aim(const InputEvent &event) {
+    if (event.type == INPUT_AIM_UP) {
+        if (aim_external_ && aim_touching_) {
+            aim_touching_ = false;
+            aim_release_sec_ = now_sec_;
+        }
+        return;
+    }
+    if (event.type == INPUT_AIM_MOVE && !(aim_external_ && aim_touching_)) return;   // not this drag
+    // A drag past the edge of the picture aims at the nearest edge.
+    float x = (float)event.x, y = (float)event.y;
+    if (live_size_.width > 0 && live_size_.height > 0) {
+        x = std::max(0.0f, std::min(x, (float)(live_size_.width - 1)));
+        y = std::max(0.0f, std::min(y, (float)(live_size_.height - 1)));
+    }
+    aim_point_ = cv::Point2f(x, y);
+    aim_touching_ = true;
+    aim_active_ = true;
+    aim_external_ = true;
+}
+
 void Ui::handle_input(const InputEvent &event, double now_sec) {
     now_sec_ = now_sec;
     last_input_sec_ = now_sec;
 
     if (event.type == INPUT_TOUCH_DOWN || event.type == INPUT_TOUCH_MOVE || event.type == INPUT_TOUCH_UP) {
         handle_touch(event);
+        return;
+    }
+    if (event.type == INPUT_AIM_DOWN || event.type == INPUT_AIM_MOVE || event.type == INPUT_AIM_UP) {
+        handle_aim(event);
         return;
     }
 
@@ -764,13 +795,15 @@ void Ui::draw_status(cv::Mat &screen, const UiStatus &s, const cv::Mat &live_vie
     text(screen, line, cv::Point(14, 134), 0.6, kText, 1);
     text(screen, "Laser", cv::Point(14, 164), 0.6, kText, 1);
     text(screen, s.laser_on ? "ON" : "off", cv::Point(80, 164), 0.6, s.laser_on ? kBad : kDim, s.laser_on ? 2 : 1);
-    if (s.wave) text(screen, "Wave!", cv::Point(150, 164), 0.6, kWarn, 2);
     draw_game_lines(screen, s, 196);
 
-    // Live thumbnail, bottom right.
-    const cv::Rect thumb_area(264, 128, 208, 156);
-    cv::rectangle(screen, thumb_area, kPanel, cv::FILLED);
-    blit_fit(screen, live_view, thumb_area);
+    // Live thumbnail, bottom right (left out when the camera is on show
+    // next to the screen).
+    if (status_live_picture_) {
+        const cv::Rect thumb_area(264, 128, 208, 156);
+        cv::rectangle(screen, thumb_area, kPanel, cv::FILLED);
+        blit_fit(screen, live_view, thumb_area);
+    }
 
     text(screen, "Click: menu", cv::Point(14, 270), 0.5, kDim, 1);
     text(screen, "Turn: live view", cv::Point(14, 294), 0.5, kDim, 1);
@@ -1037,9 +1070,8 @@ void Ui::draw_summary(cv::Mat &screen) {
         text_right(screen, buf, x + 222, y, 0.5, used ? kText : kDim, 1);
     }
 
-    // How it started and ended.
-    snprintf(buf, sizeof(buf), "Started by %s  -  Ended: %s",
-             g.started_by_wave ? "a wave" : "the cat", game_end_reason_label(g.end_reason));
+    // How it ended.
+    snprintf(buf, sizeof(buf), "Ended: %s", game_end_reason_label(g.end_reason));
     if (g.max_cats > 1) {
         char cats[24];
         snprintf(cats, sizeof(cats), "  -  %d cats", g.max_cats);
@@ -1064,8 +1096,8 @@ void Ui::render(cv::Mat &screen, const UiStatus &status, const cv::Mat &live_vie
     // A summary held back for a menu or for touch aiming shows once the
     // status screen, or a live view nobody is aiming on, is back.
     cv::Point2f aim;
-    if (summary_pending_ &&
-        (screen_ == SCREEN_STATUS || (screen_ == SCREEN_LIVE && !manual_target(now_sec, &aim)))) {
+    if (summary_pending_ && (screen_ == SCREEN_STATUS || screen_ == SCREEN_LIVE) &&
+        !manual_target(now_sec, &aim)) {
         summary_pending_ = false;
         summary_ = pending_game_;
         summary_index_ = -1;

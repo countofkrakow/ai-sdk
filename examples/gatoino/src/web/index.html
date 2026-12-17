@@ -35,9 +35,13 @@
   .panel { flex: none; display: flex; flex-direction: column; }
   .cap { height: 20px; color: var(--muted); font-size: 12px; padding-left: 2px; white-space: nowrap; overflow: hidden; }
   .cap b { color: var(--text); font-weight: 600; }
-  figure { margin: 0; flex: none; border-radius: 10px; overflow: hidden; background: #000; box-shadow: 0 0 0 1px var(--line); }
+  figure { position: relative; margin: 0; flex: none; border-radius: 10px; overflow: hidden; background: #000; box-shadow: 0 0 0 1px var(--line); }
+  /* Live view: the camera is the only panel, full size, with a way back. */
+  body.live #screen-panel { display: none; }
+  #live-back { position: absolute; left: 10px; bottom: 10px; display: none; background: rgba(21, 23, 28, .85); }
+  body.live #live-back { display: block; }
   canvas { display: block; width: 100%; height: 100%; touch-action: none; }
-  #camera { cursor: default; }
+  #camera { cursor: crosshair; }
   #camera.grab { cursor: grab; }
   #camera.grabbing { cursor: grabbing; }
   #screen { cursor: pointer; }
@@ -77,10 +81,13 @@
 
 <main id="stage">
   <div class="panel">
-    <div class="cap"><b>Camera</b> · what the toy sees. Drag the cat.</div>
-    <figure id="camera-box"><canvas id="camera" width="640" height="480"></canvas></figure>
+    <div class="cap" id="camera-cap"><b>Camera</b> · aim the laser here, or drag the cat</div>
+    <figure id="camera-box">
+      <canvas id="camera" width="640" height="480"></canvas>
+      <button id="live-back" aria-label="Back to the toy's menu">‹ Back</button>
+    </figure>
   </div>
-  <div class="panel">
+  <div class="panel" id="screen-panel">
     <div class="cap"><b>Toy screen</b> · tap it, or use the knob</div>
     <figure id="screen-box"><canvas id="screen" width="480" height="320"></canvas></figure>
   </div>
@@ -98,7 +105,6 @@
     <span class="label">Room</span>
     <button id="room-cat" data-room="0" aria-pressed="false">Cat</button>
     <button id="room-person" data-room="1" aria-pressed="false">Person</button>
-    <button id="room-wave" data-room="2" aria-pressed="false">Wave</button>
   </div>
   <div class="group">
     <button id="help-btn" class="icon" aria-label="How it works">?</button>
@@ -112,13 +118,13 @@
     <h2>Gatoino</h2>
     <p>Gatoino is a small robot that plays laser chase with your cat. A camera finds the cat, two servos aim the laser, and it plays on its own. This page runs the toy's real control code against a simulated room.</p>
     <ul>
-      <li><b>Camera</b> (left or top) is what the toy sees. The boxes mark the cat and any person, and the red dot is the laser. Drag the cat to move it.</li>
-      <li><b>Toy screen</b> is the toy's touchscreen. Tap it, or use the knob buttons. The wheel over it turns the knob too.</li>
-      <li>Try <b>Game modes</b> to pick or mix play styles, <b>Live view</b> to steer the laser with your finger, and <b>Game history</b> to see which modes the cat liked.</li>
-      <li><b>Room</b> buttons bring the cat or a person in and out. A person who waves wakes the toy up. The laser steers around the cat and people and switches off when it gets close.</li>
+      <li><b>Camera</b> (left or top) is the live feed: what the toy sees. The boxes mark the cat and any person, and the red dot is the laser. Tap or click anywhere to aim the laser yourself, or drag the cat to move it.</li>
+      <li><b>Toy screen</b> is the toy's touchscreen, with its status and menus. Tap it, or use the knob buttons. The wheel over it turns the knob too.</li>
+      <li>Turn the knob on the status page, or pick <b>Live view</b>, to see the feed full size. <b>Back</b> returns to the menus. Try <b>Game modes</b> to pick or mix play styles, and <b>Game history</b> to see which modes the cat liked.</li>
+      <li><b>Room</b> buttons bring the cat or a person in and out. The toy wakes up when it sees the cat. The laser steers around the cat and people and switches off when it gets close.</li>
     </ul>
     <p>Settings and game history are kept in this browser.</p>
-    <p class="keys">Keys: arrows turn the knob, Enter presses, Esc goes back, and C, P and W bring in the cat, a person and a wave.</p>
+    <p class="keys">Keys: arrows turn the knob, Enter presses, Esc goes back, and C and P bring the cat and a person in and out.</p>
     <button class="go" id="overlay-go">Play</button>
   </div>
 </div>
@@ -130,17 +136,27 @@
   var cameraBox = document.getElementById('camera-box');
   var screenBox = document.getElementById('screen-box');
   var camera = document.getElementById('camera');
+  var cameraCap = document.getElementById('camera-cap');
+  var liveView = false;
   var screen = document.getElementById('screen');
   var contexts = [camera.getContext('2d'), screen.getContext('2d')];
   var ready = false;
 
-  // Fit both views in the window: side by side or stacked, whichever is bigger.
+  // Fit the views in the window. Normally the camera and the toy's screen sit
+  // side by side or stacked, whichever is bigger; while the toy's live view
+  // is open the camera is the only panel and fills the space.
   function layout() {
     var header = document.querySelector('header').offsetHeight;
     var controls = document.getElementById('controls').offsetHeight;
     var gap = 10, cap = 20;
     var availW = window.innerWidth - 20;
     var availH = window.innerHeight - header - controls - 4;
+    if (liveView) {
+      var h = Math.min(availH - cap, availW * 3 / 4);
+      stage.classList.remove('stacked');
+      size(cameraBox, h * 4 / 3, h);
+      return;
+    }
     var sideH = Math.min(availH - cap, (availW - gap) / (4 / 3 + 3 / 2));
     var stackW = Math.min(availW, (availH - gap - 2 * cap) / (3 / 4 + 2 / 3));
     var sideArea = sideH * sideH * (4 / 3 + 3 / 2);
@@ -209,34 +225,41 @@
     }
   }, { passive: false });
 
-  // Camera: drag the cat around.
-  var dragging = false;
+  // Camera: press on the cat to drag it, anywhere else to aim the laser
+  // (that opens the live view on the toy's screen, like touching it there).
+  var cameraMode = null;   // 'cat' or 'aim' while the pointer is down
   camera.addEventListener('pointerdown', function (e) {
     var p = point(camera, e);
+    camera.setPointerCapture(e.pointerId);
     if (call('gatoino_drag_cat', 0, p.x, p.y)) {
-      dragging = true;
-      camera.setPointerCapture(e.pointerId);
+      cameraMode = 'cat';
       camera.className = 'grabbing';
+    } else {
+      cameraMode = 'aim';
+      call('gatoino_aim', 0, p.x | 0, p.y | 0);
     }
     e.preventDefault();
   });
   camera.addEventListener('pointermove', function (e) {
     var p = point(camera, e);
-    if (dragging) {
+    if (cameraMode === 'cat') {
       call('gatoino_drag_cat', 1, p.x, p.y);
+    } else if (cameraMode === 'aim') {
+      call('gatoino_aim', 1, p.x | 0, p.y | 0);
     } else if (e.pointerType === 'mouse') {
       camera.className = call('gatoino_drag_cat', 3, p.x, p.y) ? 'grab' : '';
     }
   });
-  function dragEnd(e) {
-    if (!dragging) return;
-    dragging = false;
+  function cameraEnd(e) {
+    if (!cameraMode) return;
     var p = point(camera, e);
-    call('gatoino_drag_cat', 2, p.x, p.y);
+    if (cameraMode === 'cat') call('gatoino_drag_cat', 2, p.x, p.y);
+    else call('gatoino_aim', 2, p.x | 0, p.y | 0);
+    cameraMode = null;
     camera.className = '';
   }
-  camera.addEventListener('pointerup', dragEnd);
-  camera.addEventListener('pointercancel', dragEnd);
+  camera.addEventListener('pointerup', cameraEnd);
+  camera.addEventListener('pointercancel', cameraEnd);
 
   // Buttons.
   document.querySelectorAll('[data-turn]').forEach(function (b) {
@@ -244,10 +267,13 @@
   });
   document.querySelector('[data-press]').addEventListener('click', function () { call('gatoino_knob', 1, 0); });
   document.querySelector('[data-back]').addEventListener('click', function () { call('gatoino_knob', 2, 0); });
+  var liveBack = document.getElementById('live-back');
+  liveBack.addEventListener('pointerdown', function (e) { e.stopPropagation(); });
+  liveBack.addEventListener('click', function () { call('gatoino_knob', 2, 0); });
   document.querySelectorAll('[data-room]').forEach(function (b) {
     b.addEventListener('click', function () { call('gatoino_room', Number(b.dataset.room)); refreshRoom(); });
   });
-  var roomButtons = [document.getElementById('room-cat'), document.getElementById('room-person'), document.getElementById('room-wave')];
+  var roomButtons = [document.getElementById('room-cat'), document.getElementById('room-person')];
   function refreshRoom() {
     var s = call('gatoino_room_state');
     roomButtons.forEach(function (b, i) { b.setAttribute('aria-pressed', (s >> i) & 1 ? 'true' : 'false'); });
@@ -269,7 +295,6 @@
       case 'Escape': case 'Backspace': case 'b': case 'B': call('gatoino_knob', 2, 0); break;
       case 'c': case 'C': call('gatoino_room', 0); break;
       case 'p': case 'P': call('gatoino_room', 1); break;
-      case 'w': case 'W': call('gatoino_room', 2); break;
       default: handled = false;
     }
     if (handled) { e.preventDefault(); refreshRoom(); }
@@ -302,6 +327,15 @@
     printErr: function (t) { if (t.lastIndexOf('state=', 0) !== 0) console.log(t); },
     gatoinoDraw: function (which, pixels, width, height) {
       contexts[which].putImageData(new ImageData(pixels, width, height), 0, 0);
+    },
+    // The toy's live view opened or closed: one full-size live feed, or the
+    // camera beside the toy's screen.
+    gatoinoLiveView: function (open) {
+      liveView = !!open;
+      document.body.classList.toggle('live', liveView);
+      cameraCap.innerHTML = liveView ? '<b>Live view</b> · aim the laser here, or drag the cat'
+                                     : '<b>Camera</b> · aim the laser here, or drag the cat';
+      layout();
     },
     gatoinoStarted: function () {
       ready = true;

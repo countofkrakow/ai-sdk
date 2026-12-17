@@ -63,13 +63,13 @@ const SettingDef kSettings[] = {
      "Stop playing when no cat or person has been seen for this long."},
     {"supervisor.disengage_timeout_sec", "Timing", "Cool-down", SETTING_DOUBLE, CFG(supervisor.disengage_timeout_sec),
      0, 300, 1, 0, "s", NULL, false,
-     "Cool-down before sleeping. A cat or a wave during it starts play again."},
+     "Cool-down before sleeping. A cat seen during it starts play again."},
     {"supervisor.wake_timeout_sec", "Timing", "Wake timeout", SETTING_DOUBLE, CFG(supervisor.wake_timeout_sec),
      0.5, 60, 0.5, 1, "s", NULL, false,
      "After waking, give up and cool down if no cat turns up within this time."},
     {"supervisor.detect_confirm_sec", "Timing", "Wake confirm", SETTING_DOUBLE, CFG(supervisor.detect_confirm_sec),
      0, 5, 0.05, 2, "s", NULL, false,
-     "How long a cat or a wave must be seen before the toy wakes. Higher ignores brief false alarms."},
+     "How long a cat must be seen before the toy wakes. Higher ignores brief false alarms."},
     {"loop.camera_deadman_sec", "Timing", "Camera deadman", SETTING_DOUBLE, CFG(loop.camera_deadman_sec),
      0.5, 10, 0.5, 1, "s", NULL, false,
      "If the camera stops for this long, the laser and servo power are cut until it comes back."},
@@ -96,16 +96,6 @@ const SettingDef kSettings[] = {
     {"bait.default_radius_y", "Bait", "Orbit height", SETTING_FLOAT, CFG(bait.default_radius_y),
      10, 200, 2, 0, "px", NULL, false,
      "Height of the lure circle when the cat's size is unknown."},
-
-    {"wave.min_motion_fraction", "Wave gesture", "Min motion", SETTING_FLOAT, CFG(wave.min_motion_fraction),
-     0.005, 0.2, 0.005, 3, "x width", NULL, false,
-     "How much of a person must move for a wave to count. Lower is more sensitive."},
-    {"wave.flips_to_trigger", "Wave gesture", "Flips to wake", SETTING_INT, CFG(wave.flips_to_trigger),
-     1, 6, 1, 0, "", NULL, false,
-     "Side-to-side swings needed to count as a wake-up wave."},
-    {"wave.flip_window_sec", "Wave gesture", "Flip window", SETTING_DOUBLE, CFG(wave.flip_window_sec),
-     0.25, 5, 0.25, 2, "s", NULL, false,
-     "The swings must all happen within this time."},
 
     {"encoder.reverse", "Knob", "Reverse direction", SETTING_BOOL, CFG(encoder.reverse),
      0, 1, 1, 0, "", kOnOff, true,
@@ -184,7 +174,7 @@ const SettingDef kSettings[] = {
 #undef CFG
 
 const char *const kGroups[] = {
-    "Laser", "Motion", "Timing", "Detection", "Bait", "Wave gesture", "Knob", "Screen",
+    "Laser", "Motion", "Timing", "Detection", "Bait", "Knob", "Screen",
 };
 
 // Submenus of Main menu > Game modes (whose own rows are group "Game modes").
@@ -244,7 +234,6 @@ const char *settings_group_help(const char *group) {
         {"Timing", "When play starts, stops and cools down."},
         {"Detection", "How sure the camera must be before reacting."},
         {"Bait", "The lure used when the cat wanders off."},
-        {"Wave gesture", "Waking the toy by waving at it."},
         {"Knob", "Scroll direction and long-press time."},
         {"Screen", "Menu timeout and the game summary."},
         {"Circling", "The dot orbits the cat. On/off, speed and size."},
