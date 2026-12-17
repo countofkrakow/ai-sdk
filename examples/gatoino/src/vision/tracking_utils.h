@@ -1,8 +1,8 @@
-#ifndef YOLOV5_TRACKING_UTILS_H_
-#define YOLOV5_TRACKING_UTILS_H_
+#ifndef GATOINO_VISION_TRACKING_UTILS_H_
+#define GATOINO_VISION_TRACKING_UTILS_H_
 
 #include <opencv2/core.hpp>
-#include "yolov5_post_process.h"
+#include "vision/yolov5_post_process.h"
 
 struct LaserDotObservation {
     int detected;
@@ -35,7 +35,6 @@ struct MultiCatTrackState {
     int identity_lock_frames;
 };
 
-float clampf(float value, float min_v, float max_v);
 LaserDotObservation detect_laser_dot(const cv::Mat &frame_bgr);
 LaserDotObservation stabilize_laser_observation(LaserTrackState *state, const LaserDotObservation &raw);
 Yolov5CatTrackInfo filter_cat_track(CatTrackFilterState *state, const Yolov5CatTrackInfo *raw_track);
