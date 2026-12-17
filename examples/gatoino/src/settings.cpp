@@ -14,75 +14,105 @@ const char *const kOnOff[] = {"Off", "On", NULL};
 
 #define CFG(field) offsetof(GatoinoConfig, field)
 
-// key, group, label, type, offset, min, max, step, decimals, unit, choices, needs_restart
+// key, group, label, type, offset, min, max, step, decimals, unit, choices, needs_restart, help
 const SettingDef kSettings[] = {
-    {"play.mode", "Play", "Play mode", SETTING_CHOICE, CFG(play.mode), 0, 1, 1, 0, "", kPlayModes, false},
+    {"play.mode", "Play", "Play mode", SETTING_CHOICE, CFG(play.mode), 0, 1, 1, 0, "", kPlayModes, false,
+     "Auto plays when a cat shows up. Off keeps the laser off and the servos centred, but still watches."},
 
     {"laser.brightness_percent", "Laser", "Brightness", SETTING_UINT, CFG(laser.brightness_percent),
-     0, 100, 10, 0, "%", NULL, false},
+     0, 100, 10, 0, "%", NULL, false,
+     "How bright the dot is. Lower is gentler; higher is easier to see on light floors."},
     {"laser.touch_hold_sec", "Laser", "Touch hold", SETTING_DOUBLE, CFG(laser.touch_hold_sec),
-     0, 30, 1, 0, "s", NULL, false},
+     0, 30, 1, 0, "s", NULL, false,
+     "After you lift your finger on the live view, the dot stays put this long before the toy takes over."},
 
     {"servo.tracking_gain", "Motion", "Tracking gain", SETTING_FLOAT, CFG(servo.tracking_gain),
-     2, 40, 1, 0, "", NULL, false},
-    {"servo.digital_max_step_deg", "Motion", "Speed (digital)", SETTING_FLOAT, CFG(servo.digital_max_step_deg),
-     0.1, 5, 0.1, 1, "deg/tick", NULL, false},
-    {"servo.analog_max_step_deg", "Motion", "Speed (analog)", SETTING_FLOAT, CFG(servo.analog_max_step_deg),
-     0.1, 5, 0.1, 1, "deg/tick", NULL, false},
+     2, 40, 1, 0, "", NULL, false,
+     "How hard the laser corrects toward its target. Higher is snappier; too high makes it wobble."},
+    {"servo.digital_speed_deg_per_sec", "Motion", "Speed (digital)", SETTING_FLOAT, CFG(servo.digital_speed_deg_per_sec),
+     20, 600, 10, 0, "deg/s", NULL, false,
+     "Top speed of the laser with digital servos. Higher moves faster and dodges quicker."},
+    {"servo.analog_speed_deg_per_sec", "Motion", "Speed (analog)", SETTING_FLOAT, CFG(servo.analog_speed_deg_per_sec),
+     20, 600, 10, 0, "deg/s", NULL, false,
+     "Top speed of the laser with analog servos. Higher moves faster and dodges quicker."},
     {"servo.limit_deg", "Motion", "Travel limit", SETTING_FLOAT, CFG(servo.limit_deg),
-     10, 45, 1, 0, "deg", NULL, false},
+     10, 45, 1, 0, "deg", NULL, false,
+     "How far the servos may turn from centre, each way. Lower keeps the dot in a smaller area."},
     {"scan.min_speed_deg_per_sec", "Motion", "Scan speed min", SETTING_FLOAT, CFG(scan.min_speed_deg_per_sec),
-     1, 90, 1, 0, "deg/s", NULL, false},
+     1, 90, 1, 0, "deg/s", NULL, false,
+     "Slowest sweep while the toy looks around for a cat after waking."},
     {"scan.max_speed_deg_per_sec", "Motion", "Scan speed max", SETTING_FLOAT, CFG(scan.max_speed_deg_per_sec),
-     1, 90, 1, 0, "deg/s", NULL, false},
+     1, 90, 1, 0, "deg/s", NULL, false,
+     "Fastest sweep while the toy looks around for a cat after waking."},
     {"servo.analog_mode", "Motion", "Analog servos", SETTING_BOOL, CFG(servo.analog_mode),
-     0, 1, 1, 0, "", kOnOff, true},
+     0, 1, 1, 0, "", kOnOff, true,
+     "Drive 50 Hz analog servos instead of 333 Hz digital ones. Takes effect after a restart."},
 
     {"supervisor.bait_window_sec", "Timing", "Bait window", SETTING_DOUBLE, CFG(supervisor.bait_window_sec),
-     0, 600, 5, 0, "s", NULL, false},
+     0, 600, 5, 0, "s", NULL, false,
+     "After the cat leaves, keep luring it back this long while a person is around. 0 = no bait."},
     {"supervisor.empty_room_timeout_sec", "Timing", "Empty room stop", SETTING_DOUBLE, CFG(supervisor.empty_room_timeout_sec),
-     5, 600, 5, 0, "s", NULL, false},
+     5, 600, 5, 0, "s", NULL, false,
+     "Stop playing when no cat or person has been seen for this long."},
     {"supervisor.disengage_timeout_sec", "Timing", "Cool-down", SETTING_DOUBLE, CFG(supervisor.disengage_timeout_sec),
-     0, 300, 1, 0, "s", NULL, false},
+     0, 300, 1, 0, "s", NULL, false,
+     "Cool-down before sleeping. A cat or a wave during it starts play again."},
     {"supervisor.wake_timeout_sec", "Timing", "Wake timeout", SETTING_DOUBLE, CFG(supervisor.wake_timeout_sec),
-     0.5, 60, 0.5, 1, "s", NULL, false},
+     0.5, 60, 0.5, 1, "s", NULL, false,
+     "After waking, give up and cool down if no cat turns up within this time."},
     {"supervisor.detect_confirm_sec", "Timing", "Wake confirm", SETTING_DOUBLE, CFG(supervisor.detect_confirm_sec),
-     0, 5, 0.05, 2, "s", NULL, false},
+     0, 5, 0.05, 2, "s", NULL, false,
+     "How long a cat or a wave must be seen before the toy wakes. Higher ignores brief false alarms."},
     {"loop.camera_deadman_sec", "Timing", "Camera deadman", SETTING_DOUBLE, CFG(loop.camera_deadman_sec),
-     0.5, 10, 0.5, 1, "s", NULL, false},
+     0.5, 10, 0.5, 1, "s", NULL, false,
+     "If the camera stops for this long, the laser and servo power are cut until it comes back."},
 
     {"presence.confirm_frames", "Detection", "Confirm frames", SETTING_INT, CFG(presence.confirm_frames),
-     1, 8, 1, 0, "", NULL, false},
+     1, 8, 1, 0, "", NULL, false,
+     "Detections in a row before a cat or person counts as there. Higher ignores flickers."},
     {"presence.absent_frames", "Detection", "Absent frames", SETTING_INT, CFG(presence.absent_frames),
-     1, 32, 1, 0, "", NULL, false},
+     1, 32, 1, 0, "", NULL, false,
+     "Missed detections in a row before a cat or person counts as gone."},
     {"loop.inference_divider_idle", "Detection", "Idle detect every", SETTING_INT, CFG(loop.inference_divider_idle),
-     1, 30, 1, 0, "frames", NULL, false},
+     1, 30, 1, 0, "frames", NULL, false,
+     "While asleep, look for a cat only every Nth camera frame. Higher saves power, wakes slower."},
     {"loop.inference_divider_detect", "Detection", "Wake detect every", SETTING_INT, CFG(loop.inference_divider_detect),
-     1, 30, 1, 0, "frames", NULL, false},
+     1, 30, 1, 0, "frames", NULL, false,
+     "While waking or cooling down, look every Nth frame."},
 
     {"bait.orbit_speed", "Bait", "Orbit speed", SETTING_FLOAT, CFG(bait.orbit_speed),
-     0.2, 10, 0.1, 1, "rad/s", NULL, false},
+     0.2, 10, 0.1, 1, "rad/s", NULL, false,
+     "How fast the lure circles where the cat was last seen, in radians a second."},
     {"bait.default_radius_x", "Bait", "Orbit width", SETTING_FLOAT, CFG(bait.default_radius_x),
-     10, 200, 2, 0, "px", NULL, false},
+     10, 200, 2, 0, "px", NULL, false,
+     "Width of the lure circle when the cat's size is unknown."},
     {"bait.default_radius_y", "Bait", "Orbit height", SETTING_FLOAT, CFG(bait.default_radius_y),
-     10, 200, 2, 0, "px", NULL, false},
+     10, 200, 2, 0, "px", NULL, false,
+     "Height of the lure circle when the cat's size is unknown."},
 
     {"wave.min_motion_fraction", "Wave gesture", "Min motion", SETTING_FLOAT, CFG(wave.min_motion_fraction),
-     0.005, 0.2, 0.005, 3, "x width", NULL, false},
+     0.005, 0.2, 0.005, 3, "x width", NULL, false,
+     "How much of a person must move for a wave to count. Lower is more sensitive."},
     {"wave.flips_to_trigger", "Wave gesture", "Flips to wake", SETTING_INT, CFG(wave.flips_to_trigger),
-     1, 6, 1, 0, "", NULL, false},
+     1, 6, 1, 0, "", NULL, false,
+     "Side-to-side swings needed to count as a wake-up wave."},
     {"wave.flip_window_sec", "Wave gesture", "Flip window", SETTING_DOUBLE, CFG(wave.flip_window_sec),
-     0.25, 5, 0.25, 2, "s", NULL, false},
+     0.25, 5, 0.25, 2, "s", NULL, false,
+     "The swings must all happen within this time."},
 
     {"encoder.reverse", "Knob", "Reverse direction", SETTING_BOOL, CFG(encoder.reverse),
-     0, 1, 1, 0, "", kOnOff, true},
+     0, 1, 1, 0, "", kOnOff, true,
+     "Swap which way the knob scrolls. Takes effect after a restart."},
     {"encoder.long_press_ms", "Knob", "Long press", SETTING_UINT, CFG(encoder.long_press_ms),
-     300, 3000, 100, 0, "ms", NULL, true},
+     300, 3000, 100, 0, "ms", NULL, true,
+     "How long to hold the knob for 'back'. Takes effect after a restart."},
 
     {"ui.menu_timeout_sec", "Screen", "Menu timeout", SETTING_DOUBLE, CFG(ui.menu_timeout_sec),
-     5, 600, 5, 0, "s", NULL, false},
+     5, 600, 5, 0, "s", NULL, false,
+     "Menus go back to the status screen after this long without input."},
     {"ui.summary_sec", "Screen", "Game summary", SETTING_DOUBLE, CFG(ui.summary_sec),
-     0, 600, 10, 0, "s", NULL, false},
+     0, 600, 10, 0, "s", NULL, false,
+     "How long the game summary stays up after a game. 0 = don't show it."},
 };
 
 #undef CFG
@@ -126,6 +156,26 @@ const SettingDef *settings_find(const char *key) {
 int settings_groups(const char *const **groups) {
     *groups = kGroups;
     return (int)(sizeof(kGroups) / sizeof(kGroups[0]));
+}
+
+const char *settings_group_help(const char *group) {
+    static const struct {
+        const char *group;
+        const char *help;
+    } kGroupHelp[] = {
+        {"Laser", "Brightness and touch aiming."},
+        {"Motion", "How fast and how far the laser moves."},
+        {"Timing", "When play starts, stops and cools down."},
+        {"Detection", "How sure the camera must be before reacting."},
+        {"Bait", "The lure used when the cat wanders off."},
+        {"Wave gesture", "Waking the toy by waving at it."},
+        {"Knob", "Scroll direction and long-press time."},
+        {"Screen", "Menu timeout and the game summary."},
+    };
+    for (size_t i = 0; i < sizeof(kGroupHelp) / sizeof(kGroupHelp[0]); ++i) {
+        if (strcmp(kGroupHelp[i].group, group) == 0) return kGroupHelp[i].help;
+    }
+    return "";
 }
 
 double setting_get(const GatoinoConfig *config, const SettingDef *def) {

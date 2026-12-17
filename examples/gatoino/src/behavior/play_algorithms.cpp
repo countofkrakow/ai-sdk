@@ -121,10 +121,81 @@ static cv::Point2f build_oval_target(const Yolov5CatTrackInfo &cat, float phase,
     return clamp_point_to_frame(cv::Point2f(center_x + rx * cosf(phase), center_y + ry * sinf(phase)), frame_w, frame_h);
 }
 
+// Switches mode and restarts the mode timer (10-25 s until the next switch).
+static void set_algorithm(struct CatPlayState *state, enum CatPlayAlgorithm algorithm) {
+    if (state->algorithm == algorithm) return;
+    state->algorithm = algorithm;
+    state->mode_time_sec = 0.0f;
+    state->mode_switch_after_sec = random_float_range(10.0f, 25.0f);
+}
+
 static void maybe_transition_with_probability(struct CatPlayState *state, int percent) {
     if ((rand() % 100) < percent) {
-        state->algorithm = pick_other_algorithm(state->algorithm);
+        set_algorithm(state, pick_other_algorithm(state->algorithm));
     }
+}
+
+// A point 1-3 body lengths from the cat, outside its box: darts stay where the
+// cat is looking instead of anywhere in the frame.
+static cv::Point2f random_point_near_cat(const Yolov5CatTrackInfo &cat, int frame_w, int frame_h) {
+    const cv::Point2f center(cat.x + cat.width * 0.5f, cat.y + cat.height * 0.5f);
+    const float body = fmaxf(fmaxf(cat.width, cat.height), 20.0f);
+    for (int i = 0; i < 24; ++i) {
+        const float angle = random_float_range(0.0f, 6.2831853f);
+        const float dist = random_float_range(1.0f, 3.0f) * body;
+        const cv::Point2f p = clamp_point_to_frame(
+            cv::Point2f(center.x + cosf(angle) * dist, center.y + sinf(angle) * dist), frame_w, frame_h);
+        if (!point_in_cat_bbox(p, cat) && point_distance(p, center) >= 0.8f * body) return p;
+    }
+    return random_point_outside_cat(cat, frame_w, frame_h);
+}
+
+// Dodge reflex. Tracks the cat's own velocity (not the dot's) and, when the
+// cat heads for the dot fast or lands on it, returns true with a target 1.2-
+// 2 body lengths further away from the cat. The jump lasts 0.35-0.7 s.
+static bool update_dodge(struct CatPlayState *state, const Yolov5CatTrackInfo &cat,
+                         const cv::Point2f &cat_center, const cv::Point2f &laser,
+                         int frame_w, int frame_h, float dt_sec, cv::Point2f *target) {
+    const float body = fmaxf(fmaxf(cat.width, cat.height), 20.0f);
+    if (state->have_prev_cat_center && dt_sec > 0.0f) {
+        const cv::Point2f step = cat_center - state->prev_cat_center;
+        if (point_distance(cat_center, state->prev_cat_center) < 1.5f * body) {
+            const float k = clampf(dt_sec / 0.15f, 0.0f, 1.0f);
+            state->cat_velocity += (step * (1.0f / dt_sec) - state->cat_velocity) * k;
+        }
+    }
+    state->prev_cat_center = cat_center;
+    state->have_prev_cat_center = true;
+    state->dodge_cooldown_sec -= dt_sec;
+
+    if (state->dodge_time_sec > 0.0f) {
+        state->dodge_time_sec -= dt_sec;
+        *target = state->dodge_target;
+        return true;
+    }
+    if (state->dodge_cooldown_sec > 0.0f) return false;
+
+    const cv::Point2f to_dot = laser - cat_center;
+    const float d = point_distance(laser, cat_center);
+    const cv::Point2f dir = d > 1.0f ? to_dot * (1.0f / d) : cv::Point2f(1.0f, 0.0f);
+    // Cat speed toward the dot, in body lengths per second.
+    const float closing = (state->cat_velocity.x * dir.x + state->cat_velocity.y * dir.y) / body;
+    const bool lunging = d < 1.5f * body && closing > 1.0f;
+    const bool caught = d < 0.25f * body;
+    if (!lunging && !caught) return false;
+
+    // Away from the cat, swung up to +-50 degrees so the escape is not predictable.
+    const float swing = random_float_range(-0.87f, 0.87f);
+    const cv::Point2f away(dir.x * cosf(swing) - dir.y * sinf(swing), dir.x * sinf(swing) + dir.y * cosf(swing));
+    cv::Point2f p = clamp_point_to_frame(laser + away * (random_float_range(1.2f, 2.0f) * body), frame_w, frame_h);
+    if (point_in_cat_bbox(p, cat) || point_distance(p, cat_center) < body) {
+        p = random_point_near_cat(cat, frame_w, frame_h);  // pinned against an edge: go elsewhere
+    }
+    state->dodge_target = p;
+    state->dodge_time_sec = random_float_range(0.35f, 0.7f);
+    state->dodge_cooldown_sec = state->dodge_time_sec + random_float_range(0.3f, 0.8f);
+    *target = p;
+    return true;
 }
 
 static void update_engagement_score(struct CatPlayState *state, const cv::Point2f &cat_center, const cv::Point2f &laser) {
@@ -140,16 +211,18 @@ static void apply_confidence_mode_bias(struct CatPlayState *state, float confide
     // Confidence-aware mode selection: lower confidence tends to stabilize on oval;
     // stronger confidence can allow more novelty when engagement is weak.
     if (confidence < 0.35f) {
-        state->algorithm = CAT_PLAY_OVAL;
+        set_algorithm(state, CAT_PLAY_OVAL);
         return;
     }
 
     // If confidence is strong but engagement is low, escalate novelty: leave
-    // the oval for a livelier mode. Only from the oval, so this runs once per
-    // switch instead of re-picking a mode every tick (which made the laser
-    // flip between stare & dart and zig-zag each frame and dither in place).
-    if (confidence > 0.7f && state->engagement_score < 0.15f && state->algorithm == CAT_PLAY_OVAL) {
-        state->algorithm = (rand() % 2 == 0) ? CAT_PLAY_STARE_DART : CAT_PLAY_ZIGZAG_RETREAT;
+    // the oval for a livelier mode once it has had a few seconds. Only from
+    // the oval, so this runs once per switch instead of re-picking a mode
+    // every tick (which made the laser flip between stare & dart and zig-zag
+    // each frame and dither in place).
+    if (confidence > 0.7f && state->engagement_score < 0.15f && state->algorithm == CAT_PLAY_OVAL &&
+        state->mode_time_sec > 4.0f) {
+        set_algorithm(state, (rand() % 2 == 0) ? CAT_PLAY_STARE_DART : CAT_PLAY_ZIGZAG_RETREAT);
     }
 }
 
@@ -177,6 +250,14 @@ static void maybe_flip_oval_direction_on_catch(struct CatPlayState *state,
 
 void init_cat_play_state(struct CatPlayState *state) {
     state->algorithm = CAT_PLAY_OVAL;
+    state->mode_time_sec = 0.0f;
+    state->mode_switch_after_sec = random_float_range(10.0f, 25.0f);
+    state->have_prev_cat_center = false;
+    state->prev_cat_center = cv::Point2f(0.0f, 0.0f);
+    state->cat_velocity = cv::Point2f(0.0f, 0.0f);
+    state->dodge_time_sec = 0.0f;
+    state->dodge_cooldown_sec = 0.0f;
+    state->dodge_target = cv::Point2f(0.0f, 0.0f);
     state->last_cat_center = cv::Point2f(0.0f, 0.0f);
     state->cat_still_time_sec = 0.0f;
     state->engagement_score = 0.0f;
@@ -188,6 +269,7 @@ void init_cat_play_state(struct CatPlayState *state) {
     state->oval_direction_cooldown_sec = 0.0f;
     state->stare_dart_phase = STARE_DART_HOLD;
     state->stare_dart_hold_time_sec = 0.0f;
+    state->stare_dart_dart_time_sec = 0.0f;
     state->stare_dart_hold_point = cv::Point2f(0.0f, 0.0f);
     state->stare_dart_dart_target = cv::Point2f(0.0f, 0.0f);
     state->zigzag_phase = ZIGZAG_APPROACH;
@@ -229,49 +311,74 @@ cv::Point2f build_cat_play_target(
         state->last_cat_center = cat_center;
     }
     if (state->cat_still_time_sec >= 60.0f) {
-        state->algorithm = pick_other_algorithm(state->algorithm);
+        set_algorithm(state, pick_other_algorithm(state->algorithm));
         state->cat_still_time_sec = 0.0f;
+    }
+
+    // Rotate modes so one pattern does not run for minutes.
+    state->mode_time_sec += dt_sec;
+    if (state->mode_time_sec >= state->mode_switch_after_sec) {
+        set_algorithm(state, pick_other_algorithm(state->algorithm));
+    }
+
+    cv::Point2f dodge;
+    if (update_dodge(state, cat, cat_center, laser, frame_w, frame_h, dt_sec, &dodge)) {
+        *algo_name_out = "dodge";
+        // After a dodge, the hold in stare & dart restarts where the dot landed.
+        if (state->algorithm == CAT_PLAY_STARE_DART) {
+            state->stare_dart_phase = STARE_DART_HOLD;
+            state->stare_dart_hold_time_sec = 0.0f;
+        }
+        return dodge;
     }
 
     if (state->algorithm == CAT_PLAY_OVAL) {
         *algo_name_out = "oval";
         maybe_flip_oval_direction_on_catch(state, cat, cat_center, laser, dt_sec);
         const float direction = (state->oval_direction >= 0) ? 1.0f : -1.0f;
-        state->oval_phase += direction * 0.18f;
+        state->oval_phase += direction * 4.0f * dt_sec;  // about 0.6 turns a second
         return build_oval_target(cat, state->oval_phase, frame_w, frame_h);
     }
 
     if (state->algorithm == CAT_PLAY_STARE_DART) {
         *algo_name_out = "stare_dart";
+        // Hold still 1.5-6 s (a stalk target; the dodge reflex breaks it if
+        // the cat goes for it), then dart to a spot near the cat.
         if (state->stare_dart_phase == STARE_DART_HOLD) {
             if (state->stare_dart_hold_time_sec <= 0.0f) {
-                state->stare_dart_hold_time_sec = random_float_range(5.0f, 30.0f);
+                state->stare_dart_hold_time_sec = random_float_range(1.5f, 6.0f);
                 state->stare_dart_hold_point = laser;
             }
             state->stare_dart_hold_time_sec -= dt_sec;
             if (state->stare_dart_hold_time_sec <= 0.0f) {
                 state->stare_dart_phase = STARE_DART_DART;
-                state->stare_dart_dart_target = random_point_outside_cat(cat, frame_w, frame_h);
+                state->stare_dart_dart_target = random_point_near_cat(cat, frame_w, frame_h);
+                state->stare_dart_dart_time_sec = 0.0f;
                 maybe_transition_with_probability(state, 10);
             }
             return clamp_point_to_frame(state->stare_dart_hold_point, frame_w, frame_h);
         }
 
         if (point_in_cat_bbox(state->stare_dart_dart_target, cat)) {
-            state->stare_dart_dart_target = random_point_outside_cat(cat, frame_w, frame_h);
+            state->stare_dart_dart_target = random_point_near_cat(cat, frame_w, frame_h);
         }
-        if (point_distance(laser, state->stare_dart_dart_target) < 20.0f) {
+        // Arrived, or gave up after 1.5 s (target out of reach): hold again.
+        state->stare_dart_dart_time_sec += dt_sec;
+        if (point_distance(laser, state->stare_dart_dart_target) < 20.0f ||
+            state->stare_dart_dart_time_sec > 1.5f) {
             state->stare_dart_phase = STARE_DART_HOLD;
-            state->stare_dart_hold_time_sec = random_float_range(5.0f, 30.0f);
+            state->stare_dart_hold_time_sec = random_float_range(1.5f, 6.0f);
             state->stare_dart_hold_point = laser;
         }
         return clamp_point_to_frame(state->stare_dart_dart_target, frame_w, frame_h);
     }
 
     *algo_name_out = "zigzag_retreat";
+    // Every phase gives up after 2.5 s, so an unreachable point cannot stall it.
+    if (state->zigzag_phase != ZIGZAG_SHAKE) state->zigzag_phase_time_sec += dt_sec;
     if (state->zigzag_phase == ZIGZAG_APPROACH) {
         state->zigzag_front_point = clamp_point_to_frame(cv::Point2f(cat_center.x, cat.y - cat.height * 0.25f), frame_w, frame_h);
-        if (point_distance(laser, state->zigzag_front_point) < 18.0f) {
+        if (point_distance(laser, state->zigzag_front_point) < 18.0f || state->zigzag_phase_time_sec > 2.5f) {
             state->zigzag_phase = ZIGZAG_SHAKE;
             state->zigzag_phase_time_sec = 0.0f;
         }
@@ -288,6 +395,7 @@ cv::Point2f build_cat_play_target(
                       state->zigzag_front_point.y + sinf(t * 1.7f) * amp_y);
         if (state->zigzag_phase_time_sec >= 2.5f) {
             state->zigzag_phase = ZIGZAG_RETREAT;
+            state->zigzag_phase_time_sec = 0.0f;
             state->zigzag_retreat_point = furthest_frame_corner_from_point(laser, frame_w, frame_h);
         }
         return clamp_point_to_frame(p, frame_w, frame_h);
@@ -295,15 +403,16 @@ cv::Point2f build_cat_play_target(
 
     if (state->zigzag_phase == ZIGZAG_RETREAT) {
         state->zigzag_retreat_point = build_retreat_target_avoiding_cat(laser, cat, frame_w, frame_h);
-        if (point_distance(laser, state->zigzag_retreat_point) < 20.0f) {
+        if (point_distance(laser, state->zigzag_retreat_point) < 20.0f || state->zigzag_phase_time_sec > 2.5f) {
             state->zigzag_phase = ZIGZAG_RETURN;
+            state->zigzag_phase_time_sec = 0.0f;
             maybe_transition_with_probability(state, 10);
         }
         return state->zigzag_retreat_point;
     }
 
     state->zigzag_front_point = clamp_point_to_frame(cv::Point2f(cat_center.x, cat.y - cat.height * 0.25f), frame_w, frame_h);
-    if (point_distance(laser, state->zigzag_front_point) < 18.0f) {
+    if (point_distance(laser, state->zigzag_front_point) < 18.0f || state->zigzag_phase_time_sec > 2.5f) {
         state->zigzag_phase = ZIGZAG_SHAKE;
         state->zigzag_phase_time_sec = 0.0f;
     }

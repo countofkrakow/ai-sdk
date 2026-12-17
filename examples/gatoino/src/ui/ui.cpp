@@ -29,12 +29,14 @@ const cv::Scalar kActivityColors[GAME_ACTIVITY_COUNT] = {
     cv::Scalar(60, 210, 230),   // bait
     cv::Scalar(110, 110, 110),  // waiting
     cv::Scalar(180, 105, 255),  // by hand
+    cv::Scalar(40, 40, 220),    // dodge
 };
 
 const int kTitleH = 34;
-const int kRowH = 35;
+const int kRowH = 34;
 const int kListTop = kTitleH + 2;
-const int kVisibleRows = (Ui::kHeight - kListTop) / kRowH;
+const int kFooterH = 40;  // help text for the selected row
+const int kVisibleRows = (Ui::kHeight - kListTop - kFooterH) / kRowH;
 
 // Editor / confirm touch buttons.
 const cv::Rect kBtnMinus(20, 236, 120, 64);
@@ -81,6 +83,28 @@ cv::Scalar state_color(const char *state) {
     if (strcmp(state, "PLAY") == 0) return kGood;
     if (strcmp(state, "WAKE") == 0 || strcmp(state, "DETECT") == 0) return kWarn;
     return kDim;
+}
+
+// Splits text into lines that fit max_width at the given scale.
+std::vector<std::string> wrap_text(const std::string &s, int max_width, double scale) {
+    std::vector<std::string> lines;
+    std::string line;
+    size_t pos = 0;
+    while (pos < s.size()) {
+        size_t end = s.find(' ', pos);
+        if (end == std::string::npos) end = s.size();
+        const std::string word = s.substr(pos, end - pos);
+        const std::string candidate = line.empty() ? word : line + " " + word;
+        if (!line.empty() && text_size(candidate, scale, 1).width > max_width) {
+            lines.push_back(line);
+            line = word;
+        } else {
+            line = candidate;
+        }
+        pos = end + 1;
+    }
+    if (!line.empty()) lines.push_back(line);
+    return lines;
 }
 
 // Big number with a caption underneath, on a panel.
@@ -149,14 +173,18 @@ void Ui::build_menus() {
 
     // Root: like Prusa, the first row returns to the status ("info") screen.
     item.kind = ITEM_ACTION; item.label = "Status screen"; item.action = ACTION_STATUS;
+    item.help = "What the toy is doing right now, and the current or last game.";
     menus_[root].items.push_back(item);
     item.label = "Live view"; item.action = ACTION_LIVE;
+    item.help = "The camera with cat and person boxes. Touch the picture to aim the laser.";
     menus_[root].items.push_back(item);
     item.action = ACTION_NONE;
 
     item.kind = ITEM_SUBMENU; item.label = "Game history"; item.submenu = history_menu_;
+    item.help = "Past games: play time, catches, pounces and the mix of play modes.";
     menus_[root].items.push_back(item);
     item.submenu = -1;
+    item.help.clear();
 
     item.kind = ITEM_SETTING; item.setting = settings_find("play.mode"); item.label = item.setting->label;
     menus_[root].items.push_back(item);
@@ -165,10 +193,13 @@ void Ui::build_menus() {
     item.setting = NULL;
 
     item.kind = ITEM_SUBMENU; item.label = "Settings"; item.submenu = settings;
+    item.help = "Laser, motion, timing, detection, bait, wave, knob and screen settings.";
     menus_[root].items.push_back(item);
     item.label = "Info"; item.submenu = info;
+    item.help = "Where settings and games are saved, servo timing and the camera.";
     menus_[root].items.push_back(item);
     item.submenu = -1;
+    item.help.clear();
 
     // Settings: one submenu per group, then restore defaults.
     item.kind = ITEM_BACK; item.label = "< Back";
@@ -195,11 +226,14 @@ void Ui::build_menus() {
         open.kind = ITEM_SUBMENU;
         open.label = groups[g];
         open.submenu = sub;
+        open.help = settings_group_help(groups[g]);
         menus_[settings].items.push_back(open);
     }
     item.kind = ITEM_ACTION; item.label = "Restore defaults"; item.action = ACTION_RESET_DEFAULTS;
+    item.help = "Put every setting back to its default value (asks first).";
     menus_[settings].items.push_back(item);
     item.action = ACTION_NONE;
+    item.help.clear();
 
     // Info: read-only facts.
     item.kind = ITEM_BACK; item.label = "< Back";
@@ -246,6 +280,9 @@ void Ui::rebuild_history_menu() {
     today.kind = ITEM_INFO; today.label = "Today";
     snprintf(buf, sizeof(buf), "%d game%s, %s", games, games == 1 ? "" : "s", dur);
     today.info = buf;
+    snprintf(buf, sizeof(buf), "Since midnight: %d game%s, %d catch%s.", games, games == 1 ? "" : "s",
+             catches, catches == 1 ? "" : "es");
+    today.help = buf;
     m.items.push_back(today);
 
     for (size_t i = 0; i < history_->size(); ++i) {
@@ -258,11 +295,13 @@ void Ui::rebuild_history_menu() {
         format_game_duration(g.play_sec, dur, sizeof(dur));
         snprintf(buf, sizeof(buf), "%s  %d catch%s", dur, g.catches, g.catches == 1 ? "" : "es");
         row.info = buf;
+        row.help = "Click for this game's summary; turn there to step through older games.";
         m.items.push_back(row);
     }
 
     Item clear;
     clear.kind = ITEM_ACTION; clear.label = "Clear history"; clear.action = ACTION_CLEAR_HISTORY;
+    clear.help = "Delete every saved game (asks first).";
     m.items.push_back(clear);
 }
 
@@ -466,7 +505,7 @@ void Ui::move_cursor(int delta) {
 }
 
 int Ui::menu_row_at(int y) const {
-    if (stack_.empty() || y < kListTop) return -1;
+    if (stack_.empty() || y < kListTop || y >= kHeight - kFooterH) return -1;
     const Frame &f = stack_.back();
     const int row = f.scroll + (y - kListTop) / kRowH;
     return row < (int)menus_[f.menu].items.size() ? row : -1;
@@ -623,6 +662,7 @@ const char *Ui::activity_label(const UiStatus &s) {
     if (strcmp(a, "stare_dart") == 0) return "Chase: stare & dart";
     if (strcmp(a, "zigzag_retreat") == 0) return "Chase: zig-zag";
     if (strcmp(a, "calm_pause") == 0) return "Chase: pause";
+    if (strcmp(a, "dodge") == 0) return "Chase: dodge!";
     if (strcmp(a, "bait") == 0) return "Bait: luring the cat";
     if (strcmp(a, "wake_scan") == 0) return "Looking around";
     if (strcmp(a, "manual") == 0) return "Aiming by hand";
@@ -774,16 +814,45 @@ void Ui::draw_menu(cv::Mat &screen) {
 
     // Scrollbar.
     if (n > kVisibleRows) {
-        const int track_h = kHeight - kListTop;
+        const int track_h = kHeight - kListTop - kFooterH;
         const int thumb_h = std::max(20, track_h * kVisibleRows / n);
         const int thumb_y = kListTop + (track_h - thumb_h) * f.scroll / (n - kVisibleRows);
         cv::rectangle(screen, cv::Rect(kWidth - 6, kListTop, 4, track_h), kPanel, cv::FILLED);
         cv::rectangle(screen, cv::Rect(kWidth - 6, thumb_y, 4, thumb_h), kDim, cv::FILLED);
     }
+
+    // What the selected row does.
+    std::string help;
+    if (f.cursor >= 0 && f.cursor < n) {
+        const Item &item = m.items[f.cursor];
+        if (item.kind == ITEM_SETTING && item.setting->help != NULL) {
+            help = item.setting->help;   // restart-only rows already say so
+        } else {
+            help = item.help;
+        }
+    }
+    draw_footer(screen, help);
+}
+
+void Ui::draw_footer(cv::Mat &screen, const std::string &help) {
+    const int top = kHeight - kFooterH;
+    cv::rectangle(screen, cv::Rect(0, top, kWidth, kFooterH), kPanel, cv::FILLED);
+    const std::string body = help.empty() ? "Turn: move    Click: open    Hold: back" : help;
+    const std::vector<std::string> lines = wrap_text(body, kWidth - 20, 0.42);
+    const int first_y = lines.size() >= 2 ? top + 16 : top + 25;
+    for (size_t i = 0; i < lines.size() && i < 2; ++i) {
+        text(screen, lines[i], cv::Point(10, first_y + (int)i * 17), 0.42, help.empty() ? kDim : kText, 1);
+    }
 }
 
 void Ui::draw_edit(cv::Mat &screen) {
     draw_title_bar(screen, std::string("< ") + edit_def_->label, NULL);
+    if (edit_def_->help != NULL) {
+        const std::vector<std::string> lines = wrap_text(edit_def_->help, kWidth - 40, 0.45);
+        for (size_t i = 0; i < lines.size() && i < 2; ++i) {
+            text_center(screen, lines[i], kWidth / 2, 54 + (int)i * 19, 0.45, kDim, 1);
+        }
+    }
 
     GatoinoConfig preview = *config_;
     setting_set(&preview, edit_def_, edit_value_);
@@ -848,7 +917,9 @@ void Ui::draw_summary(cv::Mat &screen) {
     else snprintf(buf, sizeof(buf), "Cat active -");
     text(screen, buf, cv::Point(14, 142), 0.5, kText, 1);
     double chase_sec = 0.0;
-    for (int a = GAME_ACTIVITY_CIRCLING; a <= GAME_ACTIVITY_PAUSE; ++a) chase_sec += g.activity_sec[a];
+    for (int a = 0; a < GAME_ACTIVITY_COUNT; ++a) {
+        if (game_activity_is_chase((GameActivity)a)) chase_sec += g.activity_sec[a];
+    }
     if (chase_sec > 0.0) snprintf(buf, sizeof(buf), "Engagement %.0f%%", 100.0 * g.engagement_avg);
     else snprintf(buf, sizeof(buf), "Engagement -");
     text_center(screen, buf, kWidth / 2, 142, 0.5, kText, 1);
@@ -932,10 +1003,18 @@ void Ui::render(cv::Mat &screen, const UiStatus &status, const cv::Mat &live_vie
     }
 
     if (!toast_.empty() && now_sec < toast_until_sec_) {
-        const cv::Size sz = text_size(toast_, 0.55, 1);
-        const cv::Rect r((kWidth - sz.width) / 2 - 12, kHeight - 44, sz.width + 24, 30);
-        cv::rectangle(screen, r, kPanel, cv::FILLED);
-        cv::rectangle(screen, r, kAccent, 1);
-        text(screen, toast_, cv::Point(r.x + 12, r.y + 21), 0.55, kText, 1);
+        if (screen_ == SCREEN_MENU) {
+            // Menus have a help footer: the toast takes it over for a moment.
+            const cv::Rect r(0, kHeight - kFooterH, kWidth, kFooterH);
+            cv::rectangle(screen, r, kPanel, cv::FILLED);
+            cv::rectangle(screen, r, kAccent, 1);
+            text_center(screen, toast_, kWidth / 2, r.y + 27, 0.55, kText, 1);
+        } else {
+            const cv::Size sz = text_size(toast_, 0.55, 1);
+            const cv::Rect r((kWidth - sz.width) / 2 - 12, kHeight - 44, sz.width + 24, 30);
+            cv::rectangle(screen, r, kPanel, cv::FILLED);
+            cv::rectangle(screen, r, kAccent, 1);
+            text(screen, toast_, cv::Point(r.x + 12, r.y + 21), 0.55, kText, 1);
+        }
     }
 }

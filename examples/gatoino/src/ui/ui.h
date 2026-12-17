@@ -77,6 +77,7 @@ private:
         const SettingDef *setting;  // ITEM_SETTING
         Action action;              // ITEM_ACTION
         std::string info;           // ITEM_INFO / ITEM_GAME right-hand text
+        std::string help;           // footer text; settings use SettingDef::help
         int game;                   // ITEM_GAME: history index, 0 = most recent
     };
     struct Menu {
@@ -113,6 +114,7 @@ private:
     void draw_status(cv::Mat &screen, const UiStatus &status, const cv::Mat &live_view);
     void draw_live(cv::Mat &screen, const UiStatus &status, const cv::Mat &live_view);
     void draw_menu(cv::Mat &screen);
+    void draw_footer(cv::Mat &screen, const std::string &help);
     void draw_edit(cv::Mat &screen);
     void draw_confirm(cv::Mat &screen);
     void draw_summary(cv::Mat &screen);

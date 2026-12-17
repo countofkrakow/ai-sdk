@@ -11,6 +11,7 @@ namespace {
 
 const char *const kActivityKeys[GAME_ACTIVITY_COUNT] = {
     "circling_sec", "stare_dart_sec", "zigzag_sec", "pause_sec", "bait_sec", "waiting_sec", "manual_sec",
+    "dodge_sec",
 };
 const char *const kEndKeys[GAME_END_REASON_COUNT] = {
     "cat_left", "play_off", "camera_lost", "stopped",
@@ -70,9 +71,11 @@ bool parse_row(char *line, GameSummary *g) {
         if (n > kColumns) return false;
         fields[n++] = tok;
     }
-    // Rows written before the manual_sec column existed have one column fewer.
-    if (n != kColumns && n != kColumns - 1) return false;
-    const int activities = (n == kColumns) ? GAME_ACTIVITY_COUNT : GAME_ACTIVITY_MANUAL;
+    // Activity columns only ever get appended (manual_sec, dodge_sec), so
+    // rows from older builds just have fewer of them; the rest stay 0.
+    const int missing = kColumns - n;
+    if (missing < 0 || missing > GAME_ACTIVITY_COUNT - GAME_ACTIVITY_MANUAL) return false;
+    const int activities = GAME_ACTIVITY_COUNT - missing;
 
     *g = GameSummary();
     struct tm t;

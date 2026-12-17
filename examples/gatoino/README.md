@@ -46,6 +46,9 @@ half of the simulator window.
   until they are done and then gets its full display time.
 - **Touch**: tap a row to open it, tap the title bar to go back; the editor
   has `-` / `OK` / `+` buttons.
+- **Help text**: a strip at the bottom of every menu says what the selected
+  row does, and the value editor shows the setting's description above the
+  value. Descriptions live in the settings table next to each setting.
 
 Main menu: Status screen, Live view, Game history, Play mode (Auto / Off),
 Laser brightness, Settings (Laser, Motion, Timing, Detection, Bait, Wave
@@ -76,6 +79,24 @@ or the `<` corner) hands control back straight away.
 - Time spent aiming by hand during a game shows as "By hand" in the game's
   mode mix.
 
+## How it plays
+
+While a cat is in view the toy runs one chase mode at a time and switches
+every 10-25 s, or sooner when the cat loses interest:
+
+- **Circling**: an oval around the cat, about two laps every three seconds.
+- **Stare & dart**: the dot sits still near the cat for 1.5-6 s, then darts
+  to a new spot 1-3 body lengths away.
+- **Zig-zag**: quick side-to-side shakes, then a run away from the cat.
+- **Pause**: the dot goes still for a moment.
+
+On top of every mode runs a **dodge reflex**: the cat's movement is tracked
+frame to frame, and when it closes on the dot fast (more than one body length
+a second, within 1.5 body lengths) or reaches it, the dot jumps 1.2-2 body
+lengths away, off to one side, so the cat has to chase again. The status
+screen shows "Chase: dodge!" while it happens. All timing uses the measured
+loop time, so the play speed does not depend on how fast the loop runs.
+
 ## Game stats
 
 A game starts when the toy enters play and ends when it goes back to sleep
@@ -91,7 +112,7 @@ games with under 5 s of play are not kept. For each game it records:
 | Cat active | share of the time the cat was moving rather than sitting or watching |
 | Engagement | the chase behaviours' engagement score, averaged over chase time |
 | Laser on | time the laser was enabled |
-| Mode mix | time in each mode: circling, stare & dart, zig-zag, pause, bait, waiting, by hand |
+| Mode mix | time in each mode: circling, stare & dart, zig-zag, pause, dodge, bait, waiting, by hand |
 | Started by / ended | a cat or a wave; cat left, play turned off, camera lost, stopped |
 
 Main menu > Game history lists today's total and the last 100 games (newest
@@ -120,16 +141,16 @@ make sim-check                # 40 s scripted run, no window, prints a summary
 
 | Key / mouse | Does |
 |---|---|
-| `a` / `d` or arrow keys | turn the knob |
+| `a` / `d` or arrow keys | turn the knob (left/up scrolls up, right/down scrolls down) |
 | Enter / space | click |
-| `b` / Backspace | long press (back) |
+| Esc / `b` / Backspace | long press (back) |
 | `c` | cat leaves / returns |
 | `p` | person leaves / returns |
 | `w` | person waves (wake gesture) |
 | `x` | stall the camera (deadman) |
 | drag the cat | move it by hand |
 | click or drag on the screen panel | touch (drag on the live view to aim the laser) |
-| `q` / Esc | quit |
+| `q` or close the window | quit |
 
 `--headless --seconds N --snapshots DIR` runs the scripted scenario (cat
 plays, person arrives, cat leaves so bait mode starts, person waves, room
@@ -166,7 +187,7 @@ catches, to compare with the game stats.
 | `src/vision/yolov5_{pre,post}_process.*` | Letterbox to 640x640; decode + NMS into cat/person detections |
 | `src/vision/tracking_utils.{h,cpp}` | Red laser dot detection/stabilisation, multi-cat target selection |
 | `src/behavior/supervisor.{h,cpp}` | `IDLE/DETECT/WAKE/PLAY/DISENGAGE_TIMEOUT/SLEEP` state machine and presence debouncing |
-| `src/behavior/play_algorithms.{h,cpp}` | Chase algorithms: oval, stare-dart, zig-zag retreat |
+| `src/behavior/play_algorithms.{h,cpp}` | Chase algorithms: oval, stare-dart, zig-zag retreat, dodge reflex |
 | `src/behavior/bait.{h,cpp}` | Lure orbit near the last-seen cat |
 | `src/behavior/wave_detector.{h,cpp}` | Coarse person "wave" wake heuristic |
 | `src/behavior/random_scan.{h,cpp}` | Random sweeps while waking |
@@ -245,7 +266,7 @@ Use `--test` to run a dedicated smooth circular servo test (3 circles with a 1 s
 - `./gatoino <model.nbg> --test`
 - Optional args still work with test mode: `./gatoino <model.nbg> /dev/video0 100 --test`
 - Add `--analog` to run the PCA9685 at 50 Hz for analog servos; digital servos default to 333 Hz, e.g. `./gatoino <model.nbg> --analog --test`
-- Digital mode also uses a tighter tracking step limit (1.0°/tick vs 1.8°/tick for analog) to avoid over-travel at the higher refresh rate.
+- Laser speed is set in degrees per second (Settings > Motion; 200 deg/s digital, 150 deg/s analog by default) and scaled by the measured loop time, so it moves the same on a fast or slow loop.
 
 This is useful for validating PWM + MOSFET power path behavior without running the full tracking loop.
 

@@ -24,6 +24,9 @@ enum ZigZagPhase {
 
 struct CatPlayState {
     enum CatPlayAlgorithm algorithm;
+    // Each mode runs for a while, then another takes over, for variety.
+    float mode_time_sec;
+    float mode_switch_after_sec;
 
     cv::Point2f last_cat_center;
     float cat_still_time_sec;
@@ -39,8 +42,17 @@ struct CatPlayState {
     int oval_direction;
     float oval_direction_cooldown_sec;
 
+    // Dodge reflex: when the cat goes for the dot, the dot jumps away.
+    bool have_prev_cat_center;
+    cv::Point2f prev_cat_center;
+    cv::Point2f cat_velocity;          // px/s, smoothed
+    float dodge_time_sec;              // > 0 while dodging
+    float dodge_cooldown_sec;
+    cv::Point2f dodge_target;
+
     enum StareDartPhase stare_dart_phase;
     float stare_dart_hold_time_sec;
+    float stare_dart_dart_time_sec;
     cv::Point2f stare_dart_hold_point;
     cv::Point2f stare_dart_dart_target;
 
