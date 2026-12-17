@@ -8,6 +8,7 @@
 
 #include <opencv2/imgproc.hpp>
 
+#include "app/hw_check.h"
 #include "behavior/bait.h"
 #include "behavior/keep_out.h"
 #include "behavior/play_algorithms.h"
@@ -71,6 +72,15 @@ static const float kDodgeSpeedFactor = 1.4f;
 static const float kEscapeSpeedFactor = 1.5f;
 static const float kMaxGainFactor = 1.75f;
 
+// The control code works in camera terms (+pan moves the dot right, +tilt
+// moves it down); the wiring fixes from Hardware check map that onto the
+// servo channels as they are mounted.
+static int send_angles(Actuators &actuators, const GatoinoConfig *config, float pan_deg, float tilt_deg) {
+    const float p = config->servo.reverse_pan ? -pan_deg : pan_deg;
+    const float t = config->servo.reverse_tilt ? -tilt_deg : tilt_deg;
+    return config->servo.swap_axes ? actuators.set_angles(t, p) : actuators.set_angles(p, t);
+}
+
 // A game ended: log it, keep it in the history file and show the summary.
 static void record_game(const GameSummary &game, GameHistory *history, const GatoinoConfig *config,
                         Ui *ui, double now_sec) {
@@ -122,6 +132,9 @@ int run_control_loop(GatoinoConfig *config,
     GameSummary finished_game;
     Ui ui(config, &history, monotonic_time_sec());
     ui.set_status_live_picture(!frontend.shows_camera());
+    HwCheck hw_check(config);
+    ui.set_hw_check(&hw_check);
+    bool was_checking = false;
     cv::Mat last_debug_view(480, 640, CV_8UC3, cv::Scalar(0, 0, 0));
 
     ServoState servo_state = {0.0f, 0.0f};
@@ -210,6 +223,50 @@ int run_control_loop(GatoinoConfig *config,
             (config->laser.brightness_percent * config->laser.pwm_cycle_ticks) / 100;
         const bool play_enabled = config->play.mode == PLAY_MODE_AUTO;
 
+        // ---- hardware check: an open test drives the servos and laser itself;
+        // in its menu the toy holds still with the laser off
+        if (hw_check.active() || ui.in_hardware_check()) {
+            if (!was_checking) {
+                was_checking = true;
+                if (games.finish(GAME_END_PLAY_OFF, &finished_game)) {
+                    record_game(finished_game, &history, config, &ui, now_sec);
+                }
+            }
+            // Detections at full rate: the laser waits while anyone is in view.
+            inference_worker_submit(worker, frame);
+            InferenceSnapshot snapshot;
+            inference_worker_snapshot(worker, &snapshot);
+            const bool scene_recent = snapshot.has_scene_info &&
+                (now_sec - snapshot.scene_time_sec) <= kKeepOutSceneSec;
+            const Yolov5SceneDetections *scene_ptr = scene_recent ? &snapshot.scene : NULL;
+            const bool person_in_view = scene_ptr != NULL && scene_ptr->person_count > 0;
+            const LaserDotObservation seen = detect_laser_dot(frame);
+            const HwOutput out = hw_check.tick(now_sec, frame.size(), seen, person_in_view);
+            if (out.raw) actuators.set_angles(out.pan_deg, out.tilt_deg);
+            else send_angles(actuators, config, out.pan_deg, out.tilt_deg);
+            actuators.set_laser(out.laser);
+
+            const Yolov5CatTrackInfo no_cat = Yolov5CatTrackInfo();
+            DebugViewInfo view = {scene_ptr, &no_cat, seen.detected, seen.center,
+                                  cv::Point2f(frame.cols * 0.5f, frame.rows * 0.5f), "CHECK", "hw_check", NULL};
+            last_debug_view = render_debug_view(frame, &view);
+            UiStatus status = {"CHECK", "hw_check", scene_ptr ? scene_ptr->cat_count : 0,
+                               scene_ptr ? scene_ptr->person_count : 0, out.laser, false, play_enabled, NULL};
+            if (!update_frontend(frontend, ui, status, last_debug_view, now_sec)) {
+                break;
+            }
+            usleep(loop->loop_sleep_us);
+            continue;
+        }
+        if (was_checking) {
+            // Back from a hardware check: the servos were moved by hand and the
+            // wiring fixes or calibration may have changed, so play starts afresh.
+            was_checking = false;
+            reset_behavior_state(&behavior, config, now_sec);
+            servo_state.pan_deg = 0.0f;
+            servo_state.tilt_deg = 0.0f;
+        }
+
         // Someone aiming by touch on the live view overrides the behaviours.
         // It is an explicit action, so it works in any state and with play
         // off; only the camera deadman stops it.
@@ -256,7 +313,7 @@ int run_control_loop(GatoinoConfig *config,
         // angles since the last sighting (a held observation is stale once
         // the servos move, so it is not used here).
         if (!behavior.dot_ready) {
-            init_dot_estimate(&behavior.dot, frame.cols, frame.rows);
+            init_dot_estimate(&behavior.dot, frame.cols, frame.rows, &config->calibration);
             behavior.dot_ready = true;
         }
         const bool dot_seen = stable_laser.detected && behavior.laser_track.hold_miss_frames == 0;
@@ -336,7 +393,7 @@ int run_control_loop(GatoinoConfig *config,
             update_servo_state(&servo_state, current_laser, target_point, frame.cols, frame.rows,
                                servo_max_step_deg, tracking_gain, config->servo.limit_deg);
         }
-        actuators.set_angles(servo_state.pan_deg, servo_state.tilt_deg);
+        send_angles(actuators, config, servo_state.pan_deg, servo_state.tilt_deg);
 
         if (!manual && (!outputs_allowed || supervisor.state == SUPERVISOR_IDLE ||
                         supervisor.state == SUPERVISOR_SLEEP)) {

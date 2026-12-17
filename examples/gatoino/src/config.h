@@ -42,6 +42,23 @@ struct ServoConfig {
     float speed_variation_percent;        // spread of the play speed around the average (std dev, % of it)
     float tracking_gain;                  // degrees per full-frame error per 30 ms, both axes
     float limit_deg;                      // mechanical clamp for pan and tilt
+    // Wiring fixes found by Hardware check > Calibrate aim. The control code
+    // works in camera terms (+pan moves the dot right, +tilt moves it down);
+    // these map that onto the servo channels as they are mounted.
+    bool reverse_pan;
+    bool reverse_tilt;
+    bool swap_axes;                       // the pan channel moves the dot up and down
+};
+
+// Where the laser lands, measured by Hardware check > Calibrate aim. All in
+// fractions of the camera frame so a resolution change keeps them usable.
+// x_per_deg == 0 means not calibrated: the dot estimate starts from rough
+// defaults and learns as it goes.
+struct CalibrationConfig {
+    float x_per_deg;                      // frame widths the dot moves per degree of pan
+    float y_per_deg;                      // frame heights per degree of tilt
+    float center_x;                       // the dot at centred servos
+    float center_y;
 };
 
 struct LaserConfig {
@@ -138,6 +155,16 @@ struct GameConfig {
 struct UiConfig {
     double menu_timeout_sec;              // idle time before menus return to the status screen
     double summary_sec;                   // how long the game summary stays up; 0 = do not show
+    int touch_orientation;                // TouchOrientation bits: how raw touches map onto the screen
+};
+
+// Bits of UiConfig::touch_orientation, applied in this order: swap the axes
+// (scaled to the screen's shape), then mirror.
+enum TouchOrientation {
+    TOUCH_MIRROR_X = 1,
+    TOUCH_MIRROR_Y = 2,
+    TOUCH_SWAP_XY = 4,
+    TOUCH_ORIENTATION_COUNT = 8,
 };
 
 struct GatoinoConfig {
@@ -148,6 +175,7 @@ struct GatoinoConfig {
 
     HardwareConfig hardware;
     ServoConfig servo;
+    CalibrationConfig calibration;
     LaserConfig laser;
     LoopConfig loop;
     PresenceConfig presence;

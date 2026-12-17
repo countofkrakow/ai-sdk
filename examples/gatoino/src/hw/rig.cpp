@@ -89,7 +89,7 @@ void rig_probe_signs_of_life(Rig *rig) {
     }
 
     fprintf(stderr,
-            "Servo probe complete. If movement looked swapped, swap the pan/tilt channels in config.cpp.\n");
+            "Servo probe complete. Main menu > Hardware check > Calibrate aim fixes reversed or swapped servos.\n");
 }
 
 void rig_run_servo_test(Rig *rig) {

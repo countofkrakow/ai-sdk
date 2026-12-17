@@ -46,6 +46,10 @@ const cv::Rect kBtnCancel(40, 236, 180, 64);
 const cv::Rect kBtnConfirm(260, 236, 180, 64);
 // Live view: top-left corner returns to the status screen.
 const cv::Rect kLiveBack(0, 0, 56, 44);
+// Hardware check > Servos: the square that points both servos, and the
+// button that steps through pan / tilt / sweep.
+const cv::Rect kServoPad(16, 46, 260, 192);
+const cv::Rect kServoMode(296, 236, 168, 64);
 
 const int kFont = cv::FONT_HERSHEY_SIMPLEX;
 
@@ -134,6 +138,8 @@ Ui::Ui(GatoinoConfig *config, GameHistory *history, double now_sec)
       history_(history),
       screen_(SCREEN_STATUS),
       history_menu_(-1),
+      hw_menu_(-1),
+      hw_(NULL),
       last_input_sec_(now_sec),
       now_sec_(now_sec),
       edit_def_(NULL),
@@ -170,6 +176,7 @@ void Ui::build_menus() {
     const int settings = add_menu("Settings");
     const int info = add_menu("Info");
     history_menu_ = add_menu("Game history");  // filled in each time it opens
+    hw_menu_ = add_menu("Hardware check");      // likewise
     const int game_modes = build_game_modes_menu();
 
     Item item;
@@ -207,6 +214,9 @@ void Ui::build_menus() {
     item.kind = ITEM_SUBMENU; item.label = "Settings"; item.submenu = settings;
     item.help = "Laser, motion, timing, detection, bait, knob and screen settings.";
     menus_[root].items.push_back(item);
+    item.label = "Hardware check"; item.submenu = hw_menu_;
+    item.help = "Tests for a new toy: calibrate the aim, servos, laser and camera, touch, knob.";
+    menus_[root].items.push_back(item);
     item.label = "Info"; item.submenu = info;
     item.help = "Where settings and games are saved, servo timing and the camera.";
     menus_[root].items.push_back(item);
@@ -242,7 +252,7 @@ void Ui::build_menus() {
         menus_[settings].items.push_back(open);
     }
     item.kind = ITEM_ACTION; item.label = "Restore defaults"; item.action = ACTION_RESET_DEFAULTS;
-    item.help = "Put every setting back to its default value (asks first).";
+    item.help = "Put every setting back to its default value (asks first). Hardware check results stay.";
     menus_[settings].items.push_back(item);
     item.action = ACTION_NONE;
     item.help.clear();
@@ -363,6 +373,54 @@ void Ui::rebuild_history_menu() {
     m.items.push_back(clear);
 }
 
+// Main menu > Hardware check: the tests, then the wiring fixes they set
+// (which can also be changed by hand).
+void Ui::rebuild_hw_menu() {
+    Menu &m = menus_[hw_menu_];
+    m.items.clear();
+    Item back;
+    back.kind = ITEM_BACK; back.label = "< Back";
+    m.items.push_back(back);
+
+    struct Test { HwTest test; const char *label; const char *help; };
+    static const Test kTests[] = {
+        {HW_TEST_CALIBRATE, "Calibrate aim",
+         "Lights the laser at 9 spots and finds the dot with the camera. Fixes servo directions and learns the aim."},
+        {HW_TEST_SERVOS, "Servos", "Move each servo with the knob or by touch, or sweep both. The laser stays off."},
+        {HW_TEST_LASER, "Laser & camera", "Laser on and off, and how often the camera finds the dot."},
+        {HW_TEST_TOUCH, "Touch", "Tap 5 crosses to check the touchscreen lines up with the picture."},
+        {HW_TEST_KNOB, "Knob", "Turn both ways and click to check the knob."},
+    };
+    for (size_t i = 0; i < sizeof(kTests) / sizeof(kTests[0]); ++i) {
+        Item t;
+        t.kind = ITEM_ACTION;
+        t.action = ACTION_HW_TEST;
+        t.test = kTests[i].test;
+        t.label = kTests[i].label;
+        t.help = kTests[i].help;
+        if (t.test == HW_TEST_CALIBRATE) {
+            t.info = config_->calibration.x_per_deg > 0.0f ? "Done" : "Not done";
+        }
+        m.items.push_back(t);
+    }
+
+    int setting_count = 0;
+    const SettingDef *table = settings_table(&setting_count);
+    for (int i = 0; i < setting_count; ++i) {
+        if (strcmp(table[i].group, "Hardware check") != 0) continue;
+        Item s;
+        s.kind = ITEM_SETTING;
+        s.label = table[i].label;
+        s.setting = &table[i];
+        m.items.push_back(s);
+    }
+    Item knob;
+    knob.kind = ITEM_SETTING;
+    knob.setting = settings_find("encoder.reverse");
+    knob.label = "Reverse knob";
+    m.items.push_back(knob);
+}
+
 // Row of a history game in the Game history menu ("< Back", "Today", games...).
 static int history_row_for_game(int index) {
     return index + 2;
@@ -370,6 +428,7 @@ static int history_row_for_game(int index) {
 
 void Ui::open_menu(int menu) {
     if (menu == history_menu_) rebuild_history_menu();
+    if (menu == hw_menu_) rebuild_hw_menu();
     Frame f;
     f.menu = menu;
     f.cursor = 0;
@@ -543,6 +602,8 @@ void Ui::activate(const Item &item) {
                 enter_live();
             } else if (item.action == ACTION_RESET_DEFAULTS || item.action == ACTION_CLEAR_HISTORY) {
                 ask_confirm(item.action);
+            } else if (item.action == ACTION_HW_TEST) {
+                open_check(item.test);
             }
             break;
         case ITEM_GAME:
@@ -648,6 +709,8 @@ void Ui::handle_touch(const InputEvent &event) {
         case SCREEN_SUMMARY:
             if (event.type == INPUT_TOUCH_UP) close_summary();
             break;
+        case SCREEN_CHECK:
+            break;   // handle_input sends these to check_touch()
     }
 }
 
@@ -680,7 +743,14 @@ void Ui::handle_input(const InputEvent &event, double now_sec) {
     last_input_sec_ = now_sec;
 
     if (event.type == INPUT_TOUCH_DOWN || event.type == INPUT_TOUCH_MOVE || event.type == INPUT_TOUCH_UP) {
-        handle_touch(event);
+        // Turned to match the screen (Hardware check > Touch orientation).
+        InputEvent turned = event;
+        const cv::Point p = touch_orient(config_->ui.touch_orientation, kWidth, kHeight,
+                                         cv::Point(event.x, event.y));
+        turned.x = p.x;
+        turned.y = p.y;
+        if (screen_ == SCREEN_CHECK) check_touch(event, turned);
+        else handle_touch(turned);
         return;
     }
     if (event.type == INPUT_AIM_DOWN || event.type == INPUT_AIM_MOVE || event.type == INPUT_AIM_UP) {
@@ -727,6 +797,12 @@ void Ui::handle_input(const InputEvent &event, double now_sec) {
         case SCREEN_CONFIRM:
             if (event.type == INPUT_CLICK) answer_confirm(true);
             else if (event.type == INPUT_BACK) answer_confirm(false);
+            break;
+
+        case SCREEN_CHECK:
+            if (event.type == INPUT_ROTATE) hw_->rotate(event.delta);
+            else if (event.type == INPUT_CLICK) check_click();
+            else if (event.type == INPUT_BACK) close_check();
             break;
 
         case SCREEN_SUMMARY:
@@ -906,7 +982,7 @@ void Ui::draw_menu(cv::Mat &screen) {
             setting_format(config_, item.setting, buf, sizeof(buf));
             right = buf;
             if (item.setting->needs_restart) right += " *";
-        } else if (item.kind == ITEM_INFO || item.kind == ITEM_GAME) {
+        } else if (item.kind == ITEM_INFO || item.kind == ITEM_GAME || item.kind == ITEM_ACTION) {
             right = item.info;
         }
         if (!right.empty()) {
@@ -1087,7 +1163,7 @@ void Ui::render(cv::Mat &screen, const UiStatus &status, const cv::Mat &live_vie
     if (screen_ == SCREEN_SUMMARY && summary_index_ < 0) {
         // A just-ended game stays up for ui.summary_sec, input or not.
         if (now_sec >= summary_until_sec_) screen_ = SCREEN_STATUS;
-    } else if (screen_ != SCREEN_STATUS && screen_ != SCREEN_LIVE &&
+    } else if (screen_ != SCREEN_STATUS && screen_ != SCREEN_LIVE && screen_ != SCREEN_CHECK &&
                now_sec - last_input_sec_ > config_->ui.menu_timeout_sec) {
         if (screen_ == SCREEN_EDIT) finish_edit(false);
         stack_.clear();
@@ -1114,6 +1190,7 @@ void Ui::render(cv::Mat &screen, const UiStatus &status, const cv::Mat &live_vie
         case SCREEN_EDIT: draw_edit(screen); break;
         case SCREEN_CONFIRM: draw_confirm(screen); break;
         case SCREEN_SUMMARY: draw_summary(screen); break;
+        case SCREEN_CHECK: draw_check(screen, live_view); break;
     }
 
     if (!toast_.empty() && now_sec < toast_until_sec_) {
@@ -1131,4 +1208,439 @@ void Ui::render(cv::Mat &screen, const UiStatus &status, const cv::Mat &live_vie
             text(screen, toast_, cv::Point(r.x + 12, r.y + 21), 0.55, kText, 1);
         }
     }
+}
+
+// ---- Hardware check
+
+bool Ui::in_hardware_check() const {
+    if (screen_ == SCREEN_CHECK) return true;
+    if (screen_ != SCREEN_MENU && screen_ != SCREEN_EDIT && screen_ != SCREEN_CONFIRM) return false;
+    for (size_t i = 0; i < stack_.size(); ++i) {
+        if (stack_[i].menu == hw_menu_) return true;
+    }
+    return false;
+}
+
+void Ui::open_check(HwTest test) {
+    if (hw_ == NULL) {
+        show_toast("Not available here", now_sec_);
+        return;
+    }
+    hw_->start(test, now_sec_);
+    screen_ = SCREEN_CHECK;
+}
+
+void Ui::close_check() {
+    if (hw_ != NULL) hw_->stop();
+    screen_ = stack_.empty() ? SCREEN_STATUS : SCREEN_MENU;
+    if (!stack_.empty() && stack_.back().menu == hw_menu_) {
+        const int cursor = stack_.back().cursor;
+        rebuild_hw_menu();
+        stack_.back().cursor = 0;
+        stack_.back().scroll = 0;
+        move_cursor(cursor);
+    }
+}
+
+// The touch test found an orientation that lines the taps up better than the
+// current one.
+bool Ui::touch_fix(int *orientation) const {
+    float best_err = -1.0f, current_err = -1.0f;
+    const int current = config_->ui.touch_orientation;
+    *orientation = hw_->touch_best(current, kWidth, kHeight, &best_err, &current_err);
+    return best_err >= 0.0f && *orientation != current;
+}
+
+void Ui::save_calibration() {
+    const HwCalibration &r = hw_->calibration();
+    if (!r.ok || r.frame.width <= 0 || r.frame.height <= 0) return;
+    setting_set(config_, settings_find("servo.reverse_pan"), r.reverse_pan ? 1.0 : 0.0);
+    setting_set(config_, settings_find("servo.reverse_tilt"), r.reverse_tilt ? 1.0 : 0.0);
+    setting_set(config_, settings_find("servo.swap_axes"), r.swap_axes ? 1.0 : 0.0);
+    setting_set(config_, settings_find("calibration.x_per_deg"), r.px_per_deg_x / r.frame.width);
+    setting_set(config_, settings_find("calibration.y_per_deg"), r.px_per_deg_y / r.frame.height);
+    setting_set(config_, settings_find("calibration.center_x"), r.center.x / r.frame.width);
+    setting_set(config_, settings_find("calibration.center_y"), r.center.y / r.frame.height);
+    hw_->set_calibration_saved();
+    if (config_->settings_path == NULL) show_toast("Applied (no settings file)", now_sec_);
+    else if (settings_save(config_, config_->settings_path) == 0) show_toast("Calibration saved", now_sec_);
+    else show_toast("Save failed", now_sec_);
+    fprintf(stderr, "Hardware check: calibration saved (reverse_pan=%d reverse_tilt=%d swap=%d)\n",
+            config_->servo.reverse_pan, config_->servo.reverse_tilt, config_->servo.swap_axes);
+}
+
+void Ui::check_click() {
+    switch (hw_->test()) {
+        case HW_TEST_CALIBRATE:
+            if (hw_->cal_phase() == HwCheck::CAL_DONE && hw_->calibration().ok) {
+                if (!hw_->calibration_saved()) save_calibration();
+                else close_check();
+            } else {
+                hw_->click(now_sec_);   // start, or try again
+            }
+            break;
+        case HW_TEST_TOUCH: {
+            int best = 0;
+            if (hw_->touch_taps() >= HwCheck::kTouchTargets && touch_fix(&best)) {
+                apply_and_save(settings_find("ui.touch_orientation"), best);
+            }
+            hw_->click(now_sec_);   // tap the crosses again
+            break;
+        }
+        default:
+            hw_->click(now_sec_);
+            break;
+    }
+}
+
+void Ui::check_touch(const InputEvent &raw, const InputEvent &event) {
+    const cv::Point p(event.x, event.y);
+    const bool up = event.type == INPUT_TOUCH_UP;
+    const bool title = p.y < kTitleH;
+    switch (hw_->test()) {
+        case HW_TEST_TOUCH:
+            if (hw_->touch_taps() < HwCheck::kTouchTargets) {
+                // Every tap counts for the cross on show, wherever it lands.
+                if (up) hw_->tap(cv::Point(raw.x, raw.y));
+                break;
+            }
+            if (!up) break;
+            if (title) {
+                close_check();
+            } else if (kBtnCancel.contains(p)) {
+                hw_->click(now_sec_);
+            } else if (kBtnConfirm.contains(p)) {
+                int best = 0;
+                if (touch_fix(&best)) check_click();
+                else close_check();
+            }
+            break;
+        case HW_TEST_SERVOS:
+            if (title) {
+                if (up) close_check();
+            } else if (kServoPad.contains(p) && !up) {
+                const float limit = hw_->limit_deg();
+                const float fx = (float)(p.x - kServoPad.x) / (float)kServoPad.width;
+                const float fy = (float)(p.y - kServoPad.y) / (float)kServoPad.height;
+                hw_->point_servos((fx * 2.0f - 1.0f) * limit, (fy * 2.0f - 1.0f) * limit);
+            } else if (kServoMode.contains(p) && up) {
+                hw_->click(now_sec_);
+            }
+            break;
+        case HW_TEST_KNOB:
+            if (title && up) close_check();
+            break;
+        default:   // calibrate, laser: a tap anywhere is a click
+            if (!up) break;
+            if (title) close_check();
+            else check_click();
+            break;
+    }
+}
+
+void Ui::draw_check(cv::Mat &screen, const cv::Mat &live_view) {
+    if (hw_ == NULL) return;
+    switch (hw_->test()) {
+        case HW_TEST_CALIBRATE: draw_check_calibrate(screen); break;
+        case HW_TEST_SERVOS: draw_check_servos(screen); break;
+        case HW_TEST_LASER: draw_check_laser(screen, live_view); break;
+        case HW_TEST_TOUCH: draw_check_touch(screen); break;
+        case HW_TEST_KNOB: draw_check_knob(screen); break;
+        default: break;
+    }
+    if (hw_->laser_blocked()) {
+        const cv::Rect r(0, kTitleH, kWidth, 26);
+        cv::rectangle(screen, r, kBad, cv::FILLED);
+        text_center(screen, "Laser off: someone is in view of the camera", kWidth / 2, r.y + 18, 0.5, kText, 1);
+    }
+}
+
+void Ui::draw_check_calibrate(cv::Mat &screen) {
+    draw_title_bar(screen, "< Calibrate aim", NULL);
+    const HwCheck::CalPhase phase = hw_->cal_phase();
+    char line[128];
+
+    if (phase == HwCheck::CAL_READY) {
+        const std::vector<std::string> lines = wrap_text(
+            "The laser lights up 9 spots in front of the toy while the camera looks for the dot. "
+            "Point the toy at the floor where it plays, and keep people out of view: the laser "
+            "waits while anyone is.", kWidth - 28, 0.5);
+        for (size_t i = 0; i < lines.size() && i < 5; ++i) {
+            text(screen, lines[i], cv::Point(14, 66 + (int)i * 22), 0.5, kText, 1);
+        }
+        if (config_->calibration.x_per_deg > 0.0f) {
+            snprintf(line, sizeof(line), "Calibrated before. Running it again replaces that.");
+        } else {
+            snprintf(line, sizeof(line), "Not calibrated yet.");
+        }
+        text(screen, line, cv::Point(14, 194), 0.5, kDim, 1);
+        text(screen, "Click: start    Hold: back", cv::Point(14, 300), 0.5, kDim, 1);
+        button(screen, kBtnConfirm, "Start", true);
+        return;
+    }
+
+    if (phase != HwCheck::CAL_DONE) {
+        // The 3 x 3 grid as the camera sees it: seen, missed, now, to do.
+        const std::vector<HwSpot> &spots = hw_->cal_spots();
+        int found = 0;
+        for (size_t i = 0; i < spots.size(); ++i) {
+            const HwSpot &s = spots[i];
+            if (s.found) found++;
+            const int col = s.pan_deg < 0.0f ? 0 : (s.pan_deg > 0.0f ? 2 : 1);
+            const int row = s.tilt_deg < 0.0f ? 0 : (s.tilt_deg > 0.0f ? 2 : 1);
+            const cv::Point c(60 + col * 70, 100 + row * 70);
+            const bool now = (int)i == hw_->cal_spot() && phase != HwCheck::CAL_DARK;
+            if (s.done && s.found) {
+                cv::circle(screen, c, 16, kGood, cv::FILLED, cv::LINE_AA);
+            } else if (s.done) {
+                cv::circle(screen, c, 16, kBad, 2, cv::LINE_AA);
+                cv::line(screen, c - cv::Point(8, 8), c + cv::Point(8, 8), kBad, 2, cv::LINE_AA);
+                cv::line(screen, c - cv::Point(8, -8), c + cv::Point(8, -8), kBad, 2, cv::LINE_AA);
+            } else if (now) {
+                const int r = 12 + (int)(4.0 * (0.5 + 0.5 * sin(now_sec_ * 8.0)));
+                cv::circle(screen, c, r, kAccent, cv::FILLED, cv::LINE_AA);
+            } else {
+                cv::circle(screen, c, 16, kDim, 1, cv::LINE_AA);
+            }
+        }
+        if (phase == HwCheck::CAL_DARK) {
+            text(screen, "Looking for", cv::Point(270, 96), 0.6, kText, 1);
+            text(screen, "stray red dots", cv::Point(270, 122), 0.6, kText, 1);
+        } else {
+            snprintf(line, sizeof(line), "Spot %d of %d", hw_->cal_spot() + 1, (int)spots.size());
+            text(screen, line, cv::Point(270, 96), 0.75, kAccent, 2);
+            text(screen, phase == HwCheck::CAL_MOVE ? "Moving" : "Finding the dot", cv::Point(270, 126), 0.55,
+                 kText, 1);
+            snprintf(line, sizeof(line), "Found so far: %d", found);
+            text(screen, line, cv::Point(270, 156), 0.55, kDim, 1);
+        }
+        text(screen, "Hold: stop", cv::Point(14, 300), 0.5, kDim, 1);
+        return;
+    }
+
+    const HwCalibration &r = hw_->calibration();
+    const bool saved = hw_->calibration_saved();
+    if (!r.ok) {
+        text(screen, "Calibration failed", cv::Point(14, 68), 0.75, kBad, 2);
+        snprintf(line, sizeof(line), "Dot found at %d of %d spots", r.found, r.total);
+        text(screen, line, cv::Point(14, 100), 0.55, kText, 1);
+        const std::vector<std::string> lines = wrap_text(r.problem ? r.problem : "", kWidth - 28, 0.5);
+        for (size_t i = 0; i < lines.size() && i < 4; ++i) {
+            text(screen, lines[i], cv::Point(14, 132 + (int)i * 22), 0.5, kText, 1);
+        }
+        text(screen, "Click: try again    Hold: back", cv::Point(14, 300), 0.5, kDim, 1);
+        return;
+    }
+
+    text(screen, saved ? "Aim calibrated and saved" : "Aim calibrated", cv::Point(14, 68), 0.75, kGood, 2);
+    const char *fix = saved ? "fixed" : "fixed on save";
+    int y = 98;
+    snprintf(line, sizeof(line), "Dot found at %d of %d spots", r.found, r.total);
+    text(screen, line, cv::Point(14, y), 0.5, kText, 1);
+    y += 24;
+    snprintf(line, sizeof(line), "Servo plugs: %s", r.swap_axes ? "swapped" : "as expected");
+    text(screen, line, cv::Point(14, y), 0.5, r.swap_axes ? kWarn : kText, 1);
+    if (r.swap_axes) text_right(screen, fix, kWidth - 14, y, 0.5, kWarn, 1);
+    y += 24;
+    snprintf(line, sizeof(line), "Pan: %s, %.1f px per deg", r.reverse_pan ? "runs backwards" : "right way round",
+             r.px_per_deg_x);
+    text(screen, line, cv::Point(14, y), 0.5, r.reverse_pan ? kWarn : kText, 1);
+    if (r.reverse_pan) text_right(screen, fix, kWidth - 14, y, 0.5, kWarn, 1);
+    y += 24;
+    snprintf(line, sizeof(line), "Tilt: %s, %.1f px per deg", r.reverse_tilt ? "runs backwards" : "right way round",
+             r.px_per_deg_y);
+    text(screen, line, cv::Point(14, y), 0.5, r.reverse_tilt ? kWarn : kText, 1);
+    if (r.reverse_tilt) text_right(screen, fix, kWidth - 14, y, 0.5, kWarn, 1);
+    y += 24;
+    if (r.frame.width > 0 && r.frame.height > 0) {
+        snprintf(line, sizeof(line), "Dot at centre: %.0f%% across, %.0f%% down", 100.0f * r.center.x / r.frame.width,
+                 100.0f * r.center.y / r.frame.height);
+        text(screen, line, cv::Point(14, y), 0.5, kText, 1);
+        y += 24;
+    }
+    if (r.false_dot) {
+        text(screen, "Something red showed up with the laser off.", cv::Point(14, y), 0.5, kWarn, 1);
+    }
+    if (saved) {
+        text(screen, "Click or hold: back", cv::Point(14, 300), 0.5, kDim, 1);
+    } else {
+        text(screen, "Click: save    Hold: discard", cv::Point(14, 300), 0.5, kDim, 1);
+        button(screen, kBtnConfirm, "Save", true);
+    }
+}
+
+void Ui::draw_check_servos(cv::Mat &screen) {
+    draw_title_bar(screen, "< Servos", NULL);
+    const float limit = hw_->limit_deg();
+    const float pan = hw_->servo_pan();
+    const float tilt = hw_->servo_tilt();
+
+    // The square spans the travel limit each way, as the camera sees it.
+    cv::rectangle(screen, kServoPad, kPanel, cv::FILLED);
+    const cv::Point mid(kServoPad.x + kServoPad.width / 2, kServoPad.y + kServoPad.height / 2);
+    cv::line(screen, cv::Point(kServoPad.x, mid.y), cv::Point(kServoPad.br().x, mid.y), kDim, 1);
+    cv::line(screen, cv::Point(mid.x, kServoPad.y), cv::Point(mid.x, kServoPad.br().y), kDim, 1);
+    const cv::Point at(mid.x + (int)lround(pan / limit * kServoPad.width * 0.5f),
+                       mid.y + (int)lround(tilt / limit * kServoPad.height * 0.5f));
+    cv::circle(screen, at, 9, kAccent, cv::FILLED, cv::LINE_AA);
+    text(screen, "Touch to point the servos", cv::Point(kServoPad.x, kServoPad.br().y + 20), 0.42, kDim, 1);
+
+    char line[64];
+    const HwCheck::ServoMode mode = hw_->servo_mode();
+    snprintf(line, sizeof(line), "Pan  %+.0f deg", pan);
+    text(screen, line, cv::Point(296, 80), 0.65, mode == HwCheck::SERVO_PAN ? kAccent : kText,
+         mode == HwCheck::SERVO_PAN ? 2 : 1);
+    snprintf(line, sizeof(line), "Tilt %+.0f deg", tilt);
+    text(screen, line, cv::Point(296, 112), 0.65, mode == HwCheck::SERVO_TILT ? kAccent : kText,
+         mode == HwCheck::SERVO_TILT ? 2 : 1);
+    text(screen, mode == HwCheck::SERVO_SWEEP ? "Sweeping both" : (mode == HwCheck::SERVO_PAN ? "Turn: pan" : "Turn: tilt"),
+         cv::Point(296, 146), 0.55, mode == HwCheck::SERVO_SWEEP ? kAccent : kText, 1);
+    text(screen, "+pan: dot right", cv::Point(296, 176), 0.45, kDim, 1);
+    text(screen, "+tilt: dot down", cv::Point(296, 196), 0.45, kDim, 1);
+    text(screen, "Laser off", cv::Point(296, 220), 0.45, kDim, 1);
+    button(screen, kServoMode,
+           mode == HwCheck::SERVO_PAN ? "Tilt" : (mode == HwCheck::SERVO_TILT ? "Sweep" : "Stop"), false);
+    text(screen, "Click: next    Hold: back", cv::Point(14, 300), 0.5, kDim, 1);
+}
+
+void Ui::draw_check_laser(cv::Mat &screen, const cv::Mat &live_view) {
+    draw_title_bar(screen, "< Laser & camera", NULL);
+    const bool on = hw_->laser_on();
+    text(screen, "Laser", cv::Point(14, 84), 0.8, kText, 2);
+    text(screen, on ? "ON" : "off", cv::Point(110, 84), 0.8, on ? kBad : kDim, on ? 2 : 1);
+
+    char line[96];
+    const float seen_on = hw_->seen_while_on();
+    const float seen_off = hw_->seen_while_off();
+    if (seen_on >= 0.0f) snprintf(line, sizeof(line), "Dot seen, laser on: %.0f%%", 100.0f * seen_on);
+    else snprintf(line, sizeof(line), "Dot seen, laser on: -");
+    text(screen, line, cv::Point(14, 118), 0.5, kText, 1);
+    if (seen_off >= 0.0f) snprintf(line, sizeof(line), "Dot seen, laser off: %.0f%%", 100.0f * seen_off);
+    else snprintf(line, sizeof(line), "Dot seen, laser off: -");
+    text(screen, line, cv::Point(14, 142), 0.5, kText, 1);
+
+    std::string verdict;
+    cv::Scalar color = kDim;
+    if (on && seen_on >= 0.0f) {
+        if (seen_on >= 0.8f) { verdict = "The camera sees the dot."; color = kGood; }
+        else if (seen_on >= 0.3f) { verdict = "The camera loses the dot now and then. Try dimmer light or another spot."; color = kWarn; }
+        else { verdict = "The camera can't find the dot. Is the laser on, and pointing where the camera looks?"; color = kBad; }
+    } else if (!on && seen_off > 0.05f) {
+        verdict = "Something red looks like the dot. Move it out of view.";
+        color = kBad;
+    } else if (!on) {
+        verdict = "Click to switch the laser on.";
+    }
+    const int text_w = status_live_picture_ ? 236 : kWidth - 28;
+    const std::vector<std::string> lines = wrap_text(verdict, text_w, 0.5);
+    for (size_t i = 0; i < lines.size() && i < 4; ++i) {
+        text(screen, lines[i], cv::Point(14, 176 + (int)i * 22), 0.5, color, 1);
+    }
+
+    // The camera with the dot it found (left out when the camera is on show
+    // next to the screen).
+    if (status_live_picture_) {
+        const cv::Rect area(264, 46, 208, 156);
+        cv::rectangle(screen, area, kPanel, cv::FILLED);
+        const cv::Rect placed = blit_fit(screen, live_view, area);
+        if (hw_->dot_seen() && placed.width > 0 && !live_view.empty()) {
+            const cv::Point2f d = hw_->dot();
+            const cv::Point c(placed.x + (int)lround(d.x * placed.width / live_view.cols),
+                              placed.y + (int)lround(d.y * placed.height / live_view.rows));
+            cv::circle(screen, c, 10, kGood, 2, cv::LINE_AA);
+        }
+    }
+    snprintf(line, sizeof(line), "Turn: move  (pan %+.0f deg)", hw_->laser_pan());
+    text(screen, line, cv::Point(14, 276), 0.5, kDim, 1);
+    text(screen, "Click: laser on/off    Hold: back", cv::Point(14, 300), 0.5, kDim, 1);
+}
+
+void Ui::draw_check_touch(cv::Mat &screen) {
+    const int taps = hw_->touch_taps();
+    char title[64];
+    if (taps < HwCheck::kTouchTargets) snprintf(title, sizeof(title), "Touch: tap the cross (%d of %d)", taps + 1,
+                                               HwCheck::kTouchTargets);
+    else snprintf(title, sizeof(title), "< Touch");
+    draw_title_bar(screen, title, NULL);
+
+    // Taps so far, as the current orientation places them, joined to their cross.
+    const std::vector<cv::Point> &raw = hw_->touch_raw_taps();
+    for (int i = 0; i < HwCheck::kTouchTargets; ++i) {
+        const cv::Point t = HwCheck::touch_target(i);
+        const bool current = i == taps;
+        if (current || taps >= HwCheck::kTouchTargets || i < taps) {
+            const cv::Scalar c = current ? kAccent : kDim;
+            const int arm = current ? 22 : 12;
+            cv::line(screen, t - cv::Point(arm, 0), t + cv::Point(arm, 0), c, current ? 2 : 1, cv::LINE_AA);
+            cv::line(screen, t - cv::Point(0, arm), t + cv::Point(0, arm), c, current ? 2 : 1, cv::LINE_AA);
+            if (current) cv::circle(screen, t, 12, c, 2, cv::LINE_AA);
+        }
+        if (i < (int)raw.size()) {
+            const cv::Point p = touch_orient(config_->ui.touch_orientation, kWidth, kHeight, raw[i]);
+            cv::line(screen, t, p, kWarn, 1, cv::LINE_AA);
+            cv::circle(screen, p, 5, kWarn, cv::FILLED, cv::LINE_AA);
+        }
+    }
+
+    if (taps < HwCheck::kTouchTargets) {
+        text(screen, "Hold the knob to leave", cv::Point(150, 306), 0.45, kDim, 1);
+        return;
+    }
+
+    float best_err = -1.0f, current_err = -1.0f;
+    const int current = config_->ui.touch_orientation;
+    const int best = hw_->touch_best(current, kWidth, kHeight, &best_err, &current_err);
+    std::string msg;
+    cv::Scalar color = kGood;
+    char buf[160];
+    if (best != current) {
+        const SettingDef *def = settings_find("ui.touch_orientation");
+        snprintf(buf, sizeof(buf), "Touch looks turned. With '%s' the taps are off by %.0f px at most. "
+                 "Click to use it.", def->choices[best], best_err);
+        msg = buf;
+        color = kWarn;
+    } else if (current_err <= 25.0f) {
+        snprintf(buf, sizeof(buf), "Touch lines up: off by %.0f px at most.", current_err);
+        msg = buf;
+    } else {
+        snprintf(buf, sizeof(buf), "Touch is off by up to %.0f px. Calibrate the touchscreen in the "
+                 "operating system.", current_err);
+        msg = buf;
+        color = kWarn;
+    }
+    const cv::Rect box(20, 104, kWidth - 40, 108);
+    cv::rectangle(screen, box, kPanel, cv::FILLED);
+    const std::vector<std::string> lines = wrap_text(msg, box.width - 24, 0.5);
+    for (size_t i = 0; i < lines.size() && i < 4; ++i) {
+        text(screen, lines[i], cv::Point(box.x + 12, box.y + 28 + (int)i * 22), 0.5, color, 1);
+    }
+    button(screen, kBtnCancel, "Again", false);
+    button(screen, kBtnConfirm, best != current ? "Apply" : "Done", true);
+}
+
+void Ui::draw_check_knob(cv::Mat &screen) {
+    draw_title_bar(screen, "< Knob", NULL);
+    text(screen, "Turn the knob both ways and click it.", cv::Point(14, 70), 0.55, kText, 1);
+
+    // The marker follows the knob: right turns move it right.
+    const cv::Rect track(40, 104, kWidth - 80, 8);
+    cv::rectangle(screen, track, kPanel, cv::FILLED);
+    const int x = track.x + (int)lround((hw_->knob_position() + 10) / 20.0 * track.width);
+    cv::circle(screen, cv::Point(x, track.y + 4), 12, kAccent, cv::FILLED, cv::LINE_AA);
+    text(screen, "left", cv::Point(track.x, track.y + 34), 0.45, kDim, 1);
+    text_right(screen, "right", track.br().x, track.y + 34, 0.45, kDim, 1);
+
+    char line[96];
+    snprintf(line, sizeof(line), "Right turns %d    Left turns %d    Clicks %d", hw_->knob_right(), hw_->knob_left(),
+             hw_->knob_clicks());
+    text(screen, line, cv::Point(14, 176), 0.55, kText, 1);
+    const bool all = hw_->knob_right() > 0 && hw_->knob_left() > 0 && hw_->knob_clicks() > 0;
+    text(screen, all ? "Knob works. Hold it to leave: that checks the long press." : "Turn right, turn left and click.",
+         cv::Point(14, 206), 0.5, all ? kGood : kDim, 1);
+    const std::vector<std::string> lines = wrap_text(
+        "Marker moves the wrong way? Turn on Reverse knob in Hardware check (needs a restart).", kWidth - 28, 0.45);
+    for (size_t i = 0; i < lines.size() && i < 2; ++i) {
+        text(screen, lines[i], cv::Point(14, 244 + (int)i * 20), 0.45, kDim, 1);
+    }
+    text(screen, "Hold: back", cv::Point(14, 300), 0.5, kDim, 1);
 }
