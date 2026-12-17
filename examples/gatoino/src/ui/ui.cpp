@@ -1261,12 +1261,19 @@ void Ui::save_calibration() {
     setting_set(config_, settings_find("calibration.y_per_deg"), r.px_per_deg_y / r.frame.height);
     setting_set(config_, settings_find("calibration.center_x"), r.center.x / r.frame.width);
     setting_set(config_, settings_find("calibration.center_y"), r.center.y / r.frame.height);
-    hw_->set_calibration_saved();
-    if (config_->settings_path == NULL) show_toast("Applied (no settings file)", now_sec_);
-    else if (settings_save(config_, config_->settings_path) == 0) show_toast("Calibration saved", now_sec_);
-    else show_toast("Save failed", now_sec_);
-    fprintf(stderr, "Hardware check: calibration saved (reverse_pan=%d reverse_tilt=%d swap=%d)\n",
-            config_->servo.reverse_pan, config_->servo.reverse_tilt, config_->servo.swap_axes);
+    // A failed save stays unsaved, so the next click tries again.
+    if (config_->settings_path == NULL) {
+        hw_->set_calibration_saved();
+        show_toast("Applied (no settings file)", now_sec_);
+    } else if (settings_save(config_, config_->settings_path) == 0) {
+        hw_->set_calibration_saved();
+        show_toast("Calibration saved", now_sec_);
+    } else {
+        show_toast("Save failed, click to try again", now_sec_);
+    }
+    fprintf(stderr, "Hardware check: calibration applied, %s (reverse_pan=%d reverse_tilt=%d swap=%d)\n",
+            hw_->calibration_saved() ? "saved" : "NOT saved", config_->servo.reverse_pan,
+            config_->servo.reverse_tilt, config_->servo.swap_axes);
 }
 
 void Ui::check_click() {
@@ -1521,9 +1528,15 @@ void Ui::draw_check_laser(cv::Mat &screen, const cv::Mat &live_view) {
 
     std::string verdict;
     cv::Scalar color = kDim;
-    if (on && seen_on >= 0.0f) {
-        if (seen_on >= 0.8f) { verdict = "The camera sees the dot."; color = kGood; }
-        else if (seen_on >= 0.3f) { verdict = "The camera loses the dot now and then. Try dimmer light or another spot."; color = kWarn; }
+    // The laser flickers at the brightness setting, so expect the dot in
+    // about that share of frames.
+    const float duty = config_->laser.brightness_percent / 100.0f;
+    if (on && config_->laser.brightness_percent == 0) {
+        verdict = "Laser brightness is 0%, so the laser never lights. Raise it in Settings > Laser.";
+        color = kBad;
+    } else if (on && seen_on >= 0.0f) {
+        if (seen_on >= 0.8f * duty) { verdict = "The camera sees the dot."; color = kGood; }
+        else if (seen_on >= 0.3f * duty) { verdict = "The camera loses the dot now and then. Try dimmer light or another spot."; color = kWarn; }
         else { verdict = "The camera can't find the dot. Is the laser on, and pointing where the camera looks?"; color = kBad; }
     } else if (!on && seen_off > 0.05f) {
         verdict = "Something red looks like the dot. Move it out of view.";

@@ -244,7 +244,9 @@ int run_control_loop(GatoinoConfig *config,
             const HwOutput out = hw_check.tick(now_sec, frame.size(), seen, person_in_view);
             if (out.raw) actuators.set_angles(out.pan_deg, out.tilt_deg);
             else send_angles(actuators, config, out.pan_deg, out.tilt_deg);
-            actuators.set_laser(out.laser);
+            // Same brightness as play, so the tests see the dot as play will.
+            actuators.set_laser(out.laser && laser_pwm_on_ticks > 0 && laser_pwm_tick < laser_pwm_on_ticks);
+            laser_pwm_tick = (laser_pwm_tick + 1) % config->laser.pwm_cycle_ticks;
 
             const Yolov5CatTrackInfo no_cat = Yolov5CatTrackInfo();
             DebugViewInfo view = {scene_ptr, &no_cat, seen.detected, seen.center,
