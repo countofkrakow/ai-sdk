@@ -8,10 +8,12 @@
  * Each tick the behaviour's target is checked against the zones before the
  * servos move:
  *   - a target inside a zone is moved to the nearest point outside it;
- *   - if the straight path from the dot to the target crosses a zone, the dot
- *     is sent to a corner of that zone first, so it goes around, not across;
+ *   - if the straight path from the dot to the target crosses zones, the dot
+ *     takes the shortest way around them, corner to corner, not across;
  *   - if the dot is inside a zone (the cat or person moved onto it) it heads
- *     straight out, and while it is on the box itself the laser is off.
+ *     straight out, on the side that leads to the target (the nearest side
+ *     unless another is clearly quicker), without crossing a box; while it
+ *     is on or right next to the box itself the laser is off.
  *
  * Where the dot is comes from the camera when it can see it and is
  * dead-reckoned from the servo angles otherwise (laser off, dot hidden), using
@@ -100,11 +102,20 @@ struct KeepOutPlan {
     bool on_person;       // the dot is on a person's detected box
     bool near_box;        // the dot is within the blanking buffer around a box
     bool adjusted;        // the target was moved out of a zone or routed around one
-    bool rerouted;        // heading for a corner to get around a zone
+    bool rerouted;        // heading for a corner to get around zones
 };
 
+// The part of the frame the servos can put the dot on: from where the dot is,
+// the angle left before each limit at the learned pixels per degree. Rough
+// far from the dot but close near it, where it matters. pan/tilt as for
+// update_dot_estimate.
+cv::Rect2f dot_reach(const DotEstimate *estimate, float pan_deg, float tilt_deg, float limit_deg, int frame_w,
+                     int frame_h);
+
+// reach: where the dot can go (dot_reach); targets moved out of zones and
+// detour corners stay inside it.
 KeepOutPlan plan_keep_out(const KeepOutZones *zones, const cv::Point2f &dot, const cv::Point2f &desired,
-                          int frame_w, int frame_h);
+                          const cv::Rect2f &reach);
 
 // True when p is inside any zone's padded box.
 bool keep_out_contains(const KeepOutZones *zones, const cv::Point2f &p);

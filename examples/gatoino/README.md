@@ -78,6 +78,11 @@ or the `<` corner) hands control back straight away.
   yellow and the chip reads "Keeping off cat/person").
 - Aiming uses the same closed loop as play: the servos step until the dot
   the camera sees sits on the touch point.
+- If the cat is in the way, or on the dot when you aim elsewhere, the dot
+  leaves on the side facing your aim point and takes the shortest way
+  around (see below), so it keeps up with your finger.
+- In the simulators you can also aim from the camera view: click or drag
+  anywhere that is not the cat.
 - Time spent aiming by hand during a game shows as "By hand" in the game's
   mode mix.
 
@@ -143,10 +148,18 @@ Keep-out margin, 24 px), is a keep-out zone (thin yellow boxes in the debug
 view). Before the servos move, each target goes through a planner:
 
 - a target inside a zone moves to the nearest point outside it;
-- if the straight path to the target crosses a zone, the dot first goes to
-  a corner of that zone, so it travels around the cat or person, not over;
+- if the straight path to the target crosses zones, the dot takes the
+  shortest way around them, corner to corner, so it travels around the cat
+  or person, not over;
 - if a cat or person moves onto the dot, the laser switches off while the
-  dot is on their box and the dot heads straight out of the zone;
+  dot is on or right next to their box, and the dot heads straight out of
+  the zone on the side that leads to the target (the nearest side unless
+  another is clearly quicker), never across the box, aiming a little past
+  the edge so a following cat does not keep it inside;
+- detour corners and moved targets stay where the servos can reach, worked
+  out from the dot's position, the servo limits and the learned
+  pixels-per-degree mapping, so the dot is not sent past the end of its
+  travel;
 - person boxes from the last second all count, so a waving arm or a
   swaying person does not open a gap.
 
@@ -214,6 +227,7 @@ or build it with Visual Studio; see [windows/README.md](windows/README.md).
 | `w` | person waves (wake gesture) |
 | `x` | stall the camera (deadman) |
 | drag the cat | move it by hand |
+| click or drag elsewhere on the camera view | aim the laser (opens the live view, like touching it) |
 | click or drag on the screen panel | touch (drag on the live view to aim the laser) |
 | `q` or close the window | quit |
 
@@ -231,6 +245,46 @@ catches, to compare with the game stats, and `dot_on_cat_frames` /
 `dot_on_person_frames`: frames where the lit dot was on the cat's or the
 person's true box.
 
+## Browser build
+
+The simulator also runs in a web browser: `make web` compiles the same
+control loop, UI and simulated room to WebAssembly with Emscripten. The page
+(`src/web/index.html`) shows the camera view and the toy's screen side by
+side, or stacked on a phone, with on-screen knob and room buttons. It takes
+the same keys as the desktop simulator except `x` and `q`, the same mouse
+controls (click the camera view to aim, drag the cat), and the mouse
+wheel over the screen turns the knob. Settings and game history are kept in
+the browser's IndexedDB. A web page has no threads without special server
+headers, so `src/web/inference_worker_web.cpp` replaces the detector thread
+with one that runs the fake detector on the main thread and holds each result
+back by the NPU's inference time.
+
+One-time setup (OpenCV core and imgproc built for wasm, about 5 minutes):
+
+```shell
+git clone https://github.com/emscripten-core/emsdk.git
+emsdk/emsdk install latest && emsdk/emsdk activate latest
+source emsdk/emsdk_env.sh
+git clone --depth 1 --branch 4.14.0 https://github.com/opencv/opencv.git
+emcmake cmake -S opencv -B opencv-wasm-build -G Ninja -DCMAKE_BUILD_TYPE=Release \
+  -DCMAKE_INSTALL_PREFIX=$HOME/opencv-wasm -DBUILD_LIST=core,imgproc -DBUILD_SHARED_LIBS=OFF \
+  -DCV_ENABLE_INTRINSICS=OFF -DCPU_BASELINE= -DCPU_DISPATCH= -DWITH_PTHREADS_PF=OFF \
+  -DWITH_IPP=OFF -DWITH_ITT=OFF -DWITH_OPENCL=OFF -DBUILD_ZLIB=ON \
+  -DBUILD_TESTS=OFF -DBUILD_PERF_TESTS=OFF -DBUILD_opencv_apps=OFF
+cmake --build opencv-wasm-build && cmake --install opencv-wasm-build
+```
+
+Then, from this folder:
+
+```shell
+make web                      # OPENCV_WASM=<prefix> if not $HOME/opencv-wasm
+python3 -m http.server -d web-build 8000   # open http://localhost:8000
+```
+
+`web-build/` holds `index.html`, `gatoino.js`, `gatoino.wasm`, and
+`catalogue.json` with the `listing/` art: the package that is published on
+PlayDrop.
+
 ## Source layout
 
 | Path | What it does |
@@ -240,6 +294,7 @@ person's true box.
 | `src/app/ports.h` | `FrameSource`, `Actuators`, `Frontend`: the loop's only links to the outside world |
 | `src/ui/input.h` | Device-independent input events (knob and touch) |
 | `src/sim/` | Desktop simulator: simulated room, fake detector, keyboard/mouse frontend |
+| `src/web/` | Browser build of the simulator: page, wasm entry point, threadless inference worker, PlayDrop listing |
 | `src/ui/ui.{h,cpp}` | 480x320 UI: status, live view, Prusa-style menus, value editor, game summary and history, touch |
 | `src/settings.{h,cpp}` | Table of user-facing settings; menu binding and the settings file |
 | `src/stats/game_stats.{h,cpp}` | Game tracker: when a game starts and ends, catches, pounces, mode mix |

@@ -323,7 +323,9 @@ int run_control_loop(GatoinoConfig *config,
                              now_sec, config->laser.keep_out_margin_px);
         KeepOutPlan keep_out = {target_point, false, false, false, false, false, false};
         if (steering) {
-            keep_out = plan_keep_out(&zones, current_laser, target_point, frame.cols, frame.rows);
+            const cv::Rect2f reach = dot_reach(&behavior.dot, servo_state.pan_deg, servo_state.tilt_deg,
+                                               config->servo.limit_deg, frame.cols, frame.rows);
+            keep_out = plan_keep_out(&zones, current_laser, target_point, reach);
             target_point = keep_out.target;
             if (keep_out.blank) speed_factor = fmaxf(speed_factor, kEscapeSpeedFactor);
             if (manual && (keep_out.adjusted || keep_out.blank)) algo_name = "manual_avoid";

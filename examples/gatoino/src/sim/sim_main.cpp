@@ -58,14 +58,16 @@ static cv::Mat compose(const cv::Mat &debug_view, const cv::Mat &screen) {
 static const char *kHelp =
     "Keys: a/d or arrows = turn knob, Enter/space = click, Esc/b/Backspace = long press (back)\n"
     "      c = cat in/out, p = person in/out, w = person waves, x = stall camera, q or close window = quit\n"
-    "Mouse: drag the cat in the camera view; click/tap on the screen panel (right) = touch.\n";
+    "Mouse: in the camera view (left) drag the cat to move it, or click/drag anywhere else to aim the laser;\n"
+    "       click/tap on the screen panel (right) = touch.\n";
 
 // Interactive window: shows the debug view, maps keys to knob events and sim
-// controls, and lets the mouse drag the cat.
+// controls, and lets the mouse drag the cat or aim the laser in the camera view.
 class DesktopFrontend : public Frontend {
 public:
     explicit DesktopFrontend(SimWorld *world)
-        : world_(world), dragging_(false), touching_(false), window_seen_(false), debug_width_(640) {
+        : world_(world), dragging_(false), aiming_(false), touching_(false), window_seen_(false),
+          debug_width_(640) {
         cv::namedWindow(kWindow, cv::WINDOW_AUTOSIZE);
         cv::setMouseCallback(kWindow, &DesktopFrontend::on_mouse, this);
     }
@@ -134,6 +136,18 @@ private:
         (void)flags;
         DesktopFrontend *self = (DesktopFrontend *)userdata;
 
+        // Aiming from the camera view: follows the mouse until the button is
+        // let go, even past the edge (the UI clamps to the frame).
+        if (self->aiming_) {
+            if (event == cv::EVENT_MOUSEMOVE) {
+                self->push(INPUT_AIM_MOVE, 0, x, y);
+            } else if (event == cv::EVENT_LBUTTONUP) {
+                self->aiming_ = false;
+                self->push(INPUT_AIM_UP, 0, x, y);
+            }
+            return;
+        }
+
         // Right-hand panel: the hat's touchscreen.
         if (x >= self->debug_width_ || self->touching_) {
             const int sx = (int)((x - self->debug_width_) / kScreenScale);
@@ -150,10 +164,14 @@ private:
             return;
         }
 
+        // Camera view: a press on the cat grabs it, anywhere else aims the laser.
         if (event == cv::EVENT_LBUTTONDOWN) {
             const SimTruth t = self->world_->truth();
             if (t.cat_visible && t.cat.contains(cv::Point2f((float)x, (float)y))) {
                 self->dragging_ = true;
+            } else {
+                self->aiming_ = true;
+                self->push(INPUT_AIM_DOWN, 0, x, y);
             }
         } else if (event == cv::EVENT_MOUSEMOVE && self->dragging_) {
             self->world_->drag_cat_to((float)x, (float)y);
@@ -165,6 +183,7 @@ private:
 
     SimWorld *world_;
     bool dragging_;
+    bool aiming_;
     bool touching_;
     bool window_seen_;
     int debug_width_;
