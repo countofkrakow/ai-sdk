@@ -12,13 +12,14 @@
  * target -> servo step -> laser, plus the camera deadman. Shared by the
  * device build and the desktop simulator. Also runs the on-device UI, which
  * edits *config live. Returns when *stop_requested is set or the frontend
- * asks to quit.
+ * asks to quit. clips, if given, offers Main menu > Record a clip.
  */
 int run_control_loop(GatoinoConfig *config,
                      FrameSource &frames,
                      InferenceWorker *worker,
                      Actuators &actuators,
                      Frontend &frontend,
-                     volatile sig_atomic_t *stop_requested);
+                     volatile sig_atomic_t *stop_requested,
+                     ClipSink *clips = NULL);
 
 #endif

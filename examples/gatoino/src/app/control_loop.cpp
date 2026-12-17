@@ -6,6 +6,8 @@
 #include <time.h>
 #include <unistd.h>
 
+#include <utility>
+
 #include <opencv2/imgproc.hpp>
 
 #include "app/hw_check.h"
@@ -121,7 +123,8 @@ int run_control_loop(GatoinoConfig *config,
                      InferenceWorker *worker,
                      Actuators &actuators,
                      Frontend &frontend,
-                     volatile sig_atomic_t *stop_requested) {
+                     volatile sig_atomic_t *stop_requested,
+                     ClipSink *clips) {
     // The UI edits *config in place on this thread, so values are re-read
     // every tick rather than cached.
     const LoopConfig *loop = &config->loop;
@@ -134,6 +137,7 @@ int run_control_loop(GatoinoConfig *config,
     ui.set_status_live_picture(!frontend.shows_camera());
     HwCheck hw_check(config);
     ui.set_hw_check(&hw_check);
+    ui.set_clips(clips);
     bool was_checking = false;
     cv::Mat last_debug_view(480, 640, CV_8UC3, cv::Scalar(0, 0, 0));
 
@@ -240,13 +244,26 @@ int run_control_loop(GatoinoConfig *config,
                 (now_sec - snapshot.scene_time_sec) <= kKeepOutSceneSec;
             const Yolov5SceneDetections *scene_ptr = scene_recent ? &snapshot.scene : NULL;
             const bool person_in_view = scene_ptr != NULL && scene_ptr->person_count > 0;
-            const LaserDotObservation seen = detect_laser_dot(frame);
+            const LaserDotObservation seen = detect_laser_dot(frame, config->dot);
             const HwOutput out = hw_check.tick(now_sec, frame.size(), seen, person_in_view);
             if (out.raw) actuators.set_angles(out.pan_deg, out.tilt_deg);
             else send_angles(actuators, config, out.pan_deg, out.tilt_deg);
             // Same brightness as play, so the tests see the dot as play will.
             actuators.set_laser(out.laser && laser_pwm_on_ticks > 0 && laser_pwm_tick < laser_pwm_on_ticks);
             laser_pwm_tick = (laser_pwm_tick + 1) % config->laser.pwm_cycle_ticks;
+            if (clips != NULL && clips->recording()) {
+                // Calibrate aim makes good tuning footage: the laser on and
+                // off at known spots. Clips keep the aim in camera terms, so
+                // channels driven raw are turned back through the wiring fixes.
+                float pan = out.pan_deg, tilt = out.tilt_deg;
+                if (out.raw) {
+                    if (config->servo.swap_axes) std::swap(pan, tilt);
+                    if (config->servo.reverse_pan) pan = -pan;
+                    if (config->servo.reverse_tilt) tilt = -tilt;
+                }
+                const ClipTick tick = {now_sec, pan, tilt, out.laser, "CHECK", &seen, scene_ptr};
+                clips->add(frame, tick);
+            }
 
             const Yolov5CatTrackInfo no_cat = Yolov5CatTrackInfo();
             DebugViewInfo view = {scene_ptr, &no_cat, seen.detected, seen.center,
@@ -309,7 +326,7 @@ int run_control_loop(GatoinoConfig *config,
             init_bait_state(&behavior.bait, &config->bait);
         }
 
-        LaserDotObservation raw_laser = detect_laser_dot(frame);
+        LaserDotObservation raw_laser = detect_laser_dot(frame, config->dot);
         LaserDotObservation stable_laser = stabilize_laser_observation(&behavior.laser_track, raw_laser);
         // Where the dot is: seen this frame, or dead-reckoned from the servo
         // angles since the last sighting (a held observation is stale once
@@ -406,6 +423,12 @@ int run_control_loop(GatoinoConfig *config,
             (laser_pwm_tick < laser_pwm_on_ticks);
         actuators.set_laser(laser_on_this_tick);
         laser_pwm_tick = (laser_pwm_tick + 1) % config->laser.pwm_cycle_ticks;
+
+        if (clips != NULL && clips->recording()) {
+            const ClipTick tick = {now_sec, servo_state.pan_deg, servo_state.tilt_deg, laser_enabled,
+                                   supervisor_state_name(supervisor.state), &raw_laser, scene_ptr};
+            clips->add(frame, tick);
+        }
 
         // ---- play statistics
         GameTick game_tick;

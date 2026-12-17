@@ -92,6 +92,35 @@ const SettingDef kSettings[] = {
      1, 30, 1, 0, "frames", NULL, false,
      "While waking or cooling down, look every Nth frame."},
 
+    {"dot.min_saturation", "Dot finder", "Min colour depth", SETTING_INT, CFG(dot.min_saturation),
+     0, 255, 5, 0, "", NULL, false,
+     "How deep a red counts as the dot. Lower finds a pale dot; higher ignores washed-out reds."},
+    {"dot.min_brightness", "Dot finder", "Min brightness", SETTING_INT, CFG(dot.min_brightness),
+     0, 255, 5, 0, "", NULL, false,
+     "How bright a red counts as the dot. Higher ignores red things that aren't lit by the laser."},
+    {"dot.hue_width", "Dot finder", "Hue range", SETTING_INT, CFG(dot.hue_width),
+     1, 40, 1, 0, "", NULL, false,
+     "How far from pure red the colour may drift. Wider finds orange or pink dots, and more false ones."},
+    {"dot.min_area", "Dot finder", "Min size", SETTING_FLOAT, CFG(dot.min_area),
+     1, 100, 1, 0, "px", NULL, false,
+     "Smallest blob that counts as the dot, in square pixels."},
+    {"dot.max_area", "Dot finder", "Max size", SETTING_FLOAT, CFG(dot.max_area),
+     10, 3000, 10, 0, "px", NULL, false,
+     "Largest blob that counts as the dot, in square pixels. Lower ignores big red things."},
+    {"dot.min_roundness", "Dot finder", "Min roundness", SETTING_FLOAT, CFG(dot.min_roundness),
+     0, 0.95, 0.05, 2, "", NULL, false,
+     "How round the blob must be, 1 = a perfect circle. A dot smeared by fast moves is less round."},
+    {"dot.min_redness", "Dot finder", "Min redness", SETTING_FLOAT, CFG(dot.min_redness),
+     0, 200, 5, 0, "", NULL, false,
+     "How much red must beat green and blue at the blob's centre. Higher ignores white glare."},
+
+    {"clip.seconds", "Clips", "Clip length", SETTING_DOUBLE, CFG(clip.seconds),
+     10, 300, 10, 0, "s", NULL, false,
+     "How long Record a clip records before it stops by itself."},
+    {"clip.keep", "Clips", "Clips kept", SETTING_INT, CFG(clip.keep),
+     1, 50, 1, 0, "", NULL, false,
+     "How many clips stay on the toy. Recording one more deletes the oldest."},
+
     {"bait.orbit_speed", "Bait", "Orbit speed", SETTING_FLOAT, CFG(bait.orbit_speed),
      0.2, 10, 0.1, 1, "rad/s", NULL, false,
      "How fast the lure circles where the cat was last seen, in radians a second."},
@@ -204,7 +233,7 @@ const SettingDef kSettings[] = {
 #undef CFG
 
 const char *const kGroups[] = {
-    "Laser", "Motion", "Timing", "Detection", "Bait", "Knob", "Screen",
+    "Laser", "Motion", "Timing", "Detection", "Dot finder", "Bait", "Knob", "Screen", "Clips",
 };
 
 // Submenus of Main menu > Game modes (whose own rows are group "Game modes").
@@ -263,7 +292,9 @@ const char *settings_group_help(const char *group) {
         {"Motion", "How fast and how far the laser moves."},
         {"Timing", "When play starts, stops and cools down."},
         {"Detection", "How sure the camera must be before reacting."},
+        {"Dot finder", "How the camera tells the laser dot from other red things. Tune on a recorded clip."},
         {"Bait", "The lure used when the cat wanders off."},
+        {"Clips", "How long Record a clip records, and how many clips stay on the toy."},
         {"Knob", "Scroll direction and long-press time."},
         {"Screen", "Menu timeout and the game summary."},
         {"Circling", "The dot orbits the cat. On/off, speed and size."},
