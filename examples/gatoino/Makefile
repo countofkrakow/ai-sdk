@@ -17,6 +17,7 @@ LIBS    += -L $(INSTALL_PREFIX)/usr/lib -L $(INSTALL_PREFIX)/usr/lib/aarch64-lin
 COMMON_SRCS = \
 	src/app/control_loop.cpp \
 	src/app/hw_check.cpp \
+	src/app/play_clock.cpp \
 	src/config.cpp \
 	src/settings.cpp \
 	src/vision/inference_worker.cpp \
@@ -25,6 +26,7 @@ COMMON_SRCS = \
 	src/behavior/play_algorithms.cpp \
 	src/behavior/servo_tracking.cpp \
 	src/behavior/bait.cpp \
+	src/behavior/finale.cpp \
 	src/behavior/keep_out.cpp \
 	src/behavior/random_scan.cpp \
 	src/behavior/speed_profile.cpp \

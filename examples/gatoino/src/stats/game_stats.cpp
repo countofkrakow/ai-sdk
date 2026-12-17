@@ -217,6 +217,8 @@ const char *game_end_reason_label(GameEndReason reason) {
         case GAME_END_PLAY_OFF: return "Play turned off";
         case GAME_END_CAMERA_LOST: return "Camera lost";
         case GAME_END_STOPPED: return "Stopped";
+        case GAME_END_CAUGHT: return "Caught the dot";
+        case GAME_END_TIME_UP: return "Time's up";
         default: return "?";
     }
 }

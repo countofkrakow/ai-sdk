@@ -7,6 +7,7 @@
 #include <opencv2/core.hpp>
 
 #include "app/hw_check.h"
+#include "app/play_clock.h"
 #include "app/ports.h"
 #include "config.h"
 #include "settings.h"
@@ -76,6 +77,9 @@ public:
     // Saves clips for Main menu > Record a clip; without it that row and
     // Settings > Clips are left out.
     void set_clips(ClipSink *clips);
+    // Settings > Play time: the status screen says when the toy rests and how
+    // long the game runs.
+    void set_play_clock(const PlayClock *clock) { play_clock_ = clock; }
     // Main menu > Hardware check, or one of its tests, is open: play pauses
     // so the toy holds still while someone works on it.
     bool in_hardware_check() const;
@@ -172,6 +176,7 @@ private:
     int hw_menu_;
     HwCheck *hw_;
     ClipSink *clips_;
+    const PlayClock *play_clock_;
     bool was_recording_;
     int settings_menu_;
     std::vector<Menu> menus_;

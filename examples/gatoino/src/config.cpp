@@ -101,6 +101,13 @@ void config_set_defaults(GatoinoConfig *config) {
     config->encoder.long_press_ms = 800;
 
     config->play.mode = PLAY_MODE_AUTO;
+    config->play.game_minutes = 10.0;
+    config->play.catch_wait_sec = 8.0;
+    config->play.rest_minutes = 20.0;
+    config->play.daily_minutes = 0.0;
+    config->play.hours = PLAY_HOURS_ANY;
+    config->play.start_hour = 8;
+    config->play.end_hour = 22;
 
     GameConfig *game = &config->game;
     game->mode = GAME_MODE_AUTO;

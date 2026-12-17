@@ -14,7 +14,7 @@ const char *const kActivityKeys[GAME_ACTIVITY_COUNT] = {
     "dodge_sec",
 };
 const char *const kEndKeys[GAME_END_REASON_COUNT] = {
-    "cat_left", "play_off", "camera_lost", "stopped",
+    "cat_left", "play_off", "camera_lost", "stopped", "caught", "time_up",
 };
 const char *const kModeEngagementKeys[GAME_CHASE_MODE_COUNT] = {
     "circling_engagement", "stare_dart_engagement", "zigzag_engagement",

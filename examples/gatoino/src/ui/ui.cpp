@@ -141,6 +141,7 @@ Ui::Ui(GatoinoConfig *config, GameHistory *history, double now_sec)
       hw_menu_(-1),
       hw_(NULL),
       clips_(NULL),
+      play_clock_(NULL),
       was_recording_(false),
       settings_menu_(-1),
       last_input_sec_(now_sec),
@@ -837,6 +838,11 @@ const char *Ui::activity_label(const UiStatus &s) {
     if (strcmp(a, "wake_scan") == 0) return "Looking around";
     if (strcmp(a, "manual") == 0) return "Aiming by hand";
     if (strcmp(a, "manual_avoid") == 0) return "Keeping off cat/person";
+    if (strcmp(a, "catch_settle") == 0 || strcmp(a, "catch_wait") == 0) return "Ending with a catch";
+    if (strcmp(a, "caught") == 0) return "Caught it!";
+    if (strcmp(a, "resting") == 0) return "Resting";
+    if (strcmp(a, "day_done") == 0) return "Done for today";
+    if (strcmp(a, "off_hours") == 0) return "Outside play hours";
     const char *st = s.state ? s.state : "";
     if (strcmp(st, "IDLE") == 0) return "Waiting for a cat";
     if (strcmp(st, "DETECT") == 0) return "Something moved...";
@@ -959,7 +965,15 @@ void Ui::draw_status(cv::Mat &screen, const UiStatus &s, const cv::Mat &live_vie
     draw_title_bar(screen, "Gatoino", &s);
 
     const cv::Scalar activity_color = s.deadman ? kBad : (!s.play_enabled ? kWarn : kAccent);
-    text(screen, activity_label(s), cv::Point(14, 76), 0.95, activity_color, 2);
+    // Resting, done for today or outside play hours: say until when.
+    std::string label = activity_label(s);
+    const char *a = s.activity ? s.activity : "";
+    if (play_clock_ != NULL && !s.deadman && s.play_enabled &&
+        (strcmp(a, "resting") == 0 || strcmp(a, "day_done") == 0 || strcmp(a, "off_hours") == 0)) {
+        const std::string why = play_clock_->gate_text(time(NULL));
+        if (!why.empty()) label = why;
+    }
+    text(screen, label, cv::Point(14, 76), 0.95, activity_color, 2);
 
     // Which game mode setting is in force (Main menu > Game modes).
     char line[96];
@@ -994,7 +1008,13 @@ void Ui::draw_game_lines(cv::Mat &screen, const UiStatus &s, int y) {
     char line[96];
     if (s.game != NULL) {
         format_game_duration(s.game->play_sec, dur, sizeof(dur));
-        snprintf(line, sizeof(line), "Game %s", dur);
+        if (config_->play.game_minutes > 0.0) {
+            char len[16];
+            format_game_duration(config_->play.game_minutes * 60.0, len, sizeof(len));
+            snprintf(line, sizeof(line), "Game %s of %s", dur, len);
+        } else {
+            snprintf(line, sizeof(line), "Game %s", dur);
+        }
         text(screen, line, cv::Point(14, y), 0.6, kAccent, 2);
         snprintf(line, sizeof(line), "Catches %d  Pounces %d", s.game->catches, s.game->pounces);
         text(screen, line, cv::Point(14, y + 28), 0.55, kText, 1);

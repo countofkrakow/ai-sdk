@@ -121,6 +121,19 @@ enum PlayMode {
 
 struct PlayConfig {
     int mode;                             // PlayMode
+    // Play time (Settings > Play time): how long and when the toy plays.
+    double game_minutes;                  // a game ends with a catch after this; 0 = no limit
+    double catch_wait_sec;                // how long the dot waits by the cat for the pounce
+    double rest_minutes;                  // no new game this long after one ends with a catch
+    double daily_minutes;                 // most play in a day; 0 = no limit
+    int hours;                            // PlayHours
+    int start_hour;                       // 0..23, local time
+    int end_hour;                         // 0..23; before start_hour = past midnight
+};
+
+enum PlayHours {
+    PLAY_HOURS_ANY = 0,
+    PLAY_HOURS_SET = 1,                   // only from start_hour to end_hour
 };
 
 enum GameModeSelect {

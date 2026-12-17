@@ -33,8 +33,9 @@ half of the simulator window.
   the cat", "Waiting for a cat", ...), the supervisor state, cats/people in
   view, laser on/off and a live thumbnail. Under the activity it says which
   game mode is set ("Game mode: Auto (rotate)" or "Game mode: Zig-zag
-  (fixed)"). During a game it shows the play time, catches and pounces so
-  far; between games, the last game.
+  (fixed)"). During a game it shows the play time (out of the Game length),
+  catches and pounces so far; between games, the last game. While the toy
+  rests it says until when (see Play time).
 - **Live view**: the camera with cat/person boxes, the laser dot and the target.
   Touch the picture to aim the laser (see below); the `<` corner goes back.
 - **Knob, Prusa style**: on the status screen click opens the menu and
@@ -53,9 +54,9 @@ half of the simulator window.
   value. Descriptions live in the settings table next to each setting.
 
 Main menu: Status screen, Live view, Game modes, Play (Auto / Off), Laser
-brightness, Game history, Settings (Laser, Motion, Timing, Detection, Dot
-finder, Bait, Knob, Screen, Clips, Restore defaults), Hardware check, Info,
-Record a clip.
+brightness, Game history, Settings (Laser, Motion, Play time, Timing,
+Detection, Dot finder, Bait, Knob, Screen, Clips, Restore defaults),
+Hardware check, Info, Record a clip.
 
 Settings are saved on every change to `/etc/gatoino/settings.conf`
 (`--config FILE` to move it, `--config none` to disable), one
@@ -217,6 +218,46 @@ speed up and slow down with it, dodges never go below 1.4x the average, and
 the speed shows in the log line (`speed=`). All timing uses the measured
 loop time, so the play speed does not depend on how fast the loop runs.
 
+## Play time: ending with a catch, rests and a daily limit
+
+Settings > Play time decides how long the toy plays and when, so the cat
+gets a few short games a day that each end with a win, rather than one long
+chase whenever it walks past.
+
+| Setting | Default | What it does |
+|---|---|---|
+| Game length | 10 min | After this much play the game ends with a catch (below). No limit = never |
+| Catch wait | 8 s | How long the dot holds still by the cat for the pounce |
+| Rest between games | 20 min | After a game ends that way, no new game starts for this long, even with the cat in view |
+| Daily limit | No limit | Most play per calendar day; when it is used up the game ends with a catch and the toy rests until midnight |
+| Play hours | Any time | Or Set hours: play only from Start at (8:00) to Stop at (22:00), local time; earlier Stop at runs past midnight. A game running at Stop at ends with a catch |
+
+**The catch.** Instead of the dot vanishing mid-chase, it slows to a creep
+and settles on the floor beside the cat's paws or in front of it (the side
+nearest the dot, never above it), just outside the keep-out margin, then
+holds still with a small twitch every 1.6 s. When the cat moves onto it
+(its box comes within half the margin of the dot) the laser goes off at
+once: the cat caught it, the game ends "Caught the dot" and the catch
+counts in the stats. If the cat doesn't go for it within Catch wait, the
+laser goes off anyway and the game ends "Time's up". The dot still never
+goes onto the cat: the spot is outside the keep-out zone, and the catch is
+the cat moving onto a dot that stays put. A game that runs out while there
+is no cat to chase (luring, cooling down) just ends, "Time's up".
+
+While the toy rests the status screen says so ("Resting until 14:20",
+"Done for today", "Plays from 8:00"), the laser stays off and the servos
+centre. Aiming by touch still works. Today's play and the rest after the last
+game are worked out from the game history at startup, so a restart doesn't
+reset them; they use the board's clock, so it needs the right time (NTP).
+
+In the simulator (`play.game_minutes = 0.5`, `play.rest_minutes = 1`) the
+game ended at 0:30 of play, the dot settled beside the cat, the cat turned
+and got it a second later, and the game ended "Caught the dot"; the toy then
+rested for the minute with the cat in view and started a new game after it.
+With a 5 min daily limit and 4:50 already played today, the next game ended
+with the catch once the limit was reached; with play hours that excluded
+the current hour, no game started.
+
 ## Keeping the laser off cats and people
 
 Every detected cat and person box, grown by a margin (Settings > Laser >
@@ -253,8 +294,8 @@ The simulator counts these frames (see below).
 ## Game stats
 
 A game starts when the toy enters play and ends when it goes back to sleep
-(cat gone, room empty), when play is switched off, when the camera is lost
-or when the app stops. Short cool-downs inside a game do not end it, and
+(cat gone, room empty), when Play time ends it, when play is switched off,
+when the camera is lost or when the app stops. Short cool-downs inside a game do not end it, and
 games with under 5 s of play are not kept. For each game it records:
 
 | Stat | Meaning |
@@ -266,7 +307,7 @@ games with under 5 s of play are not kept. For each game it records:
 | Engagement | how much the cat moved (toward the dot counting double), averaged over chase time; also per chase mode |
 | Laser on | time the laser was enabled |
 | Mode mix | time in each mode: circling, stare & dart, zig-zag, pause, dodge, bait, waiting, by hand |
-| Ended | cat left, play turned off, camera lost, stopped |
+| Ended | cat left, caught the dot, time's up, play turned off, camera lost, stopped |
 
 Main menu > Game history lists today's total and the last 100 games (newest
 first). Click one for its summary; turn the knob there to step through older
@@ -384,6 +425,7 @@ PlayDrop.
 | `src/app/control_loop.{h,cpp}` | The ~30 ms control loop (frame, perception, supervisor, behaviour, actuation, deadman) |
 | `src/app/ports.h` | `FrameSource`, `Actuators`, `Frontend` (and the optional `ClipSink`): the loop's only links to the outside world |
 | `src/app/hw_check.{h,cpp}` | Hardware check tests: aim calibration, servo jog, laser and camera, touch, knob |
+| `src/app/play_clock.{h,cpp}` | Play time: game length, rest between games, daily limit, play hours |
 | `src/app/clip.{h,cpp}` | Clip format, scoring the dot finder on a clip and searching its settings |
 | `src/app/clip_recorder.{h,cpp}` | Record a clip: writes frames and what the toy did on a thread of its own |
 | `src/sim/replay.{h,cpp}` | `--replay`: a clip as the simulator's camera and detector, with the score overlay |
@@ -408,6 +450,7 @@ PlayDrop.
 | `src/behavior/keep_out.{h,cpp}` | Keep-out zones around cats and people, target and path planning around them, dot position estimate |
 | `src/behavior/speed_profile.{h,cpp}` | Variable play speed around the average setting |
 | `src/behavior/bait.{h,cpp}` | Lure orbit near the last-seen cat |
+| `src/behavior/finale.{h,cpp}` | The catch that ends a game: settle by the cat, wait for the pounce |
 | `src/behavior/random_scan.{h,cpp}` | Random sweeps while waking |
 | `src/behavior/servo_tracking.{h,cpp}` | Closed-loop servo step toward the target using the observed dot |
 | `src/ui/debug_view.{h,cpp}` | Debug window overlay: cat/person boxes, active cat, laser dot, target, state |
