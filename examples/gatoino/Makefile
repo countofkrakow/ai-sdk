@@ -61,7 +61,7 @@ SIM_TARGET = gatoino-sim
 
 # Browser build of the simulator (WebAssembly), for playing it on a web page.
 # Needs Emscripten (em++) and OpenCV core + imgproc built for wasm; see the
-# README's "Browser build" section. Output goes to web-build/.
+# "Browser build" section of docs/DEVELOPING.md. Output goes to web-build/.
 EMXX ?= em++
 OPENCV_WASM ?= $(HOME)/opencv-wasm
 WEB_DIR = web-build
