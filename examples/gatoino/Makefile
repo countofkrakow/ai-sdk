@@ -41,14 +41,18 @@ OPENCL_LIB ?= $(INSTALL_PREFIX)/usr/lib/aarch64-linux-gnu/libOpenCL.so.1
 CFLAGS += -g -O0 -DDEBUG -D_DEBUG
 
 ifeq ("$(NPU_SW_VERSION)", "v2.0")
-  INCLUDE += -I../../viplite-tina/lib/aarch64-none-linux-gnu/v2.0/inc
-  LIBS_VIP += -L../../viplite-tina/lib/aarch64-none-linux-gnu/v2.0/ -lNBGlinker -lVIPhal
+  VIP_LIB_DIR = ../../viplite-tina/lib/aarch64-none-linux-gnu/v2.0
+  LIBS_VIP += -L$(VIP_LIB_DIR) -lNBGlinker -lVIPhal
   MYCFLAGS += -DNPU_SW_VERSION=2
 else
-  INCLUDE += -I../../viplite-tina/lib/aarch64-none-linux-gnu/v1.13/inc
-  LIBS_VIP += -L../../viplite-tina/lib/aarch64-none-linux-gnu/v1.13/ -lVIPlite -lVIPuser
+  VIP_LIB_DIR = ../../viplite-tina/lib/aarch64-none-linux-gnu/v1.13
+  LIBS_VIP += -L$(VIP_LIB_DIR) -lVIPlite -lVIPuser
   MYCFLAGS += -DNPU_SW_VERSION=1
 endif
+INCLUDE += -I$(VIP_LIB_DIR)/inc
+# The NPU runtime libs live in the SDK tree, not on the system library path.
+# Embed their absolute location so the binary runs without LD_LIBRARY_PATH.
+LIBS_VIP += -Wl,-rpath,$(abspath $(VIP_LIB_DIR))
 
 
 $(TARGET): $(SRCS)
