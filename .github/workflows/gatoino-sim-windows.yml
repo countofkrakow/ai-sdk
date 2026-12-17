@@ -78,26 +78,65 @@ jobs:
           $extra = $deps | Where-Object { $_ -match '^(vcruntime|msvcp|concrt|ucrtbase|api-ms-win-crt|opencv)' }
           if ($extra) { throw "gatoino-sim.exe needs DLLs that are not part of Windows: $($extra -join ', ')" }
 
-      # Opens the real window for a few seconds: it must come up and keep running.
+      # Opens the real window: it must come up, switch between the menus
+      # layout (camera + screen) and the full-size live view, and quit on q.
       - name: Smoke test (interactive window)
         shell: pwsh
         working-directory: examples/gatoino/dist
         run: |
+          Add-Type @'
+          using System;
+          using System.Runtime.InteropServices;
+          public static class W32 {
+              [StructLayout(LayoutKind.Sequential)] public struct RECT { public int L, T, R, B; }
+              [DllImport("user32.dll")] public static extern bool GetClientRect(IntPtr h, out RECT r);
+              [DllImport("user32.dll")] public static extern bool PostMessage(IntPtr h, uint msg, IntPtr w, IntPtr l);
+          }
+          '@
+          function Get-ClientSize([IntPtr]$h) {
+              $r = New-Object W32+RECT
+              [W32]::GetClientRect($h, [ref]$r) | Out-Null
+              return [pscustomobject]@{ W = $r.R - $r.L; H = $r.B - $r.T }
+          }
+          # A key press as OpenCV's waitKey sees it (WM_CHAR to the window).
+          function Send-Key([IntPtr]$h, [char]$c) {
+              [W32]::PostMessage($h, 0x0102, [IntPtr][int]$c, [IntPtr]::Zero) | Out-Null
+              Start-Sleep -Milliseconds 1500
+          }
+
           $p = Start-Process -FilePath gatoino-sim-windows/gatoino-sim.exe -ArgumentList '--seed', '1' `
               -RedirectStandardError window.log -PassThru
-          $title = ''
+          $proc = $null
           for ($i = 0; $i -lt 20 -and -not $p.HasExited; $i++) {
               Start-Sleep -Milliseconds 500
-              $title = (Get-Process -Id $p.Id -ErrorAction SilentlyContinue).MainWindowTitle
-              if ($title -eq 'Gatoino sim') { break }
+              $proc = Get-Process -Id $p.Id -ErrorAction SilentlyContinue
+              if ($proc -and $proc.MainWindowTitle -eq 'Gatoino sim') { break }
           }
-          Start-Sleep -Seconds 5
-          $alive = -not $p.HasExited
-          if ($alive) { Stop-Process -Id $p.Id -Force; $p.WaitForExit(5000) | Out-Null }
-          Get-Content window.log | Select-Object -First 20
-          if (-not $alive) { throw "gatoino-sim.exe exited early (code $($p.ExitCode))" }
-          if ($title -ne 'Gatoino sim') { throw "the simulator window did not appear (main window title: '$title')" }
-          Write-Host "Window '$title' is up and the simulator is running."
+          if ($p.HasExited) { Get-Content window.log; throw "gatoino-sim.exe exited early (code $($p.ExitCode))" }
+          if ($proc.MainWindowTitle -ne 'Gatoino sim') {
+              Stop-Process -Id $p.Id -Force
+              throw "the simulator window did not appear (main window title: '$($proc.MainWindowTitle)')"
+          }
+          $h = $proc.MainWindowHandle
+          Start-Sleep -Seconds 3
+
+          $menus = Get-ClientSize $h
+          Send-Key $h 'd'   # on the status screen, a turn opens the live view
+          $live = Get-ClientSize $h
+          Send-Key $h 'b'   # back to the menus
+          $back = Get-ClientSize $h
+          Write-Host "Window client size: menus $($menus.W)x$($menus.H), live view $($live.W)x$($live.H), back $($back.W)x$($back.H)"
+
+          Send-Key $h 'q'
+          $quit = $p.WaitForExit(10000)
+          if (-not $quit) { Stop-Process -Id $p.Id -Force }
+          Get-Content window.log | Select-Object -Last 15
+
+          if ($menus.W -lt 1300 -or $menus.H -lt 470) { throw "menus layout should be about 1360x480" }
+          if ($live.W -lt 630 -or $live.W -gt 700 -or $live.H -lt 470) { throw "live view should be about 640x480" }
+          if ($back.W -ne $menus.W -or $back.H -ne $menus.H) { throw "window did not grow back after the live view" }
+          if (-not $quit) { throw "q did not quit the simulator" }
+          Write-Host "Window opens, resizes for the live view and back, and q quits (exit code $($p.ExitCode))."
 
       - name: Upload gatoino-sim-windows
         id: upload
