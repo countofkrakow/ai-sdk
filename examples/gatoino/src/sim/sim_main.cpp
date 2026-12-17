@@ -56,7 +56,7 @@ static cv::Mat compose(const cv::Mat &debug_view, const cv::Mat &screen) {
 
 static const char *kHelp =
     "Keys: a/d or arrows = turn knob, Enter/space = click, Esc/b/Backspace = long press (back)\n"
-    "      c = cat in/out, p = person in/out, w = person waves, x = stall camera, q or close window = quit\n"
+    "      c = cat in/out, p = person in/out, x = stall camera, q or close window = quit\n"
     "Mouse: in the camera view (left) drag the cat to move it, or click/drag anywhere else to aim the laser;\n"
     "       click/tap on the screen panel (right) = touch.\n";
 
@@ -80,10 +80,9 @@ public:
         debug_width_ = debug_view.cols;
         cv::Mat view = debug_view.clone();
         char line[160];
-        snprintf(line, sizeof(line), "cat: %s  person: %s%s%s",
+        snprintf(line, sizeof(line), "cat: %s  person: %s%s",
                  world_->cat_mode_name(),
                  world_->person_visible() ? "in" : "out",
-                 world_->person_waving() ? " (waving)" : "",
                  world_->camera_stalled() ? "  CAMERA STALLED" : "");
         cv::putText(view, line, cv::Point(8, view.rows - 10), cv::FONT_HERSHEY_SIMPLEX, 0.5,
                     cv::Scalar(30, 30, 30), 1);
@@ -136,10 +135,6 @@ private:
             case 27: case 'b': case 8: push(INPUT_BACK, 0); break;   // Esc, b, Backspace
             case 'c': world_->set_cat_visible(!world_->cat_visible()); break;
             case 'p': world_->set_person_visible(!world_->person_visible()); break;
-            case 'w':
-                world_->set_person_visible(true);
-                world_->set_person_waving(!world_->person_waving());
-                break;
             case 'x': world_->set_camera_stalled(!world_->camera_stalled()); break;
             default: break;
         }
@@ -274,19 +269,13 @@ public:
 
 private:
     // Scenario, as fractions of the run: cat plays alone, a person arrives,
-    // the cat leaves (bait), the person waves, then everyone leaves.
+    // the cat leaves (bait), then everyone leaves.
     void run_script(double t) {
         const double f = t / seconds_;
         if (script_step_ == 0 && f >= 0.0) { log_step(t, "cat in"); world_->set_cat_visible(true); script_step_++; }
         if (script_step_ == 1 && f >= 0.45) { log_step(t, "person in"); world_->set_person_visible(true); script_step_++; }
         if (script_step_ == 2 && f >= 0.55) { log_step(t, "cat out"); world_->set_cat_visible(false); script_step_++; }
-        if (script_step_ == 3 && f >= 0.70) { log_step(t, "person waves"); world_->set_person_waving(true); script_step_++; }
-        if (script_step_ == 4 && f >= 0.80) {
-            log_step(t, "person out");
-            world_->set_person_waving(false);
-            world_->set_person_visible(false);
-            script_step_++;
-        }
+        if (script_step_ == 3 && f >= 0.80) { log_step(t, "person out"); world_->set_person_visible(false); script_step_++; }
     }
 
     void log_step(double t, const char *what) {

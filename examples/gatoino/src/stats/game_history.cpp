@@ -49,7 +49,7 @@ void write_row(FILE *f, const GameSummary &g) {
     fprintf(f, ",%d,%d,%.1f,%.1f,%.3f,%.3f,%d,%d,%s,%s",
             g.catches, g.pounces, g.cat_seen_sec, g.cat_active_sec,
             g.engagement_avg, g.engagement_peak, g.max_cats, g.max_people,
-            g.started_by_wave ? "wave" : "cat", kEndKeys[g.end_reason]);
+            "cat", kEndKeys[g.end_reason]);
     for (int m = 0; m < GAME_CHASE_MODE_COUNT; ++m) fprintf(f, ",%.3f", g.mode_engagement[m]);
     for (int m = 0; m < GAME_CHASE_MODE_COUNT; ++m) fprintf(f, ",%.1f", g.mode_sec[m]);
     fprintf(f, "\n");
@@ -129,7 +129,7 @@ bool parse_row(char *line, GameSummary *g) {
          parse_int(fields[i++], &g->max_cats) &&
          parse_int(fields[i++], &g->max_people);
     if (!ok) return false;
-    g->started_by_wave = strcmp(fields[i++], "wave") == 0;
+    i++;  // started_by: always "cat" now; older rows may say "wave"
     const char *end = fields[i++];
     g->end_reason = GAME_END_CAT_LEFT;
     for (int r = 0; r < GAME_END_REASON_COUNT; ++r) {

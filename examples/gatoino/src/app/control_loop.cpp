@@ -15,7 +15,6 @@
 #include "behavior/servo_tracking.h"
 #include "behavior/speed_profile.h"
 #include "behavior/supervisor.h"
-#include "behavior/wave_detector.h"
 #include "stats/game_history.h"
 #include "stats/game_stats.h"
 #include "ui/debug_view.h"
@@ -30,7 +29,6 @@ struct BehaviorState {
     LaserTrackState laser_track;
     RandomScanState random_scan;
     BaitState bait;
-    PersonWaveState wave;
     SupervisorContext supervisor;
     SpeedProfile speed;
     DotEstimate dot;
@@ -43,7 +41,6 @@ static void reset_behavior_state(BehaviorState *b, const GatoinoConfig *config, 
     b->multi_cat_track = MultiCatTrackState();
     b->laser_track = LaserTrackState();
     init_bait_state(&b->bait, &config->bait);
-    reset_wave_state(&b->wave);
     init_supervisor_context(&b->supervisor, now_sec);
     init_speed_profile(&b->speed);
     b->dot_ready = false;
@@ -171,7 +168,7 @@ int run_control_loop(GatoinoConfig *config,
                 }
             }
             // Keep the screen and knob alive while the camera is gone.
-            UiStatus stalled = {supervisor_state_name(supervisor.state), "idle", 0, 0, false, false,
+            UiStatus stalled = {supervisor_state_name(supervisor.state), "idle", 0, 0, false,
                                 deadman_active != 0, config->play.mode == PLAY_MODE_AUTO, NULL};
             if (!update_frontend(frontend, ui, stalled, last_debug_view, monotonic_time_sec())) {
                 break;
@@ -239,15 +236,12 @@ int run_control_loop(GatoinoConfig *config,
         const Yolov5SceneDetections *scene_ptr = scene_is_fresh ? &snapshot.scene : NULL;
 
         // ---- perception -> supervisor
-        update_wave_state(&behavior.wave, scene_ptr, now_sec, frame.cols, &config->wave);
-
         Yolov5CatTrackInfo smoothed = select_multi_cat_track(&behavior.multi_cat_track, scene_ptr);
         if (!snapshot.has_track_info && !scene_is_fresh) {
             smoothed.has_cat = 0;
         }
 
-        update_supervisor_presence(&supervisor, scene_ptr, &smoothed,
-                                   wave_is_active(&behavior.wave, now_sec), now_sec, &config->presence);
+        update_supervisor_presence(&supervisor, scene_ptr, &smoothed, now_sec, &config->presence);
         const int actions = supervisor_step(&supervisor, now_sec, state_elapsed_sec, &config->supervisor);
         if (actions & SUPERVISOR_ACTION_RESET_CHASE) {
             init_cat_play_state(&behavior.play);
@@ -365,7 +359,6 @@ int run_control_loop(GatoinoConfig *config,
         game_tick.cat = smoothed;
         game_tick.cats = scene_ptr ? scene_ptr->cat_count : 0;
         game_tick.people = scene_ptr ? scene_ptr->person_count : 0;
-        game_tick.wave = supervisor.wave_detected != 0;
         game_tick.laser_detected = stable_laser.detected != 0;
         game_tick.laser = stable_laser.center;
         game_tick.cat_on_dot = steering && keep_out.on_cat && !manual;
@@ -376,13 +369,12 @@ int run_control_loop(GatoinoConfig *config,
         }
 
         fprintf(stderr,
-                "state=%s mode=%s cats=%d humans=%d wave=%d target=(%.1f,%.1f) servo=(%.2f,%.2f) "
+                "state=%s mode=%s cats=%d humans=%d target=(%.1f,%.1f) servo=(%.2f,%.2f) "
                 "dot=(%.1f,%.1f%s) speed=%.0f%s%s%s\n",
                 supervisor_state_name(supervisor.state),
                 algo_name,
                 scene_ptr ? scene_ptr->cat_count : 0,
                 scene_ptr ? scene_ptr->person_count : 0,
-                supervisor.wave_detected,
                 target_point.x, target_point.y,
                 servo_state.pan_deg, servo_state.tilt_deg,
                 current_laser.x, current_laser.y, dot_seen ? "" : " est",
@@ -400,7 +392,7 @@ int run_control_loop(GatoinoConfig *config,
         UiStatus status = {supervisor_state_name(supervisor.state), algo_name,
                            scene_ptr ? scene_ptr->cat_count : 0,
                            scene_ptr ? scene_ptr->person_count : 0,
-                           laser_enabled, supervisor.wave_detected != 0, false, play_enabled,
+                           laser_enabled, false, play_enabled,
                            games.active() ? &games.current() : NULL};
         if (!update_frontend(frontend, ui, status, last_debug_view, now_sec)) {
             break;

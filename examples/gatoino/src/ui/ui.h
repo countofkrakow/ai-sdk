@@ -36,7 +36,6 @@ struct UiStatus {
     int cats;
     int people;
     bool laser_on;
-    bool wave;
     bool deadman;
     bool play_enabled;          // false when play mode is Off
     const GameSummary *game;    // the game in progress, or NULL

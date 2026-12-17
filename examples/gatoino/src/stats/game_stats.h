@@ -62,7 +62,6 @@ struct GameSummary {
     double mode_sec[GAME_CHASE_MODE_COUNT];
     int max_cats;
     int max_people;
-    bool started_by_wave;          // a person waved to start it (else a cat showed up)
     GameEndReason end_reason;
 };
 
@@ -77,7 +76,6 @@ struct GameTick {
     Yolov5CatTrackInfo cat;        // smoothed cat track
     int cats;
     int people;
-    bool wave;
     bool laser_detected;
     cv::Point2f laser;             // detected dot, frame pixels
     bool cat_on_dot;               // the cat's box reached the dot (the laser blanks)
@@ -114,9 +112,6 @@ private:
     double engagement_sum_;
     double mode_engagement_sum_[GAME_CHASE_MODE_COUNT];
     double mode_sec_[GAME_CHASE_MODE_COUNT];
-
-    // Wake signal seen since the toy was last idle.
-    bool wave_since_idle_;
 
     // Catch detection with hysteresis.
     bool catch_armed_;

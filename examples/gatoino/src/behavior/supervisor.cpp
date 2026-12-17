@@ -69,7 +69,6 @@ static void update_presence_counter(int present,
 void update_supervisor_presence(SupervisorContext *ctx,
                                 const Yolov5SceneDetections *scene,
                                 const Yolov5CatTrackInfo *tracked_cat,
-                                int wave_active,
                                 double now_sec,
                                 const PresenceConfig *config) {
     const int cat_present = (tracked_cat != NULL && tracked_cat->has_cat);
@@ -90,7 +89,6 @@ void update_supervisor_presence(SupervisorContext *ctx,
         ctx->human_last_seen_sec = now_sec;
     }
 
-    ctx->wave_detected = wave_active;
     ctx->room_empty_confirmed = !ctx->cat_present_confirmed && !ctx->human_present_confirmed;
     if (!ctx->room_empty_confirmed) {
         ctx->room_empty_since_sec = 0.0;
@@ -104,7 +102,7 @@ int supervisor_step(SupervisorContext *ctx,
                     double state_elapsed_sec,
                     const SupervisorConfig *config) {
     int actions = SUPERVISOR_ACTION_NONE;
-    const int wake_event_active = ctx->cat_present_confirmed || ctx->wave_detected;
+    const int wake_event_active = ctx->cat_present_confirmed;
     const double since_cat_sec = now_sec - ctx->cat_last_seen_sec;
     const int bait_allowed = since_cat_sec <= config->bait_window_sec && ctx->human_present_confirmed;
 
