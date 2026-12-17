@@ -42,8 +42,8 @@ half of the simulator window.
   long press cancels. Menus return to the status screen after 30 s idle.
 - **Game over**: when a game ends its summary comes up for 2 minutes
   (Settings > Screen > Game summary; 0 turns it off). Any input closes it.
-  If a menu is open at the time, it waits until you are back on the status
-  screen.
+  If a menu is open or someone is aiming by touch at the time, it waits
+  until they are done and then gets its full display time.
 - **Touch**: tap a row to open it, tap the title bar to go back; the editor
   has `-` / `OK` / `+` buttons.
 

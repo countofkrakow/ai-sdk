@@ -908,13 +908,16 @@ void Ui::render(cv::Mat &screen, const UiStatus &status, const cv::Mat &live_vie
         stack_.clear();
         screen_ = SCREEN_STATUS;
     }
-    if (summary_pending_ && screen_ == SCREEN_STATUS) {
+    // A summary held back for a menu or for touch aiming shows once the
+    // status screen, or a live view nobody is aiming on, is back.
+    cv::Point2f aim;
+    if (summary_pending_ &&
+        (screen_ == SCREEN_STATUS || (screen_ == SCREEN_LIVE && !manual_target(now_sec, &aim)))) {
         summary_pending_ = false;
-        if (now_sec < summary_until_sec_) {
-            summary_ = pending_game_;
-            summary_index_ = -1;
-            screen_ = SCREEN_SUMMARY;
-        }
+        summary_ = pending_game_;
+        summary_index_ = -1;
+        summary_until_sec_ = now_sec + config_->ui.summary_sec;  // full display time from now
+        screen_ = SCREEN_SUMMARY;
     }
 
     screen.create(kHeight, kWidth, CV_8UC3);
