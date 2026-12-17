@@ -2,7 +2,7 @@
 #define GATOINO_BEHAVIOR_RANDOM_SCAN_H_
 
 #include "config.h"
-#include "hw/servo_control.h"
+#include "behavior/servo_tracking.h"
 
 /*
  * Open-loop random sweeps used while the supervisor is waking up

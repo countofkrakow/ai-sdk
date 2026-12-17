@@ -6,12 +6,11 @@
 
 #include <opencv2/core.hpp>
 
-#include <awnn_lib.h>
-
 #include "vision/yolov5_post_process.h"
 
 /*
- * Runs YOLOv5 on the NPU in its own thread.
+ * Runs a detector (YOLOv5 on the NPU on the device, ground truth in the
+ * desktop simulator) in its own thread.
  *
  * The control loop submits the latest camera frame (newest wins, older
  * unprocessed frames are dropped) and reads back the most recent detections
@@ -25,13 +24,22 @@ struct InferenceSnapshot {
     int inference_running;
 };
 
+// Detects cats and people in one frame. Must fill both outputs (zeroed when
+// nothing is found). Returns 0 on success; on failure the outputs are still
+// published as "nothing seen". Runs on the worker thread.
+typedef int (*DetectorFn)(void *user,
+                          const cv::Mat &frame,
+                          Yolov5CatTrackInfo *track,
+                          Yolov5SceneDetections *scene);
+
 struct InferenceWorker {
     pthread_mutex_t mutex;
     pthread_cond_t cond;
     pthread_t thread;
     int thread_started;
 
-    Awnn_Context_t *context;
+    DetectorFn detect;
+    void *detect_user;
 
     cv::Mat latest_frame;
     int has_new_frame;
@@ -47,7 +55,7 @@ struct InferenceWorker {
     uint64_t publish_generation;
 };
 
-int inference_worker_start(InferenceWorker *worker, Awnn_Context_t *context);
+int inference_worker_start(InferenceWorker *worker, DetectorFn detect, void *detect_user);
 void inference_worker_stop(InferenceWorker *worker);
 
 void inference_worker_submit(InferenceWorker *worker, const cv::Mat &frame);

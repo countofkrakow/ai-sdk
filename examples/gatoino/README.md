@@ -23,17 +23,56 @@ gatoino <model.nb> [camera_device] [laser_brightness_percent] [--analog] [--test
 The CLI is unchanged from the old demo. All other tunables live in
 `src/config.cpp` (`config_set_defaults`) and will become menu settings.
 
+## Desktop simulator
+
+Everything except the hardware drivers can run on a PC against a simulated
+room: a cartoon cat that wanders, chases the dot when it is close, pounces
+and gets bored, an optional person who can wave, and a laser dot drawn
+where the virtual servos point. The real control loop, supervisor, play
+algorithms and laser-dot detector run unchanged; only the camera, NPU and
+rig are swapped out.
+
+```shell
+sudo apt install g++ make pkg-config libopencv-dev   # Debian/Ubuntu
+make sim
+./gatoino-sim                 # interactive window
+make sim-check                # 40 s scripted run, no window, prints a summary
+```
+
+| Key / mouse | Does |
+|---|---|
+| `a` / `d` or arrow keys | turn the knob |
+| Enter / space | click |
+| `b` / Backspace | long press (back) |
+| `c` | cat leaves / returns |
+| `p` | person leaves / returns |
+| `w` | person waves (wake gesture) |
+| `x` | stall the camera (deadman) |
+| drag the cat | move it by hand |
+| `q` / Esc | quit |
+
+`--headless --seconds N --snapshots DIR` runs the scripted scenario (cat
+plays, person arrives, cat leaves so bait mode starts, person waves, room
+empties) and saves the debug view every 2 s. The run ends with a
+`SIM SUMMARY` line: laser-on time, time the dot was near the cat, time the
+cat spent chasing, and pounces.
+
 ## Source layout
 
 | Path | What it does |
 |---|---|
-| `src/main.cpp` | Startup/shutdown and the ~30 ms control loop (frame, perception, supervisor, behaviour, actuation, debug window) |
+| `src/main.cpp` | Device startup/shutdown: camera, NPU, rig, knob wired into the control loop |
+| `src/app/control_loop.{h,cpp}` | The ~30 ms control loop (frame, perception, supervisor, behaviour, actuation, deadman) |
+| `src/app/ports.h` | `FrameSource`, `Actuators`, `Frontend`: the loop's only links to the outside world |
+| `src/ui/input.h` | Device-independent input events (knob and touch) |
+| `src/sim/` | Desktop simulator: simulated room, fake detector, keyboard/mouse frontend |
 | `src/config.{h,cpp}` | `GatoinoConfig`: every tunable with its default, CLI parsing |
 | `src/hw/rig.{h,cpp}` | Laser rig: servos via PCA9685, power rails, laser line; probe, `--test` circles, alignment routine |
 | `src/hw/pca9685.{h,cpp}` | PCA9685 I2C PWM driver |
 | `src/hw/encoder.{h,cpp}` | EC11 encoder reader thread: rotate / click / long press events |
 | `src/hw/servo_control.{h,cpp}` | Angle to pulse mapping, MOSFET GPIO wrappers, closed-loop servo step |
-| `src/vision/inference_worker.{h,cpp}` | NPU inference thread; frames passed in memory, newest wins |
+| `src/vision/inference_worker.{h,cpp}` | Detector thread; frames passed in memory, newest wins |
+| `src/vision/npu_detector.{h,cpp}` | YOLOv5 on the NPU (device detector) |
 | `src/vision/yolov5_{pre,post}_process.*` | Letterbox to 640x640; decode + NMS into cat/person detections |
 | `src/vision/tracking_utils.{h,cpp}` | Red laser dot detection/stabilisation, multi-cat target selection |
 | `src/behavior/supervisor.{h,cpp}` | `IDLE/DETECT/WAKE/PLAY/DISENGAGE_TIMEOUT/SLEEP` state machine and presence debouncing |
@@ -41,6 +80,7 @@ The CLI is unchanged from the old demo. All other tunables live in
 | `src/behavior/bait.{h,cpp}` | Lure orbit near the last-seen cat |
 | `src/behavior/wave_detector.{h,cpp}` | Coarse person "wave" wake heuristic |
 | `src/behavior/random_scan.{h,cpp}` | Random sweeps while waking |
+| `src/behavior/servo_tracking.{h,cpp}` | Closed-loop servo step toward the target using the observed dot |
 | `src/ui/debug_view.{h,cpp}` | Debug window overlay: cat/person boxes, active cat, laser dot, target, state |
 
 ## Runtime pipeline

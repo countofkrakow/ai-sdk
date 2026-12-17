@@ -4,7 +4,6 @@
 #include <string.h>
 
 #include "util/common.h"
-#include "vision/yolov5_pre_process.h"
 
 static void *inference_thread_main(void *arg) {
     InferenceWorker *worker = (InferenceWorker *)arg;
@@ -32,17 +31,10 @@ static void *inference_thread_main(void *arg) {
         Yolov5SceneDetections scene_info;
         memset(&scene_info, 0, sizeof(scene_info));
 
-        if (!frame.empty()) {
-            unsigned int tensor_size = 0;
-            unsigned char *tensor = yolov5_pre_process(frame, &tensor_size);
-            if (tensor != NULL) {
-                void *input_buffers[] = {tensor};
-                awnn_set_input_buffers(worker->context, input_buffers);
-                awnn_run(worker->context);
-                float **results = awnn_get_output_buffers(worker->context);
-                yolov5_post_process(frame, results, &track_info, &scene_info);
-                free(tensor);
-            }
+        if (!frame.empty() &&
+            worker->detect(worker->detect_user, frame, &track_info, &scene_info) != 0) {
+            track_info = (Yolov5CatTrackInfo){0, 0, 0, 0, 0, 0};
+            memset(&scene_info, 0, sizeof(scene_info));
         }
 
         pthread_mutex_lock(&worker->mutex);
@@ -60,8 +52,9 @@ static void *inference_thread_main(void *arg) {
     return NULL;
 }
 
-int inference_worker_start(InferenceWorker *worker, Awnn_Context_t *context) {
-    worker->context = context;
+int inference_worker_start(InferenceWorker *worker, DetectorFn detect, void *detect_user) {
+    worker->detect = detect;
+    worker->detect_user = detect_user;
     worker->latest_frame.release();
     worker->has_new_frame = 0;
     worker->stop = 0;
