@@ -10,8 +10,8 @@ Run it: double-click gatoino-sim.exe. Nothing to install.
 
 The left half of the window is the camera view (drag the cat with the mouse),
 the right half is the hat's touchscreen (click it to touch). The keyboard
-stands in for the knob: a/d or the arrow keys turn it, Enter clicks, b goes
-back.
+stands in for the knob: a/d or the arrow keys turn it, Enter clicks, Esc or b
+goes back.
 
 Settings and game history are kept in %APPDATA%\Gatoino.
 

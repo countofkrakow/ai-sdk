@@ -37,11 +37,6 @@ float distance(const cv::Point2f &a, const cv::Point2f &b) {
     return sqrtf(dx * dx + dy * dy);
 }
 
-bool is_chase_activity(GameActivity a) {
-    return a == GAME_ACTIVITY_CIRCLING || a == GAME_ACTIVITY_STARE_DART ||
-           a == GAME_ACTIVITY_ZIGZAG || a == GAME_ACTIVITY_PAUSE;
-}
-
 }  // namespace
 
 GameTracker::GameTracker()
@@ -102,7 +97,7 @@ void GameTracker::accumulate(const GameTick &tick, double dt) {
 
     const GameActivity activity = game_activity_for(tick.algo, tick.state);
     game_.activity_sec[activity] += dt;
-    if (is_chase_activity(activity)) {
+    if (game_activity_is_chase(activity)) {
         chase_sec_ += dt;
         engagement_sum_ += tick.engagement * dt;
         game_.engagement_avg = (float)(engagement_sum_ / chase_sec_);
@@ -182,9 +177,16 @@ GameActivity game_activity_for(const char *algo, enum SupervisorState state) {
     if (strcmp(a, "stare_dart") == 0) return GAME_ACTIVITY_STARE_DART;
     if (strcmp(a, "zigzag_retreat") == 0) return GAME_ACTIVITY_ZIGZAG;
     if (strcmp(a, "calm_pause") == 0) return GAME_ACTIVITY_PAUSE;
+    if (strcmp(a, "dodge") == 0) return GAME_ACTIVITY_DODGE;
     if (strcmp(a, "bait") == 0) return GAME_ACTIVITY_BAIT;
+    if (strncmp(a, "manual", 6) == 0) return GAME_ACTIVITY_MANUAL;
     (void)state;
     return GAME_ACTIVITY_WAITING;
+}
+
+bool game_activity_is_chase(GameActivity a) {
+    return a == GAME_ACTIVITY_CIRCLING || a == GAME_ACTIVITY_STARE_DART ||
+           a == GAME_ACTIVITY_ZIGZAG || a == GAME_ACTIVITY_PAUSE || a == GAME_ACTIVITY_DODGE;
 }
 
 const char *game_activity_label(GameActivity activity) {
@@ -195,6 +197,8 @@ const char *game_activity_label(GameActivity activity) {
         case GAME_ACTIVITY_PAUSE: return "Pause";
         case GAME_ACTIVITY_BAIT: return "Bait";
         case GAME_ACTIVITY_WAITING: return "Waiting";
+        case GAME_ACTIVITY_MANUAL: return "By hand";
+        case GAME_ACTIVITY_DODGE: return "Dodge";
         default: return "?";
     }
 }

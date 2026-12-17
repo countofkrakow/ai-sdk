@@ -35,6 +35,7 @@ struct SettingDef {
     const char *unit;     // "" for none
     const char *const *choices;
     bool needs_restart;   // read only at startup (shown with a note in the menu)
+    const char *help;     // one or two sentences, shown under menus and in the editor
 };
 
 const SettingDef *settings_table(int *count);
@@ -42,6 +43,8 @@ const SettingDef *settings_find(const char *key);
 
 // Settings groups in menu order; returns the number of groups.
 int settings_groups(const char *const **groups);
+// One line describing a settings group, "" if unknown.
+const char *settings_group_help(const char *group);
 
 double setting_get(const GatoinoConfig *config, const SettingDef *def);
 // Clamps to [min, max] and snaps to the step grid before storing.

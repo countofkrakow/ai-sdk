@@ -55,6 +55,24 @@ static int inference_divider_for_state(enum SupervisorState state, const LoopCon
     }
 }
 
+// Touch aiming: detections up to this old still pause the laser on people,
+// and the pause lasts this long after the aim point leaves a person.
+static const double kPersonGuardSceneSec = 1.5;
+static const double kPersonGuardHoldSec = 0.5;
+
+// Eye safety for touch aiming: true when p is on the head or upper body
+// (top 60 % of the box) of a detected person.
+static bool point_on_person(const Yolov5SceneDetections *scene, const cv::Point2f &p) {
+    if (scene == NULL) return false;
+    for (int i = 0; i < scene->person_count; ++i) {
+        const Yolov5TrackedBox &b = scene->people[i];
+        if (p.x >= b.x && p.x <= b.x + b.width && p.y >= b.y && p.y <= b.y + 0.6f * b.height) {
+            return true;
+        }
+    }
+    return false;
+}
+
 // A game ended: log it, keep it in the history file and show the summary.
 static void record_game(const GameSummary &game, GameHistory *history, const GatoinoConfig *config,
                         Ui *ui, double now_sec) {
@@ -106,6 +124,9 @@ int run_control_loop(GatoinoConfig *config,
     reset_behavior_state(&behavior, config, monotonic_time_sec());
     retarget_random_scan(&behavior.random_scan, &config->scan);
     SupervisorContext &supervisor = behavior.supervisor;
+
+    double person_guard_until_sec = 0.0;
+    double last_tick_sec = 0.0;
 
     // Deadman: if the camera stream stalls, centre servos and cut power.
     time_t last_frame_time = time(NULL);
@@ -161,14 +182,29 @@ int run_control_loop(GatoinoConfig *config,
 
         const double now_sec = monotonic_time_sec();
         const double state_elapsed_sec = now_sec - supervisor.state_since_sec;
-        const float servo_max_step_deg = config_servo_max_step_deg(config);
+        // Behaviours and the servo step use the measured tick, so motion speed
+        // does not depend on how fast the loop runs (slower boards, Windows
+        // timers, a busy detector). Clamped so a stall does not cause a jump.
+        const float tick_dt = last_tick_sec > 0.0
+            ? clampf((float)(now_sec - last_tick_sec), 0.005f, 0.1f)
+            : loop->control_dt_sec;
+        last_tick_sec = now_sec;
+        const float servo_max_step_deg = config_servo_speed_deg_per_sec(config) * tick_dt;
+        const float tracking_gain = config->servo.tracking_gain * (tick_dt / loop->control_dt_sec);
         const unsigned int laser_pwm_on_ticks =
             (config->laser.brightness_percent * config->laser.pwm_cycle_ticks) / 100;
         const bool play_enabled = config->play.mode == PLAY_MODE_AUTO;
 
-        // ---- inference hand-off (cadence drops while idle)
+        // Someone aiming by touch on the live view overrides the behaviours.
+        // It is an explicit action, so it works in any state and with play
+        // off; only the camera deadman stops it.
+        cv::Point2f manual_point;
+        const bool manual = !deadman_active && ui.manual_target(now_sec, &manual_point);
+
+        // ---- inference hand-off (cadence drops while idle, full rate while aiming)
         frame_tick++;
-        const int divider = inference_divider_for_state(supervisor.state, loop);
+        const int divider = manual ? loop->inference_divider_active
+                                   : inference_divider_for_state(supervisor.state, loop);
         if ((frame_tick % (unsigned long)divider) == 0) {
             inference_worker_submit(worker, frame);
         }
@@ -214,23 +250,39 @@ int run_control_loop(GatoinoConfig *config,
         bool laser_enabled = false;
         const bool outputs_allowed = play_enabled && !supervisor.room_empty_confirmed && !deadman_active;
         const bool in_play = supervisor.state == SUPERVISOR_PLAY;
-
-        if (outputs_allowed && in_play &&
+        if (manual) {
+            // The laser pauses while the aim point is on a person's head or
+            // upper body, and for a moment after, so detection gaps do not
+            // flash it on. Slightly stale detections still count here.
+            const bool scene_recent = snapshot.has_scene_info &&
+                (now_sec - snapshot.scene_time_sec) <= kPersonGuardSceneSec;
+            if (point_on_person(scene_recent ? &snapshot.scene : NULL, manual_point)) {
+                person_guard_until_sec = now_sec + kPersonGuardHoldSec;
+            }
+            target_point = manual_point;
+            if (now_sec < person_guard_until_sec) {
+                algo_name = "manual_person";
+                laser_enabled = false;
+            } else {
+                algo_name = "manual";
+                laser_enabled = true;
+            }
+        } else if (outputs_allowed && in_play &&
             supervisor.play_mode == PLAY_LOOP_CHASE && smoothed.has_cat) {
             target_point = build_cat_play_target(&behavior.play, smoothed, current_laser,
                                                  (int)frame_tick, frame.cols, frame.rows,
-                                                 loop->control_dt_sec, &algo_name);
+                                                 tick_dt, &algo_name);
             laser_enabled = true;
         } else if (outputs_allowed && in_play &&
                    supervisor.play_mode == PLAY_LOOP_BAIT &&
                    (now_sec - supervisor.cat_last_seen_sec) <= config->supervisor.bait_window_sec) {
             target_point = build_bait_target(&behavior.bait, &supervisor.last_cat_track,
-                                             frame.cols, frame.rows, loop->control_dt_sec, &config->bait);
+                                             frame.cols, frame.rows, tick_dt, &config->bait);
             algo_name = "bait";
             laser_enabled = true;
         } else if (outputs_allowed &&
                    (supervisor.state == SUPERVISOR_WAKE || supervisor.state == SUPERVISOR_DETECT)) {
-            update_random_scan_servo(&servo_state, &behavior.random_scan, loop->control_dt_sec,
+            update_random_scan_servo(&servo_state, &behavior.random_scan, tick_dt,
                                      &config->scan, config->servo.limit_deg);
             algo_name = "wake_scan";
         } else {
@@ -239,14 +291,14 @@ int run_control_loop(GatoinoConfig *config,
         }
 
         // ---- actuation
-        if (in_play && laser_enabled) {
+        if ((in_play && laser_enabled) || manual) {
             update_servo_state(&servo_state, current_laser, target_point, frame.cols, frame.rows,
-                               servo_max_step_deg, config->servo.tracking_gain, config->servo.limit_deg);
+                               servo_max_step_deg, tracking_gain, config->servo.limit_deg);
         }
         actuators.set_angles(servo_state.pan_deg, servo_state.tilt_deg);
 
-        if (!outputs_allowed || supervisor.state == SUPERVISOR_IDLE ||
-            supervisor.state == SUPERVISOR_SLEEP) {
+        if (!manual && (!outputs_allowed || supervisor.state == SUPERVISOR_IDLE ||
+                        supervisor.state == SUPERVISOR_SLEEP)) {
             laser_enabled = false;
         }
 

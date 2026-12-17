@@ -32,13 +32,14 @@ void config_set_defaults(GatoinoConfig *config) {
     servo->analog_mode = false;
     servo->digital_frequency_hz = 333;
     servo->analog_frequency_hz = 50;
-    servo->digital_max_step_deg = 1.0f;
-    servo->analog_max_step_deg = 1.8f;
+    servo->digital_speed_deg_per_sec = 200.0f;
+    servo->analog_speed_deg_per_sec = 150.0f;
     servo->tracking_gain = 16.0f;
     servo->limit_deg = 45.0f;
 
     config->laser.brightness_percent = 100;
     config->laser.pwm_cycle_ticks = 10;
+    config->laser.touch_hold_sec = 3.0;
 
     LoopConfig *loop = &config->loop;
     loop->control_dt_sec = 0.03f;
@@ -188,6 +189,7 @@ unsigned int config_servo_frequency_hz(const GatoinoConfig *config) {
                                      : config->servo.digital_frequency_hz;
 }
 
-float config_servo_max_step_deg(const GatoinoConfig *config) {
-    return config->servo.analog_mode ? config->servo.analog_max_step_deg : config->servo.digital_max_step_deg;
+float config_servo_speed_deg_per_sec(const GatoinoConfig *config) {
+    return config->servo.analog_mode ? config->servo.analog_speed_deg_per_sec
+                                     : config->servo.digital_speed_deg_per_sec;
 }

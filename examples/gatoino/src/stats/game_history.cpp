@@ -11,7 +11,8 @@
 namespace {
 
 const char *const kActivityKeys[GAME_ACTIVITY_COUNT] = {
-    "circling_sec", "stare_dart_sec", "zigzag_sec", "pause_sec", "bait_sec", "waiting_sec",
+    "circling_sec", "stare_dart_sec", "zigzag_sec", "pause_sec", "bait_sec", "waiting_sec", "manual_sec",
+    "dodge_sec",
 };
 const char *const kEndKeys[GAME_END_REASON_COUNT] = {
     "cat_left", "play_off", "camera_lost", "stopped",
@@ -71,7 +72,11 @@ bool parse_row(char *line, GameSummary *g) {
         if (n > kColumns) return false;
         fields[n++] = tok;
     }
-    if (n != kColumns) return false;
+    // Activity columns only ever get appended (manual_sec, dodge_sec), so
+    // rows from older builds just have fewer of them; the rest stay 0.
+    const int missing = kColumns - n;
+    if (missing < 0 || missing > GAME_ACTIVITY_COUNT - GAME_ACTIVITY_MANUAL) return false;
+    const int activities = GAME_ACTIVITY_COUNT - missing;
 
     *g = GameSummary();
     struct tm t;
@@ -89,7 +94,7 @@ bool parse_row(char *line, GameSummary *g) {
     bool ok = parse_double(fields[i++], &g->duration_sec) &&
               parse_double(fields[i++], &g->play_sec) &&
               parse_double(fields[i++], &g->laser_sec);
-    for (int a = 0; ok && a < GAME_ACTIVITY_COUNT; ++a) ok = parse_double(fields[i++], &g->activity_sec[a]);
+    for (int a = 0; ok && a < activities; ++a) ok = parse_double(fields[i++], &g->activity_sec[a]);
     ok = ok &&
          parse_int(fields[i++], &g->catches) &&
          parse_int(fields[i++], &g->pounces) &&

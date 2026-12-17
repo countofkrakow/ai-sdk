@@ -56,8 +56,8 @@ static cv::Mat compose(const cv::Mat &debug_view, const cv::Mat &screen) {
 }
 
 static const char *kHelp =
-    "Keys: a/d or arrows = turn knob, Enter/space = click, b/Backspace = long press (back)\n"
-    "      c = cat in/out, p = person in/out, w = person waves, x = stall camera, q/Esc = quit\n"
+    "Keys: a/d or arrows = turn knob, Enter/space = click, Esc/b/Backspace = long press (back)\n"
+    "      c = cat in/out, p = person in/out, w = person waves, x = stall camera, q or close window = quit\n"
     "Mouse: drag the cat in the camera view; click/tap on the screen panel (right) = touch.\n";
 
 // Interactive window: shows the debug view, maps keys to knob events and sim
@@ -65,7 +65,7 @@ static const char *kHelp =
 class DesktopFrontend : public Frontend {
 public:
     explicit DesktopFrontend(SimWorld *world)
-        : world_(world), dragging_(false), touching_(false), debug_width_(640) {
+        : world_(world), dragging_(false), touching_(false), window_seen_(false), debug_width_(640) {
         cv::namedWindow(kWindow, cv::WINDOW_AUTOSIZE);
         cv::setMouseCallback(kWindow, &DesktopFrontend::on_mouse, this);
     }
@@ -84,8 +84,11 @@ public:
         cv::imshow(kWindow, compose(view, screen));
 
         const int key = cv::waitKeyEx(1);
-        // Closing the window quits, rather than having imshow reopen it.
-        if (cv::getWindowProperty(kWindow, cv::WND_PROP_VISIBLE) < 1.0) return false;
+        // Closing the window quits (once the backend has reported it visible,
+        // so a backend without the property never quits by itself).
+        const double visible = cv::getWindowProperty(kWindow, cv::WND_PROP_VISIBLE);
+        if (visible >= 1) window_seen_ = true;
+        if (window_seen_ && visible < 1) return false;
         return handle_key(key);
     }
 
@@ -109,11 +112,12 @@ private:
     bool handle_key(int key) {
         if (key < 0) return true;
         switch (key) {
-            case 'q': case 'Q': case 27: return false;
-            case 'a': case 65361: case 2424832: push(INPUT_ROTATE, -1); break;   // left arrow (GTK / Win)
-            case 'd': case 65363: case 2555904: push(INPUT_ROTATE, +1); break;   // right arrow
+            case 'q': case 'Q': return false;
+            // Left/up scroll up a menu, right/down scroll down (GTK / Windows key codes).
+            case 'a': case 65361: case 2424832: case 65362: case 2490368: push(INPUT_ROTATE, -1); break;
+            case 'd': case 65363: case 2555904: case 65364: case 2621440: push(INPUT_ROTATE, +1); break;
             case 13: case 10: case ' ': push(INPUT_CLICK, 0); break;
-            case 'b': case 8: push(INPUT_BACK, 0); break;
+            case 27: case 'b': case 8: push(INPUT_BACK, 0); break;   // Esc, b, Backspace
             case 'c': world_->set_cat_visible(!world_->cat_visible()); break;
             case 'p': world_->set_person_visible(!world_->person_visible()); break;
             case 'w':
@@ -162,6 +166,7 @@ private:
     SimWorld *world_;
     bool dragging_;
     bool touching_;
+    bool window_seen_;
     int debug_width_;
     std::deque<InputEvent> pending_;
 };
@@ -190,26 +195,33 @@ public:
     bool poll_input(InputEvent &event) override {
         // Scripted knob walk through the menus: open Settings > Motion, edit
         // tracking gain, toggle play mode off (ends the first game) and on,
-        // close its summary, visit the live view, then browse Game history.
-        struct Step { double t; InputEventType type; int delta; };
+        // close its summary, visit the live view, browse Game history, then
+        // aim the laser by dragging a finger across the live view.
+        struct Step { double t; InputEventType type; int delta; int x; int y; };
         static const Step kKnob[] = {
-            {3.0, INPUT_CLICK, 0},  {3.4, INPUT_ROTATE, 5}, {3.8, INPUT_CLICK, 0},
-            {4.2, INPUT_ROTATE, 2}, {4.6, INPUT_CLICK, 0},  {5.0, INPUT_ROTATE, 1},
-            {5.4, INPUT_CLICK, 0},  {5.8, INPUT_ROTATE, 4}, {6.2, INPUT_CLICK, 0},
-            {6.6, INPUT_BACK, 0},   {7.0, INPUT_BACK, 0},   {7.4, INPUT_ROTATE, -2},
-            {7.8, INPUT_CLICK, 0},  {10.0, INPUT_CLICK, 0}, {10.4, INPUT_BACK, 0},
-            {12.0, INPUT_CLICK, 0}, {12.4, INPUT_ROTATE, 1}, {14.0, INPUT_ROTATE, 1},
-            {16.0, INPUT_CLICK, 0}, {16.4, INPUT_ROTATE, 2}, {16.8, INPUT_CLICK, 0},
-            {17.2, INPUT_ROTATE, 2}, {17.6, INPUT_CLICK, 0}, {18.6, INPUT_ROTATE, 1},
-            {19.6, INPUT_CLICK, 0}, {20.0, INPUT_BACK, 0},   {20.4, INPUT_BACK, 0},
+            {3.0, INPUT_CLICK, 0, 0, 0},  {3.4, INPUT_ROTATE, 5, 0, 0}, {3.8, INPUT_CLICK, 0, 0, 0},
+            {4.2, INPUT_ROTATE, 2, 0, 0}, {4.6, INPUT_CLICK, 0, 0, 0},  {5.0, INPUT_ROTATE, 1, 0, 0},
+            {5.4, INPUT_CLICK, 0, 0, 0},  {5.8, INPUT_ROTATE, 4, 0, 0}, {6.2, INPUT_CLICK, 0, 0, 0},
+            {6.6, INPUT_BACK, 0, 0, 0},   {7.0, INPUT_BACK, 0, 0, 0},   {7.4, INPUT_ROTATE, -2, 0, 0},
+            {7.8, INPUT_CLICK, 0, 0, 0},  {10.0, INPUT_CLICK, 0, 0, 0}, {10.4, INPUT_BACK, 0, 0, 0},
+            {12.0, INPUT_CLICK, 0, 0, 0}, {12.4, INPUT_ROTATE, 1, 0, 0}, {14.0, INPUT_ROTATE, 1, 0, 0},
+            {16.0, INPUT_CLICK, 0, 0, 0}, {16.4, INPUT_ROTATE, 2, 0, 0}, {16.8, INPUT_CLICK, 0, 0, 0},
+            {17.2, INPUT_ROTATE, 2, 0, 0}, {17.6, INPUT_CLICK, 0, 0, 0}, {18.6, INPUT_ROTATE, 1, 0, 0},
+            {19.6, INPUT_CLICK, 0, 0, 0}, {20.0, INPUT_BACK, 0, 0, 0},   {20.4, INPUT_BACK, 0, 0, 0},
+            {22.0, INPUT_ROTATE, 1, 0, 0},
+            {22.5, INPUT_TOUCH_DOWN, 0, 80, 230},  {23.0, INPUT_TOUCH_MOVE, 0, 160, 200},
+            {23.5, INPUT_TOUCH_MOVE, 0, 240, 170}, {24.0, INPUT_TOUCH_MOVE, 0, 320, 150},
+            {24.5, INPUT_TOUCH_MOVE, 0, 400, 180}, {25.0, INPUT_TOUCH_UP, 0, 400, 180},
+            {29.0, INPUT_ROTATE, 1, 0, 0},
         };
         const double t = monotonic_time_sec() - start_sec_;
         if (knob_index_ >= sizeof(kKnob) / sizeof(kKnob[0]) || t < kKnob[knob_index_].t) return false;
         event.type = kKnob[knob_index_].type;
         event.delta = kKnob[knob_index_].delta;
-        event.x = 0;
-        event.y = 0;
-        fprintf(stderr, "SIM t=%.1fs: knob %s %d\n", t, input_event_name(event.type), event.delta);
+        event.x = kKnob[knob_index_].x;
+        event.y = kKnob[knob_index_].y;
+        fprintf(stderr, "SIM t=%.1fs: input %s %d (%d,%d)\n", t, input_event_name(event.type), event.delta,
+                event.x, event.y);
         knob_index_++;
         return true;
     }
