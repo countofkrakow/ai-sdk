@@ -160,44 +160,53 @@ static int zone_containing(const KeepOutZones *zones, const cv::Point2f &p, floa
     return -1;
 }
 
-// Moves p to the nearest point outside every padded zone that the dot can reach.
-// Overlapping zones take a few rounds. Returns false if there is no such point
-// nearby (p is buried in zones or the zones fill the reachable area there).
-static bool push_out(const KeepOutZones *zones, const cv::Point2f &p, const cv::Rect2f &reach,
-                     cv::Point2f *out) {
+// Moves p straight in one direction (0 left, 1 right, 2 up, 3 down) past
+// every padded zone in its way, to the first point clear of all of them.
+// False if that point is out of the dot's reach.
+static bool push_along(const KeepOutZones *zones, const cv::Point2f &p, int dir, const cv::Rect2f &reach,
+                       cv::Point2f *out) {
     cv::Point2f q = p;
-    for (int round = 0; round < 6; ++round) {
+    // Each step clears one zone for good, so this ends.
+    for (int step = 0; step <= zones->count; ++step) {
         const int zi = zone_containing(zones, q, 0.0f);
         if (zi < 0) {
+            if (!in_reach(q, reach)) return false;
             *out = q;
             return true;
         }
         const cv::Rect2f &r = zones->zones[zi].padded;
-        const cv::Point2f candidates[4] = {
-            cv::Point2f(r.x - kPushOutPx, q.y),
-            cv::Point2f(r.x + r.width + kPushOutPx, q.y),
-            cv::Point2f(q.x, r.y - kPushOutPx),
-            cv::Point2f(q.x, r.y + r.height + kPushOutPx),
-        };
-        int best_free = -1, best_any = -1;
-        float best_free_d = FLT_MAX, best_any_d = FLT_MAX;
-        for (int i = 0; i < 4; ++i) {
-            if (!in_reach(candidates[i], reach)) continue;
-            const float d = dist(q, candidates[i]);
-            if (d < best_any_d) { best_any_d = d; best_any = i; }
-            if (d < best_free_d && zone_containing(zones, candidates[i], 0.0f) < 0) {
-                best_free_d = d;
-                best_free = i;
-            }
+        switch (dir) {
+            case 0: q.x = r.x - kPushOutPx; break;
+            case 1: q.x = r.x + r.width + kPushOutPx; break;
+            case 2: q.y = r.y - kPushOutPx; break;
+            default: q.y = r.y + r.height + kPushOutPx; break;
         }
-        if (best_free >= 0) {
-            *out = candidates[best_free];
-            return true;
-        }
-        if (best_any < 0) return false;
-        q = candidates[best_any];   // inside another zone: push again from there
+        if (!in_reach(q, reach)) return false;
     }
     return false;
+}
+
+// Moves p to the nearest point outside every padded zone that the dot can
+// reach, going straight left, right, up or down (overlapping zones are
+// crossed in the same direction, so a cluster of boxes is left by its near
+// side). Returns false if no direction gets clear within reach.
+static bool push_out(const KeepOutZones *zones, const cv::Point2f &p, const cv::Rect2f &reach,
+                     cv::Point2f *out) {
+    if (zone_containing(zones, p, 0.0f) < 0) {
+        *out = p;
+        return true;
+    }
+    float best = FLT_MAX;
+    for (int dir = 0; dir < 4; ++dir) {
+        cv::Point2f q;
+        if (!push_along(zones, p, dir, reach, &q)) continue;
+        const float d = dist(p, q);
+        if (d < best) {
+            best = d;
+            *out = q;
+        }
+    }
+    return best < FLT_MAX;
 }
 
 // Where a segment first enters the open rectangle r, as a fraction of a->b.
@@ -336,9 +345,10 @@ static const float kExitLeadPx = 40.0f;
 static const float kInsideCost = 1.5f;
 
 // The way out of zone zi for a dot inside it: of the four straight exits
-// (left, right, up, down) the one that makes the whole trip to goal
-// shortest, avoiding lines that cross a cat or person box. Returns false
-// when no exit lands within reach clear of every zone.
+// (left, right, up, down; an exit inside a neighbouring zone moves on out of
+// that one too) the one that makes the whole trip to goal shortest,
+// avoiding lines that cross a cat or person box. Returns false when no exit
+// lands within reach.
 static bool exit_toward(const KeepOutZones *zones, const Waypoints *w, int zi, const cv::Point2f &dot,
                         const cv::Point2f &goal, const cv::Rect2f &reach, cv::Point2f *out) {
     const cv::Rect2f &r = zones->zones[zi].padded;
@@ -352,11 +362,7 @@ static bool exit_toward(const KeepOutZones *zones, const Waypoints *w, int zi, c
     float best_cost = FLT_MAX;
     for (int i = 0; i < 4; ++i) {
         cv::Point2f exit;
-        // An exit inside a neighbouring zone moves on out of that one too.
-        if (!in_reach(candidates[i], reach) ||
-            !push_out(zones, candidates[i], reach, &exit)) {
-            continue;
-        }
+        if (!in_reach(candidates[i], reach) || !push_out(zones, candidates[i], reach, &exit)) continue;
         cv::Point2f step;
         float onward;
         if (!route_from(zones, w, exit, goal, &step, &onward)) onward = dist(exit, goal) + kNoWayPenalty;
