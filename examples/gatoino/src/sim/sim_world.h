@@ -66,6 +66,9 @@ public:
     void set_cat_visible(bool visible);
     void set_person_visible(bool visible);
     void set_camera_stalled(bool stalled);
+    // A rig built wrong, for trying Hardware check > Calibrate aim: servos
+    // turning the other way, or plugged into each other's sockets.
+    void set_miswired(bool reverse_pan, bool reverse_tilt, bool swap);
     void drag_cat_to(float x, float y);
     void release_cat();
     bool cat_visible();
@@ -111,6 +114,9 @@ private:
     bool person_visible_;
 
     bool camera_stalled_;
+    bool miswire_reverse_pan_;
+    bool miswire_reverse_tilt_;
+    bool miswire_swap_;
     SimStats stats_;
 };
 

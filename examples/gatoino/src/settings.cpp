@@ -12,6 +12,11 @@ namespace {
 const char *const kPlayModes[] = {"Auto", "Off", NULL};
 const char *const kOnOff[] = {"Off", "On", NULL};
 const char *const kGameModes[] = {"Auto (rotate)", "Circling", "Stare & dart", "Zig-zag", NULL};
+// Indexed by TouchOrientation bits.
+const char *const kTouchOrientations[] = {
+    "Normal", "Mirror L-R", "Mirror U-D", "Turned 180", "Swap X/Y", "Swap, mirror L-R", "Swap, mirror U-D",
+    "Swap, turned 180", NULL,
+};
 
 #define CFG(field) offsetof(GatoinoConfig, field)
 
@@ -103,6 +108,31 @@ const SettingDef kSettings[] = {
     {"encoder.long_press_ms", "Knob", "Long press", SETTING_UINT, CFG(encoder.long_press_ms),
      300, 3000, 100, 0, "ms", NULL, true,
      "How long to hold the knob for 'back'. Takes effect after a restart."},
+
+    // Main menu > Hardware check. Kept by Restore defaults: they describe how
+    // this toy is built, not how it plays.
+    {"servo.reverse_pan", "Hardware check", "Reverse pan", SETTING_BOOL, CFG(servo.reverse_pan),
+     0, 1, 1, 0, "", kOnOff, false,
+     "Flips left and right for the laser. Calibrate aim sets this; change it by hand only if the dot runs the wrong way."},
+    {"servo.reverse_tilt", "Hardware check", "Reverse tilt", SETTING_BOOL, CFG(servo.reverse_tilt),
+     0, 1, 1, 0, "", kOnOff, false,
+     "Flips up and down for the laser. Calibrate aim sets this."},
+    {"servo.swap_axes", "Hardware check", "Swap pan & tilt", SETTING_BOOL, CFG(servo.swap_axes),
+     0, 1, 1, 0, "", kOnOff, false,
+     "For servos plugged into each other's sockets. Calibrate aim sets this."},
+    {"ui.touch_orientation", "Hardware check", "Touch orientation", SETTING_CHOICE, CFG(ui.touch_orientation),
+     0, TOUCH_ORIENTATION_COUNT - 1, 1, 0, "", kTouchOrientations, false,
+     "How touches are turned to line up with the screen. The Touch test finds the right one."},
+
+    // Written by Calibrate aim; not in any menu.
+    {"calibration.x_per_deg", "Calibration", "Pan scale", SETTING_FLOAT, CFG(calibration.x_per_deg),
+     0, 0.2, 0.00001, 5, "", NULL, false, "Frame widths the dot moves per degree of pan. 0 = not calibrated."},
+    {"calibration.y_per_deg", "Calibration", "Tilt scale", SETTING_FLOAT, CFG(calibration.y_per_deg),
+     0, 0.2, 0.00001, 5, "", NULL, false, "Frame heights the dot moves per degree of tilt."},
+    {"calibration.center_x", "Calibration", "Centre x", SETTING_FLOAT, CFG(calibration.center_x),
+     -1, 2, 0.001, 3, "", NULL, false, "Where the dot lands with the servos centred, in frame widths."},
+    {"calibration.center_y", "Calibration", "Centre y", SETTING_FLOAT, CFG(calibration.center_y),
+     -1, 2, 0.001, 3, "", NULL, false, "Where the dot lands with the servos centred, in frame heights."},
 
     // Main menu > Game modes.
     {"game.mode", "Game modes", "Mode", SETTING_CHOICE, CFG(game.mode), 0, 3, 1, 0, "", kGameModes, false,
@@ -417,12 +447,17 @@ int settings_save(const GatoinoConfig *config, const char *path) {
     return 0;
 }
 
+bool setting_is_hardware(const SettingDef *def) {
+    return strcmp(def->group, "Hardware check") == 0 || strcmp(def->group, "Calibration") == 0;
+}
+
 void settings_reset(GatoinoConfig *config) {
     GatoinoConfig defaults;
     config_set_defaults(&defaults);
     int count = 0;
     const SettingDef *table = settings_table(&count);
     for (int i = 0; i < count; ++i) {
+        if (setting_is_hardware(&table[i])) continue;
         setting_set(config, &table[i], setting_get(&defaults, &table[i]));
     }
 }

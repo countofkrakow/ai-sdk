@@ -16,6 +16,7 @@ LIBS    += -L $(INSTALL_PREFIX)/usr/lib -L $(INSTALL_PREFIX)/usr/lib/aarch64-lin
 # Hardware-independent code, shared by the device build and the simulator.
 COMMON_SRCS = \
 	src/app/control_loop.cpp \
+	src/app/hw_check.cpp \
 	src/config.cpp \
 	src/settings.cpp \
 	src/vision/inference_worker.cpp \
@@ -121,7 +122,12 @@ $(WEB_DIR)/gatoino.js: $(WEB_SRCS) src/web/index.html src/web/catalogue.json
 sim-check: $(SIM_TARGET)
 	./$(SIM_TARGET) --headless --seconds 40 --seed 1
 
+# Every Hardware check test on a rig with the pan servo reversed, the servo
+# channels swapped and the touch panel mirrored left-right.
+sim-hwcheck: $(SIM_TARGET)
+	./$(SIM_TARGET) --headless --hw-check --seed 1 --miswire pan,swap --touch-turned 1
+
 clean:
 	rm -rf $(TARGET) $(SIM_TARGET) $(WEB_DIR) *.o *~
 
-.PHONY: all install clean sim sim-check web
+.PHONY: all install clean sim sim-check sim-hwcheck web

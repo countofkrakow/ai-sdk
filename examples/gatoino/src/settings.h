@@ -63,7 +63,11 @@ double setting_step(const GatoinoConfig *config, const SettingDef *def, int delt
 int settings_load(GatoinoConfig *config, const char *path);
 // Writes every setting atomically (temp file + rename). Returns 0 on success.
 int settings_save(const GatoinoConfig *config, const char *path);
-// Restores every setting in the table to its default value.
+// Restores every setting in the table to its default value, except the
+// hardware ones (setting_is_hardware).
 void settings_reset(GatoinoConfig *config);
+// Wiring fixes and the aim calibration (Hardware check): they describe this
+// particular toy, so Restore defaults keeps them.
+bool setting_is_hardware(const SettingDef *def);
 
 #endif
