@@ -1,0 +1,320 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+<title>Gatoino: cat laser toy simulator</title>
+<style>
+  :root {
+    --bg: #15171c;
+    --panel: #1f232b;
+    --line: #313744;
+    --text: #e8eaef;
+    --muted: #9aa3b2;
+    --accent: #ff5a4e;
+    --on: #3ccf8e;
+  }
+  * { box-sizing: border-box; }
+  html, body {
+    margin: 0; height: 100%; overflow: hidden; background: var(--bg); color: var(--text);
+    font: 14px/1.35 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+    -webkit-user-select: none; user-select: none; -webkit-tap-highlight-color: transparent;
+  }
+  body { display: flex; flex-direction: column; padding: env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left); }
+  /* Centred, so game hosts can put their own buttons in the top corners. */
+  header { display: flex; align-items: baseline; justify-content: center; gap: 10px; padding: 10px 12px 6px; }
+  header h1 { margin: 0; font-size: 17px; letter-spacing: .02em; }
+  header h1 span { color: var(--accent); }
+  header .sub { color: var(--muted); font-size: 13px; white-space: nowrap; }
+  @media (max-width: 560px) { header .sub { display: none; } }
+  .card .keys { color: var(--muted); font-size: 13px; }
+  @media (pointer: coarse) { .card .keys { display: none; } }
+
+  #stage { flex: 1; min-height: 0; display: flex; align-items: center; justify-content: center; gap: 10px; padding: 0 10px; }
+  #stage.stacked { flex-direction: column; }
+  .panel { flex: none; display: flex; flex-direction: column; }
+  .cap { height: 20px; color: var(--muted); font-size: 12px; padding-left: 2px; white-space: nowrap; overflow: hidden; }
+  .cap b { color: var(--text); font-weight: 600; }
+  figure { margin: 0; flex: none; border-radius: 10px; overflow: hidden; background: #000; box-shadow: 0 0 0 1px var(--line); }
+  canvas { display: block; width: 100%; height: 100%; touch-action: none; }
+  #camera { cursor: default; }
+  #camera.grab { cursor: grab; }
+  #camera.grabbing { cursor: grabbing; }
+  #screen { cursor: pointer; }
+
+  #controls { display: flex; flex-wrap: wrap; justify-content: center; gap: 8px 18px; padding: 10px; }
+  .group { display: flex; gap: 6px; align-items: center; }
+  .group .label { color: var(--muted); font-size: 12px; margin-right: 2px; }
+  button {
+    min-height: 40px; min-width: 44px; padding: 0 14px; border-radius: 10px; border: 1px solid var(--line);
+    background: var(--panel); color: var(--text); font: inherit; cursor: pointer; touch-action: manipulation;
+  }
+  button:hover { border-color: #4a5366; }
+  button:active { transform: translateY(1px); }
+  button[aria-pressed="true"] { border-color: var(--on); color: var(--on); }
+  button.icon { padding: 0 12px; font-size: 16px; }
+
+  #overlay {
+    position: fixed; inset: 0; display: flex; align-items: center; justify-content: center; padding: 16px;
+    background: rgba(8, 9, 12, .78); z-index: 10;
+  }
+  #overlay[hidden] { display: none; }
+  .card { max-width: 520px; max-height: 100%; overflow: auto; background: var(--panel); border: 1px solid var(--line); border-radius: 14px; padding: 18px 20px; }
+  .card h2 { margin: 0 0 8px; font-size: 18px; }
+  .card p, .card li { color: #cfd4dd; }
+  .card ul { padding-left: 18px; margin: 8px 0; }
+  .card li { margin: 4px 0; }
+  .card .go { margin-top: 10px; width: 100%; background: var(--accent); border-color: var(--accent); color: #fff; font-weight: 600; }
+  #status { position: fixed; inset: 0; display: flex; align-items: center; justify-content: center; color: var(--muted); z-index: 5; pointer-events: none; }
+  #status[hidden] { display: none; }
+</style>
+</head>
+<body>
+<header>
+  <h1>Gat<span>o</span>ino</h1>
+  <div class="sub">A laser toy for cats, simulated</div>
+</header>
+
+<main id="stage">
+  <div class="panel">
+    <div class="cap"><b>Camera</b> · what the toy sees. Drag the cat.</div>
+    <figure id="camera-box"><canvas id="camera" width="640" height="480"></canvas></figure>
+  </div>
+  <div class="panel">
+    <div class="cap"><b>Toy screen</b> · tap it, or use the knob</div>
+    <figure id="screen-box"><canvas id="screen" width="480" height="320"></canvas></figure>
+  </div>
+</main>
+
+<footer id="controls">
+  <div class="group" role="group" aria-label="Knob">
+    <span class="label">Knob</span>
+    <button class="icon" data-turn="-1" aria-label="Turn knob left">◀</button>
+    <button data-press>Press</button>
+    <button class="icon" data-turn="1" aria-label="Turn knob right">▶</button>
+    <button data-back>Back</button>
+  </div>
+  <div class="group" role="group" aria-label="Room">
+    <span class="label">Room</span>
+    <button id="room-cat" data-room="0" aria-pressed="false">Cat</button>
+    <button id="room-person" data-room="1" aria-pressed="false">Person</button>
+    <button id="room-wave" data-room="2" aria-pressed="false">Wave</button>
+  </div>
+  <div class="group">
+    <button id="help-btn" class="icon" aria-label="How it works">?</button>
+  </div>
+</footer>
+
+<div id="status">Loading…</div>
+
+<div id="overlay" hidden>
+  <div class="card">
+    <h2>Gatoino</h2>
+    <p>Gatoino is a small robot that plays laser chase with your cat. A camera finds the cat, two servos aim the laser, and it plays on its own. This page runs the toy's real control code against a simulated room.</p>
+    <ul>
+      <li><b>Camera</b> (left or top) is what the toy sees. The boxes mark the cat and any person, and the red dot is the laser. Drag the cat to move it.</li>
+      <li><b>Toy screen</b> is the toy's touchscreen. Tap it, or use the knob buttons. The wheel over it turns the knob too.</li>
+      <li>Try <b>Game modes</b> to pick or mix play styles, <b>Live view</b> to steer the laser with your finger, and <b>Game history</b> to see which modes the cat liked.</li>
+      <li><b>Room</b> buttons bring the cat or a person in and out. A person who waves wakes the toy up. The laser never shines on the cat or people.</li>
+    </ul>
+    <p>Settings and game history are kept in this browser.</p>
+    <p class="keys">Keys: arrows turn the knob, Enter presses, Esc goes back, and C, P and W bring in the cat, a person and a wave.</p>
+    <button class="go" id="overlay-go">Play</button>
+  </div>
+</div>
+
+<script>
+(function () {
+  'use strict';
+  var stage = document.getElementById('stage');
+  var cameraBox = document.getElementById('camera-box');
+  var screenBox = document.getElementById('screen-box');
+  var camera = document.getElementById('camera');
+  var screen = document.getElementById('screen');
+  var contexts = [camera.getContext('2d'), screen.getContext('2d')];
+  var ready = false;
+
+  // Fit both views in the window: side by side or stacked, whichever is bigger.
+  function layout() {
+    var header = document.querySelector('header').offsetHeight;
+    var controls = document.getElementById('controls').offsetHeight;
+    var gap = 10, cap = 20;
+    var availW = window.innerWidth - 20;
+    var availH = window.innerHeight - header - controls - 4;
+    var sideH = Math.min(availH - cap, (availW - gap) / (4 / 3 + 3 / 2));
+    var stackW = Math.min(availW, (availH - gap - 2 * cap) / (3 / 4 + 2 / 3));
+    var sideArea = sideH * sideH * (4 / 3 + 3 / 2);
+    var stackArea = stackW * stackW * (3 / 4 + 2 / 3);
+    if (sideArea >= stackArea) {
+      stage.classList.remove('stacked');
+      size(cameraBox, sideH * 4 / 3, sideH);
+      size(screenBox, sideH * 3 / 2, sideH);
+    } else {
+      stage.classList.add('stacked');
+      size(cameraBox, stackW, stackW * 3 / 4);
+      size(screenBox, stackW, stackW * 2 / 3);
+    }
+  }
+  function size(el, w, h) {
+    el.style.width = Math.max(1, Math.floor(w)) + 'px';
+    el.style.height = Math.max(1, Math.floor(h)) + 'px';
+  }
+  window.addEventListener('resize', layout);
+  layout();
+
+  function call(name) {
+    var fn = window.Module && Module['_' + name];
+    if (!ready || typeof fn !== 'function') return 0;
+    return fn.apply(null, Array.prototype.slice.call(arguments, 1));
+  }
+  function point(canvas, e) {
+    var r = canvas.getBoundingClientRect();
+    return {
+      x: Math.max(0, Math.min(canvas.width - 1, (e.clientX - r.left) * canvas.width / r.width)),
+      y: Math.max(0, Math.min(canvas.height - 1, (e.clientY - r.top) * canvas.height / r.height))
+    };
+  }
+
+  // Toy screen: touches, and the wheel turns the knob.
+  var touching = false;
+  screen.addEventListener('pointerdown', function (e) {
+    var p = point(screen, e);
+    touching = true;
+    screen.setPointerCapture(e.pointerId);
+    call('gatoino_touch', 0, p.x | 0, p.y | 0);
+    e.preventDefault();
+  });
+  screen.addEventListener('pointermove', function (e) {
+    if (!touching) return;
+    var p = point(screen, e);
+    call('gatoino_touch', 1, p.x | 0, p.y | 0);
+  });
+  function touchEnd(e) {
+    if (!touching) return;
+    touching = false;
+    var p = point(screen, e);
+    call('gatoino_touch', 2, p.x | 0, p.y | 0);
+  }
+  screen.addEventListener('pointerup', touchEnd);
+  screen.addEventListener('pointercancel', touchEnd);
+  var wheelAccum = 0;
+  screen.addEventListener('wheel', function (e) {
+    e.preventDefault();
+    wheelAccum += e.deltaY;
+    var steps = Math.trunc(wheelAccum / 60);
+    if (steps === 0 && Math.abs(e.deltaY) >= 1 && e.deltaMode !== 0) steps = Math.sign(e.deltaY);
+    if (steps !== 0) {
+      wheelAccum = 0;
+      call('gatoino_knob', 0, Math.max(-3, Math.min(3, steps)));
+    }
+  }, { passive: false });
+
+  // Camera: drag the cat around.
+  var dragging = false;
+  camera.addEventListener('pointerdown', function (e) {
+    var p = point(camera, e);
+    if (call('gatoino_drag_cat', 0, p.x, p.y)) {
+      dragging = true;
+      camera.setPointerCapture(e.pointerId);
+      camera.className = 'grabbing';
+    }
+    e.preventDefault();
+  });
+  camera.addEventListener('pointermove', function (e) {
+    var p = point(camera, e);
+    if (dragging) {
+      call('gatoino_drag_cat', 1, p.x, p.y);
+    } else if (e.pointerType === 'mouse') {
+      camera.className = call('gatoino_drag_cat', 3, p.x, p.y) ? 'grab' : '';
+    }
+  });
+  function dragEnd(e) {
+    if (!dragging) return;
+    dragging = false;
+    var p = point(camera, e);
+    call('gatoino_drag_cat', 2, p.x, p.y);
+    camera.className = '';
+  }
+  camera.addEventListener('pointerup', dragEnd);
+  camera.addEventListener('pointercancel', dragEnd);
+
+  // Buttons.
+  document.querySelectorAll('[data-turn]').forEach(function (b) {
+    b.addEventListener('click', function () { call('gatoino_knob', 0, Number(b.dataset.turn)); });
+  });
+  document.querySelector('[data-press]').addEventListener('click', function () { call('gatoino_knob', 1, 0); });
+  document.querySelector('[data-back]').addEventListener('click', function () { call('gatoino_knob', 2, 0); });
+  document.querySelectorAll('[data-room]').forEach(function (b) {
+    b.addEventListener('click', function () { call('gatoino_room', Number(b.dataset.room)); refreshRoom(); });
+  });
+  var roomButtons = [document.getElementById('room-cat'), document.getElementById('room-person'), document.getElementById('room-wave')];
+  function refreshRoom() {
+    var s = call('gatoino_room_state');
+    roomButtons.forEach(function (b, i) { b.setAttribute('aria-pressed', (s >> i) & 1 ? 'true' : 'false'); });
+  }
+  setInterval(refreshRoom, 300);
+
+  // Keyboard, as in the desktop simulator.
+  window.addEventListener('keydown', function (e) {
+    if (e.ctrlKey || e.metaKey || e.altKey) return;
+    if (!overlay.hidden) {
+      if (e.key === 'Enter' || e.key === 'Escape' || e.key === ' ') { closeHelp(); e.preventDefault(); }
+      return;
+    }
+    var handled = true;
+    switch (e.key) {
+      case 'ArrowLeft': case 'ArrowUp': case 'a': case 'A': call('gatoino_knob', 0, -1); break;
+      case 'ArrowRight': case 'ArrowDown': case 'd': case 'D': call('gatoino_knob', 0, 1); break;
+      case 'Enter': case ' ': call('gatoino_knob', 1, 0); break;
+      case 'Escape': case 'Backspace': case 'b': case 'B': call('gatoino_knob', 2, 0); break;
+      case 'c': case 'C': call('gatoino_room', 0); break;
+      case 'p': case 'P': call('gatoino_room', 1); break;
+      case 'w': case 'W': call('gatoino_room', 2); break;
+      default: handled = false;
+    }
+    if (handled) { e.preventDefault(); refreshRoom(); }
+  });
+  // Keep buttons from holding focus, so Enter and Space go to the knob.
+  document.addEventListener('click', function (e) {
+    if (e.target && e.target.blur && e.target.tagName === 'BUTTON') e.target.blur();
+  });
+
+  // Help card: shown on the first visit, and from the ? button.
+  var overlay = document.getElementById('overlay');
+  function seenHelp() { try { return localStorage.getItem('gatoino-help-seen') === '1'; } catch (err) { return false; } }
+  function closeHelp() {
+    overlay.hidden = true;
+    try { localStorage.setItem('gatoino-help-seen', '1'); } catch (err) {}
+  }
+  document.getElementById('help-btn').addEventListener('click', function () { overlay.hidden = false; });
+  document.getElementById('overlay-go').addEventListener('click', closeHelp);
+  overlay.addEventListener('click', function (e) { if (e.target === overlay) closeHelp(); });
+  if (!seenHelp()) overlay.hidden = false;
+
+  document.addEventListener('visibilitychange', function () {
+    if (document.hidden) call('gatoino_persist');
+  });
+
+  var status = document.getElementById('status');
+  window.Module = {
+    // The per-tick status line is left out; transitions and game results stay.
+    print: function (t) { console.log(t); },
+    printErr: function (t) { if (t.lastIndexOf('state=', 0) !== 0) console.log(t); },
+    gatoinoDraw: function (which, pixels, width, height) {
+      contexts[which].putImageData(new ImageData(pixels, width, height), 0, 0);
+    },
+    gatoinoStarted: function () {
+      ready = true;
+      status.hidden = true;
+      refreshRoom();
+    },
+    onAbort: function (what) {
+      status.hidden = false;
+      status.textContent = 'Gatoino stopped: ' + what;
+    }
+  };
+})();
+</script>
+<script src="gatoino.js"></script>
+</body>
+</html>

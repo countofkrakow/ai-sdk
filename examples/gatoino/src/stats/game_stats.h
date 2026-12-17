@@ -57,6 +57,9 @@ struct GameSummary {
     // 0..1, engagement averaged over the time each chase mode ran (its dodges
     // included); -1 when the mode did not run.
     float mode_engagement[GAME_CHASE_MODE_COUNT];
+    // Seconds each chase mode ran, its dodges included (the weight behind
+    // mode_engagement); -1 when unknown (history rows from older builds).
+    double mode_sec[GAME_CHASE_MODE_COUNT];
     int max_cats;
     int max_people;
     bool started_by_wave;          // a person waved to start it (else a cat showed up)

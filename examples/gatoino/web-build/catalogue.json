@@ -1,0 +1,49 @@
+{
+  "apps": [
+    {
+      "name": "gatoino-sim",
+      "displayName": "Gatoino: Cat Laser Toy",
+      "subtitle": "Play laser chase with a simulated cat",
+      "description": "Gatoino is a small robot that plays laser chase with a cat. A camera spots the cat, two servos aim a laser, and the toy decides how to play by itself. This is its real control code, compiled for the browser and pointed at a simulated living room.\n\n**Things to try**\n\n- Watch it play. It circles, stares and darts, and zig-zags, and switches style every so often.\n- Drag the cat around the camera view and see the laser react.\n- Open **Game modes** on the toy's screen to pin one style or mix them.\n- Open **Live view** and drag across it to aim the laser yourself.\n- After a game, **Game history** shows which modes the cat engaged with most. Auto mode leans toward those.\n- Bring a person into the room. The laser never shines on the cat or on people, and a wave wakes the toy up.\n\nSettings and game history are kept in your browser.",
+      "controls": "Tap the toy's screen or use the knob buttons (arrow keys, Enter, Esc), and drag the cat in the camera view. The Room buttons (C, P, W) bring the cat or a person in and out.",
+      "file": "index.html",
+      "version": "1.0.1",
+      "releaseNotes": "Header and help button moved clear of the player controls; new cover art.",
+      "authMode": "NONE",
+      "emoji": "🐈",
+      "color": "#FF5A4E",
+      "tags": [
+        "game-genre/simulation",
+        "game-theme/pets",
+        "game-theme/robots",
+        "game-play-mode/single-player"
+      ],
+      "design": {
+        "genre": "game-genre/simulation",
+        "controls": "game-controls/pointer",
+        "perspective": "perspective/2d-fixed-screen",
+        "feel": "game-feel/playful"
+      },
+      "types": [
+        "solo"
+      ],
+      "controller": {
+        "support": "off"
+      },
+      "surfaceTargets": {
+        "desktop": true,
+        "mobileLandscape": true,
+        "mobilePortrait": true
+      },
+      "primarySurface": "DESKTOP",
+      "listing": {
+        "icon": "listing/icon.png",
+        "heroLandscape": "listing/hero-landscape.png",
+        "screenshotsLandscape": [
+          "listing/shot-play.png",
+          "listing/shot-game-modes.png"
+        ]
+      }
+    }
+  ]
+}

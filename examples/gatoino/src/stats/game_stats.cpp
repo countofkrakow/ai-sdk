@@ -67,6 +67,7 @@ void GameTracker::start(const GameTick &tick) {
         mode_engagement_sum_[m] = 0.0;
         mode_sec_[m] = 0.0;
         game_.mode_engagement[m] = -1.0f;
+        game_.mode_sec[m] = 0.0;
     }
     catch_armed_ = true;
     last_catch_sec_ = 0.0;
@@ -115,6 +116,7 @@ void GameTracker::accumulate(const GameTick &tick, double dt) {
         mode_sec_[m] += dt;
         mode_engagement_sum_[m] += tick.engagement * dt;
         game_.mode_engagement[m] = (float)(mode_engagement_sum_[m] / mode_sec_[m]);
+        game_.mode_sec[m] = mode_sec_[m];
     }
 
     if (tick.cats > game_.max_cats) game_.max_cats = tick.cats;
