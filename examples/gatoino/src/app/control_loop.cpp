@@ -11,7 +11,9 @@
 #include <opencv2/imgproc.hpp>
 
 #include "app/hw_check.h"
+#include "app/play_clock.h"
 #include "behavior/bait.h"
+#include "behavior/finale.h"
 #include "behavior/keep_out.h"
 #include "behavior/play_algorithms.h"
 #include "behavior/random_scan.h"
@@ -37,6 +39,7 @@ struct BehaviorState {
     DotEstimate dot;
     bool dot_ready;            // dot estimate set up for the frame size
     PeopleHistory people;      // recent person boxes, for the keep-out zones
+    FinaleState finale;        // the catch that ends a game (Settings > Play time)
 };
 
 static void reset_behavior_state(BehaviorState *b, const GatoinoConfig *config, double now_sec) {
@@ -48,6 +51,7 @@ static void reset_behavior_state(BehaviorState *b, const GatoinoConfig *config, 
     init_speed_profile(&b->speed);
     b->dot_ready = false;
     init_people_history(&b->people);
+    init_finale(&b->finale);
 }
 
 static int inference_divider_for_state(enum SupervisorState state, const LoopConfig *loop) {
@@ -85,7 +89,7 @@ static int send_angles(Actuators &actuators, const GatoinoConfig *config, float 
 
 // A game ended: log it, keep it in the history file and show the summary.
 static void record_game(const GameSummary &game, GameHistory *history, const GatoinoConfig *config,
-                        Ui *ui, double now_sec) {
+                        Ui *ui, double now_sec, PlayClock *clock) {
     char dur[16];
     format_game_duration(game.play_sec, dur, sizeof(dur));
     char modes[GAME_CHASE_MODE_COUNT][8];
@@ -101,6 +105,7 @@ static void record_game(const GameSummary &game, GameHistory *history, const Gat
             100.0 * game.engagement_avg, modes[0], modes[1], modes[2], game_end_reason_label(game.end_reason));
     history->add(game);
     if (config->history_path != NULL) history->save(config->history_path);
+    if (clock != NULL) clock->game_ended(game, time(NULL));
     if (ui != NULL) ui->show_game_over(game, now_sec);
 }
 
@@ -133,7 +138,10 @@ int run_control_loop(GatoinoConfig *config,
     history.load(config->history_path);
     GameTracker games;
     GameSummary finished_game;
+    PlayClock play_clock(config);
+    play_clock.load(history, time(NULL));
     Ui ui(config, &history, monotonic_time_sec());
+    ui.set_play_clock(&play_clock);
     ui.set_status_live_picture(!frontend.shows_camera());
     HwCheck hw_check(config);
     ui.set_hw_check(&hw_check);
@@ -181,7 +189,7 @@ int run_control_loop(GatoinoConfig *config,
                 reset_behavior_state(&behavior, config, monotonic_time_sec());
                 fprintf(stderr, "Deadman engaged: camera stalled, servo rails powered off.\n");
                 if (games.finish(GAME_END_CAMERA_LOST, &finished_game)) {
-                    record_game(finished_game, &history, config, &ui, monotonic_time_sec());
+                    record_game(finished_game, &history, config, &ui, monotonic_time_sec(), &play_clock);
                 }
             }
             // Keep the screen and knob alive while the camera is gone.
@@ -233,7 +241,7 @@ int run_control_loop(GatoinoConfig *config,
             if (!was_checking) {
                 was_checking = true;
                 if (games.finish(GAME_END_PLAY_OFF, &finished_game)) {
-                    record_game(finished_game, &history, config, &ui, now_sec);
+                    record_game(finished_game, &history, config, &ui, now_sec, &play_clock);
                 }
             }
             // Detections at full rate: the laser waits while anyone is in view.
@@ -346,18 +354,46 @@ int run_control_loop(GatoinoConfig *config,
         float speed_factor = update_speed_profile(&behavior.speed,
                                                   config->servo.speed_variation_percent / 100.0f, tick_dt);
 
+        // ---- play time: may the toy play now, and is this game over?
+        const time_t wall_now = time(NULL);
+        FinaleState &finale = behavior.finale;
+        const bool in_play = supervisor.state == SUPERVISOR_PLAY;
+        if (games.active() && finale.phase == FINALE_OFF &&
+            play_clock.game_over(wall_now, games.current().play_sec)) {
+            if (play_enabled && !deadman_active && in_play && supervisor.play_mode == PLAY_LOOP_CHASE &&
+                smoothed.has_cat) {
+                start_finale(&finale, now_sec);   // end with a catch
+                fprintf(stderr, "Play time: game over, ending with a catch\n");
+            } else if (games.finish(GAME_END_TIME_UP, &finished_game)) {
+                // No cat to catch anything (luring, cooling down): just stop.
+                record_game(finished_game, &history, config, &ui, now_sec, &play_clock);
+            }
+        }
+        const PlayGate gate = play_clock.gate(wall_now, games.active() ? games.current().play_sec : 0.0);
+        const bool session_open = gate == PLAY_GATE_OPEN || finale_running(&finale);
+
         // ---- behaviour -> target
         cv::Point2f target_point((float)frame.cols * 0.5f, (float)frame.rows * 0.5f);
         const char *algo_name = "idle";
         bool laser_wanted = false;
         bool chasing = false;
-        const bool outputs_allowed = play_enabled && !supervisor.room_empty_confirmed && !deadman_active;
-        const bool in_play = supervisor.state == SUPERVISOR_PLAY;
+        bool in_finale = false;
+        const bool outputs_allowed = play_enabled && session_open && !supervisor.room_empty_confirmed &&
+                                     !deadman_active;
+        const cv::Rect2f reach = dot_reach(&behavior.dot, servo_state.pan_deg, servo_state.tilt_deg,
+                                           config->servo.limit_deg, frame.cols, frame.rows);
         if (manual) {
             target_point = manual_point;
             algo_name = "manual";
             laser_wanted = true;
             speed_factor = 1.0f;
+        } else if (finale_running(&finale) && outputs_allowed && in_play) {
+            // The end of the game: settle by the cat and wait for the pounce.
+            in_finale = true;
+            target_point = update_finale(&finale, smoothed, current_laser, reach, config->laser.keep_out_margin_px,
+                                         now_sec, config->play.catch_wait_sec, &speed_factor);
+            algo_name = finale_name(&finale);
+            laser_wanted = true;
         } else if (outputs_allowed && in_play &&
             supervisor.play_mode == PLAY_LOOP_CHASE && smoothed.has_cat) {
             chasing = true;
@@ -380,9 +416,16 @@ int run_control_loop(GatoinoConfig *config,
                                      &config->scan, config->servo.limit_deg);
             algo_name = "wake_scan";
         } else {
+            if (play_enabled && !session_open) {
+                algo_name = gate == PLAY_GATE_RESTING ? "resting" : gate == PLAY_GATE_DAY_DONE ? "day_done"
+                                                                                               : "off_hours";
+            }
             servo_state.pan_deg = 0.0f;
             servo_state.tilt_deg = 0.0f;
         }
+        // A finale with nobody left to play (cat gone, play off, a hardware
+        // problem) ends without a catch.
+        if (finale_running(&finale) && !in_finale && !manual) finale.phase = FINALE_TIMED_OUT;
 
         // ---- keep the dot off cats and people
         // Every target goes through the keep-out planner: it is moved out of
@@ -397,14 +440,19 @@ int run_control_loop(GatoinoConfig *config,
                              now_sec, config->laser.keep_out_margin_px);
         KeepOutPlan keep_out = {target_point, false, false, false, false, false, false};
         if (steering) {
-            const cv::Rect2f reach = dot_reach(&behavior.dot, servo_state.pan_deg, servo_state.tilt_deg,
-                                               config->servo.limit_deg, frame.cols, frame.rows);
             keep_out = plan_keep_out(&zones, current_laser, target_point, reach);
             target_point = keep_out.target;
             if (keep_out.blank) speed_factor = fmaxf(speed_factor, kEscapeSpeedFactor);
             if (manual && (keep_out.adjusted || keep_out.blank)) algo_name = "manual_avoid";
         }
         bool laser_enabled = laser_wanted && !keep_out.blank;
+        bool finale_caught = false;
+        if (in_finale) {
+            finale_caught = finale_check_catch(&finale, &zones, keep_out, current_laser, now_sec,
+                                               config->play.catch_wait_sec);
+            if (finale_caught) fprintf(stderr, "Play time: the cat caught the dot\n");
+        }
+        if (finale_done(&finale)) laser_enabled = false;   // caught, or the wait is over
 
         // ---- actuation
         if (steering) {
@@ -436,7 +484,7 @@ int run_control_loop(GatoinoConfig *config,
         GameTick game_tick;
         game_tick.now_sec = now_sec;
         game_tick.state = supervisor.state;
-        game_tick.play_enabled = play_enabled;
+        game_tick.play_enabled = play_enabled && session_open;
         game_tick.deadman = deadman_active != 0;
         game_tick.algo = algo_name;
         game_tick.laser_on = laser_enabled;
@@ -445,11 +493,18 @@ int run_control_loop(GatoinoConfig *config,
         game_tick.people = scene_ptr ? scene_ptr->person_count : 0;
         game_tick.laser_detected = stable_laser.detected != 0;
         game_tick.laser = stable_laser.center;
-        game_tick.cat_on_dot = steering && keep_out.on_cat && !manual;
+        game_tick.cat_on_dot = (steering && keep_out.on_cat && !manual) || finale_caught;
         game_tick.chase_mode = chasing ? cat_play_current_mode(&behavior.play) : -1;
         game_tick.engagement = behavior.play.engagement_score;
         if (games.update(game_tick, &finished_game)) {
-            record_game(finished_game, &history, config, &ui, now_sec);
+            record_game(finished_game, &history, config, &ui, now_sec, &play_clock);
+        }
+        if (finale_done(&finale)) {
+            const bool caught = finale.phase == FINALE_CAUGHT;
+            init_finale(&finale);
+            if (games.finish(caught ? GAME_END_CAUGHT : GAME_END_TIME_UP, &finished_game)) {
+                record_game(finished_game, &history, config, &ui, now_sec, &play_clock);
+            }
         }
 
         fprintf(stderr,
@@ -486,7 +541,7 @@ int run_control_loop(GatoinoConfig *config,
 
     // Keep a game that was still running when the app was stopped.
     if (games.finish(GAME_END_STOPPED, &finished_game)) {
-        record_game(finished_game, &history, config, NULL, monotonic_time_sec());
+        record_game(finished_game, &history, config, NULL, monotonic_time_sec(), &play_clock);
     }
     return 0;
 }

@@ -11,6 +11,12 @@ namespace {
 
 const char *const kPlayModes[] = {"Auto", "Off", NULL};
 const char *const kOnOff[] = {"Off", "On", NULL};
+const char *const kPlayHours[] = {"Any time", "Set hours", NULL};
+const char *const kClockHours[] = {
+    "0:00", "1:00", "2:00", "3:00", "4:00", "5:00", "6:00", "7:00", "8:00", "9:00", "10:00", "11:00",
+    "12:00", "13:00", "14:00", "15:00", "16:00", "17:00", "18:00", "19:00", "20:00", "21:00", "22:00", "23:00",
+    NULL,
+};
 const char *const kGameModes[] = {"Auto (rotate)", "Circling", "Stare & dart", "Zig-zag", NULL};
 // Indexed by TouchOrientation bits.
 const char *const kTouchOrientations[] = {
@@ -24,6 +30,27 @@ const char *const kTouchOrientations[] = {
 const SettingDef kSettings[] = {
     {"play.mode", "Play", "Play", SETTING_CHOICE, CFG(play.mode), 0, 1, 1, 0, "", kPlayModes, false,
      "Auto plays when a cat shows up. Off keeps the laser off and the servos centred, but still watches."},
+
+    {"play.game_minutes", "Play time", "Game length", SETTING_DOUBLE, CFG(play.game_minutes),
+     0, 60, 0.5, 1, "min", NULL, false,
+     "After this much play the game ends with a catch: the dot slows and settles by the cat to be pounced on. "
+     "0 = no limit."},
+    {"play.catch_wait_sec", "Play time", "Catch wait", SETTING_DOUBLE, CFG(play.catch_wait_sec),
+     2, 30, 1, 0, "s", NULL, false,
+     "How long the dot holds still by the cat for the pounce before the laser goes off anyway."},
+    {"play.rest_minutes", "Play time", "Rest between games", SETTING_DOUBLE, CFG(play.rest_minutes),
+     0, 240, 1, 0, "min", NULL, false,
+     "After a game ends with a catch, no new game starts for this long, even with the cat in view."},
+    {"play.daily_minutes", "Play time", "Daily limit", SETTING_DOUBLE, CFG(play.daily_minutes),
+     0, 480, 5, 0, "min", NULL, false,
+     "Most play in a day. When it's used up, the game ends with a catch and the toy rests until midnight. "
+     "0 = no limit."},
+    {"play.hours", "Play time", "Play hours", SETTING_CHOICE, CFG(play.hours), 0, 1, 1, 0, "", kPlayHours, false,
+     "Any time, or only between Start at and Stop at (local time). A game running at Stop at ends with a catch."},
+    {"play.start_hour", "Play time", "Start at", SETTING_CHOICE, CFG(play.start_hour), 0, 23, 1, 0, "", kClockHours,
+     false, "With Set hours: the toy may start playing from this hour."},
+    {"play.end_hour", "Play time", "Stop at", SETTING_CHOICE, CFG(play.end_hour), 0, 23, 1, 0, "", kClockHours,
+     false, "With Set hours: no play from this hour on. Earlier than Start at means past midnight."},
 
     {"laser.brightness_percent", "Laser", "Brightness", SETTING_UINT, CFG(laser.brightness_percent),
      0, 100, 10, 0, "%", NULL, false,
@@ -233,7 +260,7 @@ const SettingDef kSettings[] = {
 #undef CFG
 
 const char *const kGroups[] = {
-    "Laser", "Motion", "Timing", "Detection", "Dot finder", "Bait", "Knob", "Screen", "Clips",
+    "Laser", "Motion", "Play time", "Timing", "Detection", "Dot finder", "Bait", "Knob", "Screen", "Clips",
 };
 
 // Submenus of Main menu > Game modes (whose own rows are group "Game modes").
@@ -288,6 +315,7 @@ const char *settings_group_help(const char *group) {
         const char *group;
         const char *help;
     } kGroupHelp[] = {
+        {"Play time", "How long a game lasts, the catch at the end, rests, a daily limit and play hours."},
         {"Laser", "Brightness, touch aiming and how far the dot keeps off cats and people."},
         {"Motion", "How fast and how far the laser moves."},
         {"Timing", "When play starts, stops and cools down."},
@@ -363,6 +391,11 @@ void setting_format(const GatoinoConfig *config, const SettingDef *def, char *bu
     if ((def->type == SETTING_BOOL || def->type == SETTING_CHOICE) && def->choices != NULL) {
         const int i = (int)lround(v);
         snprintf(buf, len, "%s", def->choices[i]);
+        return;
+    }
+    // Limits where 0 means none.
+    if (v == 0.0 && (strcmp(def->key, "play.game_minutes") == 0 || strcmp(def->key, "play.daily_minutes") == 0)) {
+        snprintf(buf, len, "No limit");
         return;
     }
     snprintf(buf, len, "%.*f%s%s", def->decimals, v, def->unit[0] ? " " : "", def->unit);
