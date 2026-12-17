@@ -28,6 +28,7 @@
 #include "app/control_loop.h"
 #include "app/ports.h"
 #include "config.h"
+#include "settings.h"
 #include "sim/sim_world.h"
 #include "util/common.h"
 #include "vision/inference_worker.h"
@@ -40,22 +41,36 @@ static void handle_sigint(int signum) {
 }
 
 static const char *kWindow = "Gatoino sim";
+static const double kScreenScale = 1.5;  // the 480x320 UI is drawn 1.5x on the desktop
+
+// Camera debug view on the left, the hat's screen (scaled) on the right.
+static cv::Mat compose(const cv::Mat &debug_view, const cv::Mat &screen) {
+    cv::Mat big;
+    cv::resize(screen, big, cv::Size(), kScreenScale, kScreenScale, cv::INTER_NEAREST);
+    const int h = std::max(debug_view.rows, big.rows);
+    cv::Mat out(h, debug_view.cols + big.cols, CV_8UC3, cv::Scalar(20, 20, 20));
+    debug_view.copyTo(out(cv::Rect(0, 0, debug_view.cols, debug_view.rows)));
+    big.copyTo(out(cv::Rect(debug_view.cols, 0, big.cols, big.rows)));
+    return out;
+}
 
 static const char *kHelp =
     "Keys: a/d or arrows = turn knob, Enter/space = click, b/Backspace = long press (back)\n"
     "      c = cat in/out, p = person in/out, w = person waves, x = stall camera, q/Esc = quit\n"
-    "Mouse: drag the cat.\n";
+    "Mouse: drag the cat in the camera view; click/tap on the screen panel (right) = touch.\n";
 
 // Interactive window: shows the debug view, maps keys to knob events and sim
 // controls, and lets the mouse drag the cat.
 class DesktopFrontend : public Frontend {
 public:
-    explicit DesktopFrontend(SimWorld *world) : world_(world), dragging_(false) {
+    explicit DesktopFrontend(SimWorld *world)
+        : world_(world), dragging_(false), touching_(false), debug_width_(640) {
         cv::namedWindow(kWindow, cv::WINDOW_AUTOSIZE);
         cv::setMouseCallback(kWindow, &DesktopFrontend::on_mouse, this);
     }
 
-    bool present(const cv::Mat &debug_view) override {
+    bool present(const cv::Mat &debug_view, const cv::Mat &screen) override {
+        debug_width_ = debug_view.cols;
         cv::Mat view = debug_view.clone();
         char line[160];
         snprintf(line, sizeof(line), "cat: %s  person: %s%s%s",
@@ -65,7 +80,7 @@ public:
                  world_->camera_stalled() ? "  CAMERA STALLED" : "");
         cv::putText(view, line, cv::Point(8, view.rows - 10), cv::FONT_HERSHEY_SIMPLEX, 0.5,
                     cv::Scalar(30, 30, 30), 1);
-        cv::imshow(kWindow, view);
+        cv::imshow(kWindow, compose(view, screen));
 
         const int key = cv::waitKeyEx(1);
         return handle_key(key);
@@ -78,19 +93,13 @@ public:
         return true;
     }
 
-    // The control loop only presents while frames arrive; keep the window
-    // responsive during a simulated camera stall.
-    bool pump_while_stalled() {
-        return handle_key(cv::waitKeyEx(30));
-    }
-
 private:
-    void push(InputEventType type, int delta) {
+    void push(InputEventType type, int delta, int x = 0, int y = 0) {
         InputEvent e;
         e.type = type;
         e.delta = delta;
-        e.x = 0;
-        e.y = 0;
+        e.x = x;
+        e.y = y;
         pending_.push_back(e);
     }
 
@@ -117,6 +126,23 @@ private:
     static void on_mouse(int event, int x, int y, int flags, void *userdata) {
         (void)flags;
         DesktopFrontend *self = (DesktopFrontend *)userdata;
+
+        // Right-hand panel: the hat's touchscreen.
+        if (x >= self->debug_width_ || self->touching_) {
+            const int sx = (int)((x - self->debug_width_) / kScreenScale);
+            const int sy = (int)(y / kScreenScale);
+            if (event == cv::EVENT_LBUTTONDOWN && x >= self->debug_width_) {
+                self->touching_ = true;
+                self->push(INPUT_TOUCH_DOWN, 0, sx, sy);
+            } else if (event == cv::EVENT_MOUSEMOVE && self->touching_) {
+                self->push(INPUT_TOUCH_MOVE, 0, sx, sy);
+            } else if (event == cv::EVENT_LBUTTONUP && self->touching_) {
+                self->touching_ = false;
+                self->push(INPUT_TOUCH_UP, 0, sx, sy);
+            }
+            return;
+        }
+
         if (event == cv::EVENT_LBUTTONDOWN) {
             const SimTruth t = self->world_->truth();
             if (t.cat_visible && t.cat.contains(cv::Point2f((float)x, (float)y))) {
@@ -132,41 +158,52 @@ private:
 
     SimWorld *world_;
     bool dragging_;
+    bool touching_;
+    int debug_width_;
     std::deque<InputEvent> pending_;
 };
 
-// No window: plays a fixed scenario for regression runs and CI, optionally
-// saving the debug view every two seconds.
+// No window: plays a fixed scenario (room script plus a knob walk through the
+// menus) for regression runs and CI, optionally saving snapshots.
 class HeadlessFrontend : public Frontend {
 public:
-    HeadlessFrontend(SimWorld *world, double seconds, const char *snapshot_dir)
-        : world_(world), seconds_(seconds), snapshot_dir_(snapshot_dir),
+    HeadlessFrontend(SimWorld *world, double seconds, const char *snapshot_dir, double snapshot_every)
+        : world_(world), seconds_(seconds), snapshot_dir_(snapshot_dir), snapshot_every_(snapshot_every),
           start_sec_(monotonic_time_sec()), next_snapshot_sec_(0.0), script_step_(0),
-          knob_script_done_(false) {}
+          knob_index_(0) {}
 
-    bool present(const cv::Mat &debug_view) override {
+    bool present(const cv::Mat &debug_view, const cv::Mat &screen) override {
         const double t = monotonic_time_sec() - start_sec_;
         run_script(t);
         if (snapshot_dir_ != NULL && t >= next_snapshot_sec_) {
             char path[512];
-            snprintf(path, sizeof(path), "%s/sim_%05.1fs.jpg", snapshot_dir_, t);
-            cv::imwrite(path, debug_view);
-            next_snapshot_sec_ += 2.0;
+            snprintf(path, sizeof(path), "%s/sim_%05.1fs.png", snapshot_dir_, t);
+            cv::imwrite(path, compose(debug_view, screen));
+            next_snapshot_sec_ += snapshot_every_;
         }
         return t < seconds_;
     }
 
     bool poll_input(InputEvent &event) override {
-        // Exercise the input plumbing once, a few seconds in.
+        // Scripted knob walk through the menus: open Settings > Motion, edit
+        // tracking gain, toggle play mode off and on, visit the live view.
+        struct Step { double t; InputEventType type; int delta; };
+        static const Step kKnob[] = {
+            {3.0, INPUT_CLICK, 0},  {3.4, INPUT_ROTATE, 4}, {3.8, INPUT_CLICK, 0},
+            {4.2, INPUT_ROTATE, 2}, {4.6, INPUT_CLICK, 0},  {5.0, INPUT_ROTATE, 1},
+            {5.4, INPUT_CLICK, 0},  {5.8, INPUT_ROTATE, 4}, {6.2, INPUT_CLICK, 0},
+            {6.6, INPUT_BACK, 0},   {7.0, INPUT_BACK, 0},   {7.4, INPUT_ROTATE, -2},
+            {7.8, INPUT_CLICK, 0},  {10.0, INPUT_CLICK, 0}, {10.4, INPUT_BACK, 0},
+            {12.0, INPUT_ROTATE, 1}, {14.0, INPUT_ROTATE, 1},
+        };
         const double t = monotonic_time_sec() - start_sec_;
-        if (knob_script_done_ || t < 3.0) return false;
-        static const InputEventType kScript[] = {INPUT_ROTATE, INPUT_CLICK, INPUT_BACK};
-        static int index = 0;
-        event.type = kScript[index];
-        event.delta = (kScript[index] == INPUT_ROTATE) ? 1 : 0;
+        if (knob_index_ >= sizeof(kKnob) / sizeof(kKnob[0]) || t < kKnob[knob_index_].t) return false;
+        event.type = kKnob[knob_index_].type;
+        event.delta = kKnob[knob_index_].delta;
         event.x = 0;
         event.y = 0;
-        if (++index == 3) knob_script_done_ = true;
+        fprintf(stderr, "SIM t=%.1fs: knob %s %d\n", t, input_event_name(event.type), event.delta);
+        knob_index_++;
         return true;
     }
 
@@ -194,31 +231,17 @@ private:
     SimWorld *world_;
     double seconds_;
     const char *snapshot_dir_;
+    double snapshot_every_;
     double start_sec_;
     double next_snapshot_sec_;
     int script_step_;
-    bool knob_script_done_;
-};
-
-// Wraps the world as FrameSource so the window keeps pumping events while
-// the simulated camera is stalled.
-class InteractiveFrames : public FrameSource {
-public:
-    InteractiveFrames(SimWorld *world, DesktopFrontend *frontend) : world_(world), frontend_(frontend) {}
-    bool read(cv::Mat &frame) override {
-        if (world_->read(frame)) return true;
-        if (!frontend_->pump_while_stalled()) g_stop = 1;
-        return false;
-    }
-
-private:
-    SimWorld *world_;
-    DesktopFrontend *frontend_;
+    size_t knob_index_;
 };
 
 static void print_usage(const char *argv0) {
     fprintf(stderr,
-            "Usage: %s [--headless] [--seconds N] [--snapshots DIR] [--analog] [--seed N] [--brightness P]\n%s",
+            "Usage: %s [--headless] [--seconds N] [--snapshots DIR] [--snapshot-every S] [--config FILE|none]\n"
+            "          [--analog] [--seed N] [--brightness P]\n%s",
             argv0, kHelp);
 }
 
@@ -232,6 +255,10 @@ int main(int argc, char **argv) {
     bool headless = false;
     double seconds = 40.0;
     const char *snapshot_dir = NULL;
+    double snapshot_every = 2.0;
+    int brightness_arg = -1;
+    bool analog_arg = false;
+    bool config_given = false;
     unsigned int seed = (unsigned int)time(NULL);
 
     GatoinoConfig config;
@@ -248,17 +275,31 @@ int main(int argc, char **argv) {
         } else if (strcmp(arg, "--snapshots") == 0 && i + 1 < argc) {
             snapshot_dir = argv[++i];
             mkdir(snapshot_dir, 0755);
+        } else if (strcmp(arg, "--snapshot-every") == 0 && i + 1 < argc) {
+            snapshot_every = atof(argv[++i]);
+        } else if (strcmp(arg, "--config") == 0 && i + 1 < argc) {
+            const char *path = argv[++i];
+            config.settings_path = strcmp(path, "none") == 0 ? NULL : path;
+            config_given = true;
         } else if (strcmp(arg, "--analog") == 0) {
-            config.servo.analog_mode = true;
+            analog_arg = true;
         } else if (strcmp(arg, "--seed") == 0 && i + 1 < argc) {
             seed = (unsigned int)strtoul(argv[++i], NULL, 10);
         } else if (strcmp(arg, "--brightness") == 0 && i + 1 < argc) {
-            config.laser.brightness_percent = (unsigned int)strtoul(argv[++i], NULL, 10);
+            brightness_arg = (int)strtoul(argv[++i], NULL, 10);
         } else {
             print_usage(argv[0]);
             return strcmp(arg, "-h") == 0 || strcmp(arg, "--help") == 0 ? 0 : -1;
         }
     }
+
+    // Interactive runs remember settings next to the binary; headless runs
+    // only touch a file when one is named, so test runs stay repeatable.
+    if (!config_given) config.settings_path = headless ? NULL : "gatoino-sim.conf";
+    if (settings_load(&config, config.settings_path) < 0) return -1;
+    // CLI flags win over the settings file.
+    if (brightness_arg >= 0) config.laser.brightness_percent = (unsigned int)brightness_arg;
+    if (analog_arg) config.servo.analog_mode = true;
 
     srand(seed);
     fprintf(stderr, "Gatoino sim: seed=%u %s\n", seed, headless ? "headless" : "interactive");
@@ -275,12 +316,11 @@ int main(int argc, char **argv) {
 
     int rc;
     if (headless) {
-        HeadlessFrontend frontend(&world, seconds, snapshot_dir);
+        HeadlessFrontend frontend(&world, seconds, snapshot_dir, snapshot_every);
         rc = run_control_loop(&config, world, &worker, world, frontend, &g_stop);
     } else {
         DesktopFrontend frontend(&world);
-        InteractiveFrames frames(&world, &frontend);
-        rc = run_control_loop(&config, frames, &worker, world, frontend, &g_stop);
+        rc = run_control_loop(&config, world, &worker, world, frontend, &g_stop);
         cv::destroyAllWindows();
     }
     inference_worker_stop(&worker);

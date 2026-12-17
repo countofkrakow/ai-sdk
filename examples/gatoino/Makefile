@@ -17,6 +17,7 @@ LIBS    += -L $(INSTALL_PREFIX)/usr/lib -L $(INSTALL_PREFIX)/usr/lib/aarch64-lin
 COMMON_SRCS = \
 	src/app/control_loop.cpp \
 	src/config.cpp \
+	src/settings.cpp \
 	src/vision/inference_worker.cpp \
 	src/vision/tracking_utils.cpp \
 	src/behavior/supervisor.cpp \
@@ -25,7 +26,8 @@ COMMON_SRCS = \
 	src/behavior/wave_detector.cpp \
 	src/behavior/bait.cpp \
 	src/behavior/random_scan.cpp \
-	src/ui/debug_view.cpp
+	src/ui/debug_view.cpp \
+	src/ui/ui.cpp
 
 # Device only: camera, NPU, v4 hat.
 DEVICE_SRCS = \
