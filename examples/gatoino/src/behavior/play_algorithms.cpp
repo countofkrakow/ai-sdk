@@ -68,18 +68,75 @@ static bool forced_algorithm(const GameConfig *game, enum CatPlayAlgorithm *out)
     }
 }
 
-// A random mode from the ones switched on, other than current when there is a
-// choice. With every mode off, circling.
-static enum CatPlayAlgorithm pick_other_algorithm(enum CatPlayAlgorithm current, const GameConfig *game) {
+// Play time a mode needs before its engagement counts toward the bias.
+static const float kPreferenceMinSec = 5.0f;
+// Engagement history per mode is a running average over about this much play.
+static const float kPreferenceWindowSec = 300.0f;
+
+void init_mode_preference(struct ModePreference *pref) {
+    for (int m = 0; m < CAT_PLAY_MODE_COUNT; ++m) {
+        pref->engagement[m] = 0.0f;
+        pref->weight_sec[m] = 0.0f;
+    }
+}
+
+void add_mode_engagement(struct ModePreference *pref, int mode, float engagement, float sec) {
+    if (mode < 0 || mode >= CAT_PLAY_MODE_COUNT || sec <= 0.0f || engagement < 0.0f) return;
+    const float w = pref->weight_sec[mode];
+    pref->engagement[mode] = (pref->engagement[mode] * w + engagement * sec) / (w + sec);
+    pref->weight_sec[mode] = fminf(w + sec, kPreferenceWindowSec);
+}
+
+// Weight for drawing each candidate: 1, nudged by how the mode's engagement
+// compares with the other candidates' (bias 0 = none, 1 = in proportion).
+// Modes with too little play behind them stay at 1, so they still get tried.
+static void preference_weights(const struct ModePreference *pref, const enum CatPlayAlgorithm *options,
+                               int n, float bias, float *weights) {
+    float sum = 0.0f;
+    int known = 0;
+    for (int i = 0; i < n; ++i) {
+        weights[i] = 1.0f;
+        if (pref != NULL && pref->weight_sec[options[i]] >= kPreferenceMinSec) {
+            sum += pref->engagement[options[i]];
+            known++;
+        }
+    }
+    if (pref == NULL || bias <= 0.0f || known < 2) return;
+    const float mean = sum / (float)known;
+    if (mean < 0.01f) return;
+    for (int i = 0; i < n; ++i) {
+        if (pref->weight_sec[options[i]] < kPreferenceMinSec) continue;
+        weights[i] = clampf(1.0f + bias * (pref->engagement[options[i]] / mean - 1.0f), 0.2f, 3.0f);
+    }
+}
+
+// A mode from the ones switched on, other than current when there is a
+// choice, drawn at random with a lean toward modes the cat engages with
+// more. With every mode off, circling.
+static enum CatPlayAlgorithm pick_other_algorithm(enum CatPlayAlgorithm current, const GameConfig *game,
+                                                  const struct ModePreference *pref) {
     enum CatPlayAlgorithm options[3];
     int n = 0;
     const enum CatPlayAlgorithm all[3] = {CAT_PLAY_OVAL, CAT_PLAY_STARE_DART, CAT_PLAY_ZIGZAG_RETREAT};
     for (int i = 0; i < 3; ++i) {
         if (all[i] != current && algorithm_enabled(game, all[i])) options[n++] = all[i];
     }
-    if (n > 0) return options[rand() % n];
-    if (algorithm_enabled(game, current)) return current;
-    return CAT_PLAY_OVAL;
+    if (n == 0) return algorithm_enabled(game, current) ? current : CAT_PLAY_OVAL;
+
+    float weights[3];
+    preference_weights(pref, options, n, game->engagement_bias_percent / 100.0f, weights);
+    float total = 0.0f;
+    for (int i = 0; i < n; ++i) total += weights[i];
+    float r = random_float_range(0.0f, total);
+    for (int i = 0; i < n; ++i) {
+        if (r < weights[i]) return options[i];
+        r -= weights[i];
+    }
+    return options[n - 1];
+}
+
+int cat_play_current_mode(const struct CatPlayState *state) {
+    return state->calm_time_sec > 0.0f ? -1 : (int)state->algorithm;
 }
 
 const char *cat_play_algorithm_name(enum CatPlayAlgorithm algorithm) {
@@ -117,9 +174,10 @@ static void set_algorithm(struct CatPlayState *state, enum CatPlayAlgorithm algo
     state->mode_switch_after_sec = draw_switch_time(game);
 }
 
-static void maybe_transition_with_probability(struct CatPlayState *state, int percent, const GameConfig *game) {
+static void maybe_transition_with_probability(struct CatPlayState *state, int percent, const GameConfig *game,
+                                              const struct ModePreference *pref) {
     if (game->mode == GAME_MODE_AUTO && (rand() % 100) < percent) {
-        set_algorithm(state, pick_other_algorithm(state->algorithm, game), game);
+        set_algorithm(state, pick_other_algorithm(state->algorithm, game, pref), game);
     }
 }
 
@@ -207,16 +265,23 @@ static bool update_dodge(struct CatPlayState *state, const Yolov5CatTrackInfo &c
     return true;
 }
 
-static void update_engagement_score(struct CatPlayState *state, const cv::Point2f &cat_center, const cv::Point2f &laser) {
-    // Heuristic: engagement increases when cat-laser distance changes (cat reacts).
-    float d = point_distance(cat_center, laser);
-    float reaction = fabsf(d - state->prev_cat_laser_dist);
-    state->prev_cat_laser_dist = d;
-    float signal = clampf(reaction / 25.0f, 0.0f, 1.0f);
-    state->engagement_score = 0.9f * state->engagement_score + 0.1f * signal;
+// Engagement: how much the cat itself moves, with movement toward the dot
+// counted double. Only the cat's motion counts, so a mode whose dot jumps
+// around a lot does not score higher by itself. 1.0 is a cat closing on the
+// dot at 1.5 body lengths a second; smoothed over about half a second.
+static void update_engagement_score(struct CatPlayState *state, const Yolov5CatTrackInfo &cat,
+                                    const cv::Point2f &cat_center, const cv::Point2f &laser, float dt_sec) {
+    const float body = body_length(cat);
+    const float speed = sqrtf(state->cat_velocity.x * state->cat_velocity.x +
+                              state->cat_velocity.y * state->cat_velocity.y) / body;
+    const float toward = fmaxf(0.0f, cat_closing_speed(state, cat, cat_center, laser));
+    const float signal = clampf((speed + toward) / 3.0f, 0.0f, 1.0f);
+    state->prev_cat_laser_dist = point_distance(cat_center, laser);
+    state->engagement_score += (signal - state->engagement_score) * clampf(dt_sec / 0.5f, 0.0f, 1.0f);
 }
 
-static void apply_confidence_mode_bias(struct CatPlayState *state, float confidence, const GameConfig *game) {
+static void apply_confidence_mode_bias(struct CatPlayState *state, float confidence, const GameConfig *game,
+                                       const struct ModePreference *pref) {
     // Confidence-aware mode selection: lower confidence tends to stabilize on oval;
     // stronger confidence can allow more novelty when engagement is weak.
     if (confidence < 0.35f) {
@@ -231,7 +296,7 @@ static void apply_confidence_mode_bias(struct CatPlayState *state, float confide
     // each frame and dither in place).
     if (confidence > 0.7f && state->engagement_score < 0.15f && state->algorithm == CAT_PLAY_OVAL &&
         state->mode_time_sec > 4.0f) {
-        set_algorithm(state, pick_other_algorithm(CAT_PLAY_OVAL, game), game);
+        set_algorithm(state, pick_other_algorithm(CAT_PLAY_OVAL, game, pref), game);
     }
 }
 
@@ -295,13 +360,14 @@ cv::Point2f build_cat_play_target(
     float speed_factor,
     const GameConfig *game,
     float keep_out_margin,
+    struct ModePreference *pref,
     const char **algo_name_out) {
     const cv::Point2f cat_center(cat.x + cat.width * 0.5f, cat.y + cat.height * 0.5f);
     const float margin = fmaxf(keep_out_margin, 0.0f);
     const float body = body_length(cat);
 
-    update_engagement_score(state, cat_center, laser);
     update_cat_velocity(state, cat, cat_center, dt_sec);
+    update_engagement_score(state, cat, cat_center, laser, dt_sec);
 
     // Which mode runs: the one the menu pins, or in Auto a rotation through
     // the modes that are switched on.
@@ -311,9 +377,9 @@ cv::Point2f build_cat_play_target(
         set_algorithm(state, forced, game);
     } else {
         if (!algorithm_enabled(game, state->algorithm)) {
-            set_algorithm(state, pick_other_algorithm(state->algorithm, game), game);
+            set_algorithm(state, pick_other_algorithm(state->algorithm, game, pref), game);
         }
-        apply_confidence_mode_bias(state, cat.confidence, game);
+        apply_confidence_mode_bias(state, cat.confidence, game, pref);
     }
 
     // Anti-fatigue: every ~120s of active play, insert a short calm interval.
@@ -340,15 +406,18 @@ cv::Point2f build_cat_play_target(
     state->mode_time_sec += dt_sec;
     if (!is_forced) {
         if (state->cat_still_time_sec >= 60.0f) {
-            set_algorithm(state, pick_other_algorithm(state->algorithm, game), game);
+            set_algorithm(state, pick_other_algorithm(state->algorithm, game, pref), game);
             state->cat_still_time_sec = 0.0f;
         }
         if (state->mode_time_sec >= state->mode_switch_after_sec) {
-            const enum CatPlayAlgorithm next = pick_other_algorithm(state->algorithm, game);
+            const enum CatPlayAlgorithm next = pick_other_algorithm(state->algorithm, game, pref);
             if (next == state->algorithm) state->mode_time_sec = 0.0f;   // only one mode is on
             else set_algorithm(state, next, game);
         }
     }
+
+    // Learn which modes this cat moves for (Auto leans toward them).
+    if (pref != NULL) add_mode_engagement(pref, (int)state->algorithm, state->engagement_score, dt_sec);
 
     cv::Point2f dodge;
     if (update_dodge(state, cat, cat_center, laser, game, margin, frame_w, frame_h, dt_sec, &dodge)) {
@@ -386,7 +455,7 @@ cv::Point2f build_cat_play_target(
                 state->stare_dart_dart_target = random_point_near_cat(cat, game->dart_distance_bodies, margin,
                                                                       frame_w, frame_h);
                 state->stare_dart_dart_time_sec = 0.0f;
-                maybe_transition_with_probability(state, 10, game);
+                maybe_transition_with_probability(state, 10, game, pref);
             }
             return clamp_point_to_frame(state->stare_dart_hold_point, frame_w, frame_h);
         }
@@ -445,7 +514,7 @@ cv::Point2f build_cat_play_target(
         if (point_distance(laser, state->zigzag_retreat_point) < 20.0f || state->zigzag_phase_time_sec > phase_limit) {
             state->zigzag_phase = ZIGZAG_RETURN;
             state->zigzag_phase_time_sec = 0.0f;
-            maybe_transition_with_probability(state, 10, game);
+            maybe_transition_with_probability(state, 10, game, pref);
         }
         return state->zigzag_retreat_point;
     }

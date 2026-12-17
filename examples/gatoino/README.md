@@ -90,6 +90,7 @@ the mode in force, and the status screen repeats it.
 |---|---|
 | Mode | **Auto (rotate)** runs one mode at a time and switches between the modes that are on. **Circling**, **Stare & dart** or **Zig-zag** runs only that mode. |
 | Switch after (min / max) | Auto: how long a mode runs before the next one (10-25 s) |
+| Favour engaging | Auto: how much the next pick leans toward the modes the cat engages with most (50 %; 0 = purely random) |
 | Rest breaks | a 5-12 s still break about every 2 minutes |
 | Circling > | In rotation, Speed (laps a second, 0.65), Size (1.00 = tightest orbit that clears the cat) |
 | Stare & dart > | In rotation, Hold min / max (1.5-6 s), Dart distance (up to 3 body lengths) |
@@ -98,6 +99,18 @@ the mode in force, and the status screen repeats it.
 
 Each submenu row shows whether that mode is on ("Circling   On >"). With
 every mode switched off, Auto falls back to circling.
+
+**Engagement per mode.** Engagement measures the cat, not the dot: how fast
+the cat moves, with movement toward the dot counted double (1.0 = closing on
+the dot at 1.5 body lengths a second), smoothed over half a second. It is
+tracked separately for circling, stare & dart and zig-zag, with each mode's
+dodges counted toward it, and each game's summary and history row show it.
+Auto keeps a running average per mode over roughly the last five minutes of
+that mode's play, starting from the saved history, and leans its next pick
+toward the more engaging modes. The lean is mild: at 50 %, with stare & dart
+at twice zig-zag's engagement, stare & dart is picked about 58 % of the time
+instead of 50 %. A mode with under 5 s of play behind it counts as average,
+so every mode keeps getting tried.
 
 ## How it plays
 
@@ -159,7 +172,7 @@ games with under 5 s of play are not kept. For each game it records:
 | Catches | times the cat got onto the dot (the laser switches off and the dot escapes; re-arms after 0.5 s clear) |
 | Pounces | bursts of fast cat movement (over 2.5 body lengths a second) |
 | Cat active | share of the time the cat was moving rather than sitting or watching |
-| Engagement | the chase behaviours' engagement score, averaged over chase time |
+| Engagement | how much the cat moved (toward the dot counting double), averaged over chase time; also per chase mode |
 | Laser on | time the laser was enabled |
 | Mode mix | time in each mode: circling, stare & dart, zig-zag, pause, dodge, bait, waiting, by hand |
 | Started by / ended | a cat or a wave; cat left, play turned off, camera lost, stopped |
