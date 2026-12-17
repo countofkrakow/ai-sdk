@@ -238,7 +238,7 @@ static bool path_clear(const KeepOutZones *zones, const cv::Point2f &a, const cv
 // when the straight line between them crosses no zone. The dot heads for the
 // waypoint that starts the shortest way round to the goal, however many
 // zones are in the way, and moves on to the next one once it gets there.
-static const int kMaxWaypoints = 64;
+static const int kMaxWaypoints = KEEP_OUT_MAX_ZONES * 4;   // every corner of every zone
 // A dot this close to a waypoint has reached it.
 static const float kArrivedPx = 4.0f;
 
