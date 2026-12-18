@@ -70,9 +70,11 @@ Built to survive a fall:
 
 - **Steel joints.** Each mirror rotor runs on two 623ZZ ball bearings
   (3 x 10 x 4 mm). The small mirror's axle is an M3 x 30 screw threaded into
-  both of its supports. The long mirror's axle is a 74 mm piece of M3 threaded
-  rod through both posts, with a nut in a hex pocket on the outside of each
-  post, so the rod also ties the two posts together.
+  both of its supports. The long mirror's axle is an 80 mm piece of M3 threaded
+  rod through both posts: it turns into a nut held in a hex pocket on the
+  outside of one post, and a washer and a nyloc nut on the other end clamp
+  both posts onto the bearings' inner rings, so the rod also ties the posts
+  together and can't work loose.
 - **Capstan drives, no gears.** Each servo carries a small printed capstan
   with a helical groove, one turn of groove per wrap of line. A braided PE
   (Dyneema) line pulls on a drum sector on the mirror rotor: knotted through
@@ -83,6 +85,10 @@ Built to survive a fall:
   capstan, each in its own groove on the drum. A tight line has no backlash
   and no teeth to strip. The ratio, 4.65 : 10.65, is close to the old 14:35
   gears: one servo degree moves the beam about 0.9°.
+- **Tension pins.** Two printed pins hold the mirrors square while you
+  tension the lines: pin A goes through a tower on the small mirror's back
+  support into an ear on its drum, pin B through the long mirror's post into
+  its drum. Pull them once the lines are tight; keep them for re-tensioning.
 - **Servos flat on the base.** Both servos lie on their sides on the base
   plate, screwed by their tabs to low walls that are part of the plate. The
   long mirror's posts are A-frames joined to those walls, and six M3 screws
@@ -195,6 +201,11 @@ The pocket takes a head up to 14 mm wide and 7.5 mm thick, reaching up to 5 mm
 above the plug's centre line and 24 mm below it, and a cable 3.5 to 4.5 mm
 thick.
 
+A printed TPU grip clips onto the cable through its slit, just under the plug's
+head, and snaps into a round pocket in the channel there. Its three inner ribs
+bite on the cable, so a yank stops at the grip and never reaches the plug. (A
+ratchet cable tie doesn't print reliably in TPU; a split collar does.)
+
 ## Cable routing
 
 ![The floor plate: lanes for the leads and the camera ribbon](renders/floor.png)
@@ -234,9 +245,12 @@ thick.
 | `stl/gatoino_rotor_a.stl` | 1 | Small mirror. Drum end down, axle vertical. |
 | `stl/gatoino_rotor_b.stl` | 1 | Long mirror. Stands on its drum end; use a brim. |
 | `stl/gatoino_capstan.stl` | 2 | Servo end down, no support. The same part for both servos. |
+| `stl/gatoino_tension_pin.stl` | 2 | Flat. Holds a mirror square while its line is tensioned. |
+| `stl/gatoino_cable_grip.stl` | 1 | TPU (95A), 100 % infill. Clips onto the USB-C cable. |
 
 All STLs are already in print orientation and need no supports. PETG is the
-better choice for a toy that may be knocked off a shelf; PLA also works. Use
+better choice for a toy that may be knocked off a shelf; PLA also works. The
+cable grip is the only TPU part. Use
 0.2 mm layers, 3 walls, 15 % infill; print the scanner frame with 4 walls and
 40 % infill, and the rotors and capstans at 0.12 mm layers with 100 % infill so
 the bearing seats are round and the capstan groove is clean. The shell and the
@@ -254,14 +268,14 @@ acrylic.
 Everything except the hat PCB and the printed parts. Prices are in US dollars, read
 from the linked pages on 18 December 2026; "about" marks a typical price where
 the link is a search or the page had no fixed price. UK prices are converted at
-$1.27 to the pound.
+$1.27 to the pound. The [assembly manual](#assembly) has the same list.
 
 | | One build | Per build, shared packs |
 |---|---:|---:|
-| Electronics | $172.72 | $154.15 |
+| Electronics | $181.39 | $162.82 |
 | Optics | $22.53 | $1.50 |
-| Mechanical | $119.30 | $28.17 |
-| **Total** | **$314.55** | **$183.82** |
+| Mechanical | $124.30 | $28.27 |
+| **Total** | **$328.22** | **$192.59** |
 
 "One build" buys every pack whole (a 10-pack of bearings, a 1 m rod, a sheet of
 mirror). "Per build" is what one build uses of each pack, for when several
@@ -274,14 +288,14 @@ builds share them.
 | Radxa Cubie A7Z | 1 | 2 GB, with the 40-pin header fitted (sold out when checked) | [AmeriDroid](https://ameridroid.com/products/radxa-cubie-a7z) | $53.95 | $53.95 |
 | microSD card | 1 | 32 GB, A1 (SanDisk Ultra or similar) | [Walmart](https://www.walmart.com/ip/724798945) | $13.40 | $13.40 |
 | USB-C power supply, 27 W | 1 | Raspberry Pi 27W USB-C: 5.1 V, up to 3 A to the hat (US plug) | [SparkFun](https://www.sparkfun.com/raspberry-pi-27w-usb-c-pd-power-supply-black.html) | $17.25 | $17.25 |
-| Heatsink for the A7Z | 1 | 14 x 14 x 8.2 mm aluminium, thermal tape fitted | [Adafruit 3083](https://www.adafruit.com/products/3083) | $1.50 | $1.50 |
+| Radxa Heatsink 6530B | 1 | the A7Z's own heatsink with PWM fan, 65 x 30 x 11.5 mm; screws and thermal pads in the box (part AE032B) | [Allnet China](https://shop.allnetchina.cn/collections/radxa-cubie) | $10.99 | $10.99 |
 | 4.0 in SPI touchscreen | 1 | ST7796S, 480 x 320, resistive touch, 14-pin (MSP4021) (from; pick the touch version) | [Elecrow](https://www.elecrow.com/4-inch-480-320-spi-tft-lcd-module-with-st7796-driver.html) | $13.50 | $13.50 |
 | Rotary encoder | 1 | EC11 with push switch, 20 mm shaft (incl. $5.58 shipping) | [eBay, 5 pieces](https://www.ebay.com/itm/183788805816) | $7.89 | $1.58 |
 | Micro servo | 2 | MG90S, metal gears ($2.59 each) | [Waveshare](https://www.waveshare.com/mg90s-servo.htm) | $5.18 | $5.18 |
 | Laser diode module | 1 | 6 mm, 5 V, 650 nm red dot (5 mW, Class 3R) | [Abra](https://abra-electronics.com/opto-illumination/lasers/laser-red-650nm-laser-diode-red-5v-dot-6mm-5mw.html) | $2.08 | $2.08 |
 | Camera | 1 | Radxa Camera 4K, with its 150 mm 31-pin ribbon (sold out when checked; TinyTronics has it) | [AmeriDroid](https://ameridroid.com/products/radxa-camera-4k) | $31.95 | $31.95 |
 | USB-C cable | 1 | 90 degree up/down-angle plug, head up to 14 x 7.5 mm | [Amazon search](https://www.amazon.com/s?k=usb+c+up+down+angle+cable) | about $8 | $8.00 |
-| Female header 2 x 20 | 1 | 2.54 mm, for J1 (the A7Z) | [Pololu 1037](https://www.pololu.com/product/1037) | $4.07 | $4.07 |
+| Extended female header 2 x 20 | 1 | 2.54 mm, 13.5 mm tall, for J1: holds the A7Z 16 mm under the hat, clear of the fan | [SparkFun 16764](https://www.sparkfun.com/extended-gpio-female-header-2x20-pin-13-5mm-9-80mm.html) | $3.25 | $3.25 |
 | Female header strip 1 x 36 | 1 pack | 2.54 mm; cut a 1 x 14 for J8 (the screen) | [Adafruit 598 (5 pack)](https://www.adafruit.com/products/598) | $2.95 | $0.59 |
 | Male header strip 1 x 40 | 1 | 2.54 mm; break off two 1 x 3 for J3, J4 (servos) | [Pololu 965](https://www.pololu.com/product/965) | about $1 | $0.10 |
 | Screen standoffs | 4 | M3 nylon, 11 mm (or 10 mm + an M3 nylon washer), M3 x 5 nylon screws | [Walmart, nylon standoff kits](https://www.walmart.com/c/kp/nylon-standoff) | about $10 | $1.00 |
@@ -300,7 +314,8 @@ builds share them.
 | Ball bearings 623ZZ | 4 | 3 x 10 x 4 mm, scanner rotors | [eBay, 10 pack](https://www.ebay.com/itm/314826144654) | about $12 | $4.96 |
 | Ball bearings 688ZZ | 4 | 8 x 16 x 5 mm, hinge | [DFRobot, 10 pack](https://dfrobot.com/product-807.html) | about $9 | $3.60 |
 | Hinge rod | 1 | 8 mm hardened steel, 100 mm (GBP 2.54) | [Technobots (UK)](https://technobotsonline.com/hardened-and-chromed-steel-rod-8mm-x-100mm.html) | $3.23 | $3.23 |
-| M3 threaded rod | 74 mm | long mirror axle, with 2 M3 nuts | [Zoro search](https://www.zoro.com/search?q=m3%20threaded%20rod) | about $4 | $0.50 |
+| M3 threaded rod | 80 mm | long mirror axle, with an M3 nut and a washer from the kit | [Zoro search](https://www.zoro.com/search?q=m3%20threaded%20rod) | about $4 | $0.50 |
+| M3 nyloc nut | 1 | nylon-insert lock nut, DIN 985: clamps the long mirror axle | [Zoro search](https://www.zoro.com/search?q=m3%20nylon%20insert%20lock%20nut) | about $5 | $0.10 |
 | M6 threaded rod | 56 mm | tilt rod | [Zoro, 1 m](https://www.zoro.com/zoro-select-fully-threaded-rod-m6-1mm-1-m-steel-class-48-zinc-plated-finish-m203800601000/i/G2276970/) | about $6 | $0.40 |
 | M6 nut and washers | 1 + 2 | DIN 934 nut, DIN 125 washers 6.4 x 12 x 1.6 | [Hardware store](https://www.zoro.com/search?q=m6%20hex%20nut) | about $1 | $0.50 |
 | Barrel nut | 1 | M6 cross dowel, 10 mm across, 16 mm long (GBP 4.26) | [B&Q, 5 pack (UK)](https://www.diy.com/departments/cross-dowel-zinc-plated-6x16-5pc/3663602744962_BQ.prd) | about $5 | $1.08 |
@@ -315,9 +330,11 @@ builds share them.
   the hat 5.1 V at up to 3 A, enough for the A7Z, the screen and both servos
   moving at once. A phone charger that only gives 5 V at 2 A or less can reset
   the A7Z when both servos move.
-- **Heatsink.** A 14 x 14 x 8.2 mm aluminium heatsink with thermal tape goes on
-  the A7Z's processor. It fits the 11 mm under the hat with 2.5 mm to spare;
-  Radxa's own 11.5 mm heatsink doesn't fit.
+- **Heatsink.** Radxa's own Heatsink 6530B, with its PWM fan, goes on the A7Z
+  with the screws and thermal pads in its box; the fan plugs into the A7Z's fan
+  socket. J1 is a 13.5 mm tall extended header, which holds the A7Z 16 mm under
+  the hat and leaves 4.5 mm of air over the fan. A standard 8.5 mm header
+  doesn't leave room for it.
 - **Laser.** The usual 5 mW, 650 nm 6 mm module is Class 3R. Never look into
   the beam and never point it at eyes, the cat's included.
 - **Original kit.** If you have the original Gatoino kit, its mirrors, servos,
@@ -330,8 +347,8 @@ builds share them.
   in the totals.
 - **Screws.** The M3 kit covers 2 x M3 x 6 (line tensioners), 6 x M3 x 8 (4 for
   the hat, 2 with washers to keep the hinge rod in), 3 x M3 x 10 (2 for the
-  console, 1 diode clamp), 1 x M3 x 30 (small mirror axle) and the 2 M3 nuts for
-  the long mirror's rod.
+  console, 1 diode clamp), 1 x M3 x 30 (small mirror axle), and the M3 nut and
+  washer for the long mirror's rod. Its other end takes an M3 nyloc nut.
 - **Thin hook-up wire** (two-core, 26 to 28 AWG) and heat-shrink, only if the
   diode's leads don't reach J5.
 - **Fit notes.** The USB-C plug's head must be at most 14 x 7.5 mm and the
@@ -355,11 +372,12 @@ the line, is in the assembly manual that goes with this case.
 2. **Small mirror.** Fit rotor A between its two supports and push the
    M3 x 30 through from the back; it threads into both supports.
 3. **Long mirror.** Drop an M3 nut into the hex pocket on the outside of the
-   right-hand post. Fit rotor B between the two posts, push the M3 rod in from
-   the left through post, both bearings and post, and turn it into the nut until
-   it stands out of the nut by 1 mm. Screw the second nut onto the left end
-   until it reaches its pocket, turn it to line up and push it in. Put a drop of
-   thread-locker where the rod meets each nut.
+   right-hand post. Fit rotor B between the two posts, push the 80 mm M3 rod in
+   from the left through post, both bearings and post, and turn it into the nut
+   until its end is flush with the nut. Put a drop of thread-locker where the
+   rod meets the nut and give it 20 minutes. Then put a washer and the nyloc
+   nut (nylon ring outward) on the left end and tighten until the rotor has no
+   end play but still spins freely.
 4. **Servos.** Centre both servos (power them once with the app, or any servo
    tester). Lay each one on its side against its wall, tabs on the wall, and
    screw it on with its own tab screws. Push a capstan onto each spline, slot
@@ -368,7 +386,11 @@ the line, is in the assembly manual that goes with this case.
    than 1.8 mm: it sits under the lock hole). Do this before the line goes on:
    the line crosses over the screw head. Don't turn the splines by hand after
    this.
-5. **Lines.** Set both mirrors at 45°. For each drive, cut 45 cm of line and
+5. **Lines.** With the servos still centred, push pin A in from the back,
+   through the tower on the small mirror's back support into the hole in its
+   drum's ear, and pin B in from the right, through the post into the long
+   mirror's drum. Rock a mirror a hair if its pin won't drop in. The pins hold
+   both mirrors square while you tension. For each drive, cut 45 cm of line and
    stiffen one end with a drop of thin CA glue, cut at a slant like a needle.
    Start the M3 x 6 two turns into the hole in the drum's lug so its head
    stands off.
@@ -386,10 +408,11 @@ the line, is in the assembly manual that goes with this case.
       along it to the other end of the rim and over the lug.
    6. Wrap the line twice clockwise round the M3 x 6 under its head, pull it hard
       by hand and tighten the screw. Cut the spare to 5 mm.
-   7. Sweep the servo end to end: the mirror follows, both runs stay tight and in
-      their grooves. Put a marker dot on the line at the lock hole; if it ever
-      moves away from the hole, the line has slipped: loosen the M3 x 6, pull
-      the line tight and tighten again.
+   7. Pull that mirror's pin. Sweep the servo end to end: the mirror follows,
+      both runs stay tight and in their grooves. Put a marker dot on the line at
+      the lock hole; if it ever moves away from the hole, the line has slipped:
+      centre the servo, push the pin back in, loosen the M3 x 6, pull the line
+      tight, tighten and pull the pin again.
 6. **Diode.** Push the diode into its clamp, pointing at the small mirror, and
    tighten the M3 x 10.
 7. **Floor.** Screw the scanner to the floor plate with 6 countersunk M3 x 8
@@ -409,9 +432,12 @@ the line, is in the assembly manual that goes with this case.
 9. **Shell and console.** Set the console on the shell. Turn both over
    together and drive two M3 x 10 through the bay top into the console's far
    wall. Slide the acrylic window down into its rails behind the front wall.
-10. **Hat.** Fit the screen standoffs, plug the screen into J8 and the A7Z into
-    J1. Peel the heatsink's tape and press it onto the A7Z's processor (its
-    biggest chip) for 10 seconds. Lower the stack into the shell, screen first,
+10. **Hat.** Fit the screen standoffs and plug the screen into J8. Fit the
+    Radxa 6530B fan heatsink to the A7Z with the thermal pads and four
+    M2 x 4 screws from its box (screws from below), plug its fan into the A7Z's
+    fan socket, and plug the A7Z into J1, fan toward the hat. J1 is the 13.5 mm
+    tall header, which leaves 4.5 mm of air over the fan. Lower the stack into
+    the shell, screen first,
     and screw the hat on with 4 M3 x 8: the two holes nearest you go into the
     shell's corner columns, the two far ones into the console.
 11. **Thumbwheel.** Press the M6 nut into the wheel. With the shell upside
@@ -424,7 +450,8 @@ the line, is in the assembly manual that goes with this case.
     the pan servo (small mirror) into J3, the tilt servo (long mirror) into J4
     and the laser leads into J5. Then lower the floor plate into the shell, the
     camera lens into the front hole and the ring onto the lower washer, and
-    screw it on with 4 countersunk M3 x 12.
+    screw it on with 4 countersunk M3 x 12. Two small posts on the floor stop
+    just under the A7Z, so a drop can't shake it off J1.
 13. **Hinge and tilt.** Press two 688ZZ bearings into each body lug, one from
     each face, flush with the faces. Lower the body onto the base so the lugs
     drop into their pockets between the cheeks and the tilt rod enters the hole
@@ -433,9 +460,10 @@ the line, is in the assembly manual that goes with this case.
     is flush at both ends, then fit an M3 x 8 with a washer below each end so
     the washer laps over the rod.
 14. **Knob.** Push the knob onto the EC11 shaft.
-15. **Power.** Plug the USB-C into the hat through the pocket in the right wall,
-    cable down, press the head into its pocket and the cable into the channel
-    below it. Leave the cable going straight down for the right exit, or tilt
+15. **Power.** Clip the TPU grip onto the cable, slit first, 2 mm under the
+    plug's head. Plug the USB-C into the hat through the pocket in the right
+    wall, cable down, press the head into its pocket, the grip into the round
+    pocket below it until it clicks, and the cable into the channel. Leave the cable going straight down for the right exit, or tilt
     the body up and press it into the groove under the floor for the back or
     left exit. Plug in a 27 W USB-C supply (see [Parts to buy](#parts-to-buy)).
 
@@ -484,6 +512,15 @@ small parts first, test-fit, and change the numbers near the top of the two
   must be no taller than 1.8 mm (SG90 and MG90S horn screws are about 1.3 mm).
 - **Bearings.** The seats are 10.1 mm (`brg_fit`), a light press fit for
   623ZZ. If yours drop in loose, use 10.0.
+- **Tension pins.** The pins are 2.8 mm (`pin_d`) in 3.05 mm holes
+  (`pin_hole`): they should slide in by hand. Sand them or open the holes if
+  they bind.
+- **Fan heatsink.** The room under the hat is set by `j1_h` (the J1 header's
+  body, 13.5 mm) and `hs_size` (the 6530B, 65 x 30 x 11.5 mm). With a standard
+  8.5 mm header the fan would touch the hat.
+- **Cable grip.** The grip is 8.4 mm across in an 8.6 mm pocket (`grip_d`)
+  with a 7.6 mm mouth (`grip_mouth`). If your TPU is stiff and won't snap in,
+  open `grip_mouth` to 7.8.
 - **USB-C plug.** The pocket fits heads up to 14 x 7.5 mm (`usb_head`). Measure
   yours.
 - **Hinge bearings.** The seats in the body lugs are 16.15 mm, a light press

@@ -3,7 +3,8 @@
 // One OpenSCAD file for every printed part. Pick a part on the command line:
 //   openscad -D 'part="shell"' -o shell.stl gatoino_case.scad
 // Parts: shell, console, floor, base, knob_d, knob_knurled, tilt_wheel,
-//        scanner_frame, rotor_a, rotor_b, capstan (print two)
+//        scanner_frame, rotor_a, rotor_b, capstan (print two),
+//        tension_pin (print two), cable_grip (TPU)
 // Previews only: assembly, cutaway, section, parts, scanner
 //
 // The toy lies flat on a base that can take suction cups in its corners. The
@@ -66,6 +67,13 @@ win         = [86, 58];              // visible opening (active area 83.52 x 55.
 enc_c       = [64.19, 4.37];         // EC11 shaft
 usbc_c      = [-19.5, 1.6];          // J2 (USB-C power in): y, z centre on the hat's right edge
 a7z         = [3.25, -38.7, 68.25, -8.7];   // Cubie A7Z outline under the hat
+// The A7Z hangs under the hat on a 13.5 mm extended 2x20 female header (J1),
+// so Radxa's heatsink with fan for it (6530B: 65 x 30 x 11.5) fits between
+// the A7Z and the hat with 4.5 mm of air above the fan.
+j1_h        = 13.5;                  // J1 body (SparkFun 16764; a standard one is 8.5)
+a7z_gap     = j1_h + 2.5;            // hat underside to A7Z top: J1 plus the A7Z's own header body
+a7z_top     = -1.6 - a7z_gap;        // -17.6
+hs_size     = [65, 30, 11.5];        // Radxa Heatsink 6530B, fan on top
 rst_c       = [61.25, -26.7];        // SW1 reset switch (hat v5): TS-1187A, 5.1 x 5.1, 1.5 tall
 scr_pcb     = [-69.25, -26.5, 38.79, 35.24];  // MSP402x PCB outline, x0 y0 x1 y1 (bottom at z 11)
 
@@ -81,6 +89,7 @@ con_yb      = (y_bo - con_Yo + con_face * con_s) / con_c;           // hat y whe
 con_Zo      = z_top + con_lip - con_yb * con_s - con_face * con_c;   // hat top copper centre, body Z (~16.2)
 module to_con() translate([0, con_Yo, con_Zo]) rotate([con_tilt, 0, 0]) children();
 module from_con() rotate([-con_tilt, 0, 0]) translate([0, -con_Yo, -con_Zo]) children();
+function hat2body(p) = [p[0], con_Yo + p[1] * cos(con_tilt) - p[2] * sin(con_tilt), con_Zo + p[1] * sin(con_tilt) + p[2] * cos(con_tilt)];
 // body Y where a hat-frame plane y = yh meets the bay top
 function con_y_at_top(yh) = let(zh = (z_top - con_Zo - yh * con_s) / con_c) con_Yo + yh * con_c - zh * con_s;
 con_hat_far = con_Yo + 38.5 * con_c + 1.6 * con_s;                    // hat's far bottom edge, body Y
@@ -274,6 +283,13 @@ module body_lug_holes() for (s = [-1, 1]) translate([s * (x_lg[0] + x_lg[1]) / 2
 usb_head  = [7.5, 14, 29];          // pocket: depth (X), width, height (hat z: 5 above the plug axis, 24 below)
 usb_cab   = 4.6;                    // cable channel (cables 3.5 to 4.5 mm)
 usb_mouth = 3.4;                    // the channel's slot: narrower than the cable, it snaps in
+// TPU cable grip: a split collar clipped round the cable sits in a pocket just
+// under the plug head, open to the outside through a narrower mouth. A pull on
+// the cable from any exit stops at the pocket's lower end, never at the plug.
+grip_d    = 8.6;                    // pocket (the grip is 8.4 across, 7.4 long)
+grip_x    = 79.6;                   // pocket axis, hat x (the channel's is 78.7)
+grip_z    = [-31.6, -23.6];         // hat z: 1.2 mm under the head pocket
+grip_mouth = 7.6;
 // body Y where the channel reaches the bottom of the body (-23)
 usb_y = let(zh = (z_bot - con_Zo - usbc_c[0] * con_s) / con_c) con_Yo + usbc_c[0] * con_c - zh * con_s;
 module fair2d() translate([usbc_c[0], usbc_c[1]]) hull() {
@@ -294,6 +310,20 @@ module usb_cut() to_con() {
     // cable channel down to the bottom, with its snap-in slot to the outside
     translate([76.4, usbc_c[0] - usb_cab / 2, -80]) cube([usb_cab, usb_cab, 80 + usbc_c[1] - 20]);
     translate([76.4 + usb_cab - eps, usbc_c[0] - usb_mouth / 2, -80]) cube([20, usb_mouth, 80 + usbc_c[1] - 20]);
+    // pocket for the TPU cable grip and its mouth
+    translate([grip_x, usbc_c[0], grip_z[0]]) cylinder(d = grip_d, h = grip_z[1] - grip_z[0]);
+    translate([grip_x, usbc_c[0] - grip_mouth / 2, grip_z[0]]) cube([20, grip_mouth, grip_z[1] - grip_z[0]]);
+}
+// the grip, in place (hat coordinates): its slit faces the inside of the case
+module grip_place() translate([grip_x, usbc_c[0], grip_z[0] + 0.1]) rotate(180) cable_grip();
+// TPU 95A. Split so it opens over the cable; three ribs inside bite on cables
+// from 3.5 to 4.5 mm; the pocket squeezes it shut.
+module cable_grip() difference() {
+    union() {
+        difference() { cylinder(d = 8.4, h = 7.4); translate([0, 0, -1]) cylinder(d = 4.4, h = 10); }
+        for (z = [0.9, 3.2, 5.5]) translate([0, 0, z]) rotate_extrude() polygon([[1.5, 0.5], [2.3, 0], [2.3, 1.0]]);
+    }
+    translate([0, -0.6, -1]) cube([10, 1.2, 10]);
 }
 // the groove under the floor: a 2D path, sampled along its bends
 function arc(c, r, a0, a1, n = 8) = [for (i = [0:n]) c + r * [cos(a0 + (a1 - a0) * i / n), sin(a0 + (a1 - a0) * i / n)]];
@@ -447,6 +477,13 @@ module console() {
 }
 
 // ==================================================================== FLOOR
+// two rests under the A7Z's front edge (the edge away from its header), 0.8 mm
+// below the board: a fall can't swing the A7Z and its heatsink on the long header
+a7z_rest_x = [15, 45];
+module a7z_rests() for (x = a7z_rest_x) let(p = hat2body([x, a7z[3], a7z_top - 1.6])) intersection() {
+    translate([x - 2, p[1] - 1.5, z_floor - eps]) cube([4, 3, 30]);
+    to_con() translate([-200, -200, a7z_top - 1.6 - 0.8 - 100]) cube([400, 400, 100]);
+}
 module floor_vents() for (x = [8:6:56]) translate([x - 1.25, -40, z_bot - 1]) linear_extrude(floor_t + 2) rrect(0, 0, 2.5, 18, 1.2);
 module tie_anchor(x, y) translate([x, y, z_floor]) difference() {
     translate([-4, -3, 0]) cube([8, 6, 5]);
@@ -528,6 +565,7 @@ module floor_plate() {
             camera_cradle();
             usb_ridge();
             cable_lanes();
+            a7z_rests();
         }
         translate([wheel_c[0], wheel_c[1], z_bot - 1]) cylinder(d = 7, h = 10);
         for (p = floor_screws) countersunk_m3(p);
@@ -694,12 +732,18 @@ module mock_hat() {     // hat coordinates
     color("red") translate([scr_pcb[0], scr_pcb[1], 11]) cube([scr_pcb[2] - scr_pcb[0], scr_pcb[3] - scr_pcb[1], 1.6]);
     color("black") translate([-59.85, win_c[1] - 30.24, 12.6]) cube([93.87, 60.48, glass_top - 12.6]);
     color("dodgerblue") translate([win_c[0] - 41.76, win_c[1] - 27.84, glass_top]) cube([83.52, 55.68, 0.05]);
-    color("royalblue") translate([a7z[0], a7z[1], -14.2]) cube([65, 30, 1.6]);
-    color("dimgray") translate([a7z[0] + 3, a7z[1], -12.6]) cube([51, 5, 12.6]);     // 2x20 header and socket
+    color("royalblue") translate([a7z[0], a7z[1], a7z_top - 1.6]) cube([65, 30, 1.6]);
+    color("dimgray") translate([a7z[0] + 3, a7z[1], a7z_top]) cube([51, 5, a7z_gap]);   // 2x20 header and J1
+    mock_heatsink();
     color("silver") translate([enc_c[0], enc_c[1], 0]) { translate([-6, -6.7, 0]) cube([12, 13.4, 6.5]); cylinder(d = 7, h = 12); cylinder(d = 6, h = enc_tip); }
     color("dimgray") for (x = [-64.45, -54.65]) translate([x, -36.3, 2.5]) cube([7.6, 4.5, 15]);
     color("silver") translate([75.25 - 7.5, usbc_c[0] - 4.5, 0]) cube([7.5, 9, 3.2]);   // J2
     color("black") translate([rst_c[0] - 2.55, rst_c[1] - 2.55, 0]) { cube([5.1, 5.1, 1.1]); translate([1.55, 1.55, 0]) cube([2, 2, 1.5]); }   // SW1
+}
+// Radxa Heatsink 6530B on the A7Z: its outline, less a slot for the header (hat coordinates)
+module mock_heatsink() color("dimgray") difference() {
+    translate([a7z[0], a7z[1], a7z_top]) cube(hs_size);
+    translate([a7z[0] + 2.5, a7z[1] - 1, a7z_top - 1]) cube([52, 6.5, hs_size[2] + 2]);
 }
 // 90 degree USB-C plug in J2, cable down (hat coordinates); a typical head
 module mock_usb_plug() translate([75.4, usbc_c[0], usbc_c[1]]) {
@@ -720,6 +764,7 @@ module body_assembly(cut = false) {
     color("gainsboro") floor_plate();
     to_con() mock_hat();
     intersection() { to_con() mock_usb_plug(); box([-100, -100, z_bot], [100, 150, 50]); }
+    color("darkorange") to_con() grip_place();
     scanner_place() sc_assembly();
     mock_acrylic(); mock_camera();
     color("orange") translate([wheel_c[0], wheel_c[1], wheel_z[0]]) tilt_wheel();
@@ -764,6 +809,8 @@ module print_rotor_b() translate([0, 0, 30.5 - eps]) rotate([0, -90, 0]) mirror(
 // the case uses the scanner mirrored (scanner_place), so the printed capstan is
 // the mirror image too: a left-handed groove, the same part for both servos
 module print_capstan() translate([0, 0, -cap_z0]) mirror([1, 0, 0]) sc_capstan();
+module print_tension_pin() sc_tension_pin();
+module print_cable_grip() cable_grip();
 
 if (part == "shell") print_shell();
 else if (part == "console") print_console();
@@ -776,6 +823,8 @@ else if (part == "scanner_frame") print_scanner_frame();
 else if (part == "rotor_a") print_rotor_a();
 else if (part == "rotor_b") print_rotor_b();
 else if (part == "capstan") print_capstan();
+else if (part == "tension_pin") print_tension_pin();
+else if (part == "cable_grip") print_cable_grip();
 else if (part == "scanner") sc_assembly();
 else if (part == "body") body_assembly();
 else if (part == "assembly") assembly();
@@ -795,5 +844,7 @@ else if (part == "parts") {
         translate([70, -125, 0]) print_rotor_a();
         translate([100, -125, 0]) print_rotor_b();
         for (i = [0, 1]) translate([130 + i * 16, -125, 0]) print_capstan();
+        for (i = [0, 1]) translate([180, -120 - i * 16, 0]) print_tension_pin();
     }
+    color("darkorange") translate([200, -125, 0]) print_cable_grip();
 }

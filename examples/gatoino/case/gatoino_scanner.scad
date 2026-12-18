@@ -7,11 +7,15 @@
 // joint turns on steel:
 //   4  623ZZ bearings (3 x 10 x 4), two in each mirror rotor
 //   1  M3 x 30 screw: the small mirror's axle
-//   1  M3 threaded rod, 74 mm, and 2 M3 nuts: the long mirror's axle, which
-//      also ties its two posts together
+//   1  M3 threaded rod, 80 mm, an M3 nut, an M3 nyloc nut and an M3 washer:
+//      the long mirror's axle, which also ties its two posts together. The
+//      nut sits in a hex pocket in one post; the nyloc nut tightens against
+//      the other post's flat outer face, so the rod really clamps
 //   2  M3 x 6 screws: line tensioners, one on each drum
 //   1  M3 x 10 screw: diode clamp
 //   about 1 m of 0.3 mm Dyneema (braided PE fishing line, 20 to 30 lb)
+// and two printed tension pins: while a line is tensioned, a pin through the
+// frame and the drum holds that mirror square.
 //
 // How it steers: the diode shines along X onto the small mirror, which folds
 // the beam straight up. The small mirror turns about Y, so the rising beam
@@ -99,6 +103,19 @@ svB_y   = -19.1;                     // capstan B, Y
 dB_dir  = atan2(sv_z - sc_axB[2], svB_y - sc_axB[1]);              // in the YZ plane, from +Y toward +Z
 dB_half = 76.6;                      // rim: tangent 55.6 + mirror travel 18 + 3
 
+// tension pins: one through the small mirror's back support into drum A, one
+// through the -X post into drum B; each locks its rotor at rest (mirror at
+// 45 degrees) while the line is tensioned, then comes out by its ring
+pin_d    = 2.8;                      // pin: 2.8 wide, 2.4 thick (flat sides for printing)
+pin_t    = 2.4;
+pin_hole = 3.05;
+pin_len  = 11;
+pinA_r = 7.7;  pinA_a = 100;          // drum A plane: from the axle, angle from +X toward +Z
+pinA   = [sc_axA[0] + pinA_r * cos(pinA_a), sc_axA[2] + pinA_r * sin(pinA_a)];      // x, z
+pinB_r = 8;    pinB_a = -100;         // drum B plane: angle from +Y toward +Z
+pinB   = [sc_axB[1] + pinB_r * cos(pinB_a), sc_axB[2] + pinB_r * sin(pinB_a)];      // y, z
+rodB_l = 80;                         // long mirror rod: flush with the hex nut at -X, past the nyloc at +X
+
 sc_diode = [-23, -8];                // diode clamp X range; the diode points +X
 sc_dd    = 6.1;                      // diode bore
 // six M3 x 8 countersunk screws come up through the case floor into the plate
@@ -185,7 +202,10 @@ module sc_rotor_a() {
             translate([sc_axA[0], 1, sc_axA[2]]) rotate([-90, 0, 0]) cylinder(d1 = 4, d2 = hub_d, h = 4.5);
             // drum, y -11.5..-5.5; rotate([90,0,0]) keeps X and turns local Y into Z
             translate([sc_axA[0], -5.5 + eps, sc_axA[2]]) rotate([90, 0, 0]) sc_drum(dA_dir, dA_half, -1, 6, dA_g);
+            // ear for the tension pin, above the axle
+            translate([sc_axA[0], -5.5 + eps, sc_axA[2]]) rotate([90, 0, 0]) linear_extrude(6) sc_sector(10.5, pinA_a - 19, pinA_a + 19);
         }
+        translate([pinA[0], -5, pinA[1]]) rotate([90, 0, 0]) cylinder(d = pin_hole, h = 7.5, $fn = 20);
         translate([sc_axA[0], 0, sc_axA[2]]) rotate([90, 0, 0]) {
             cylinder(d = 4, h = 40, center = true);
             translate([0, 0, -10 - eps]) cylinder(d = brg_fit, h = brg_w);          // front bearing, y 6..10
@@ -219,6 +239,8 @@ module sc_rotor_b() {
             }
         }
         translate([0, 0, sc_zB]) rotate([-135, 0, 0]) translate([-25.6, -8, -sc_tmir]) cube([51.2, 16, 10]);
+        // tension pin B
+        translate([-31, pinB[0], pinB[1]]) rotate([0, 90, 0]) cylinder(d = pin_hole, h = 5.4, $fn = 20);
     }
 }
 
@@ -268,6 +290,8 @@ module sc_frame() {
                 translate([sc_axA[0] - 5, supA_b[0], 0]) cube([10, supA_b[1] - supA_b[0], sc_axA[2]]);
                 translate([sc_axA[0], supA_b[0], sc_axA[2]]) rotate([-90, 0, 0]) cylinder(r = 5, h = supA_b[1] - supA_b[0]);
             }
+            // tower on the back support for tension pin A
+            translate([pinA[0] - 2.8, supA_b[0], 10]) cube([5.6, supA_b[1] - supA_b[0], pinA[1] + 2.8 - 10]);
             for (y = [supA_f[0], supA_b[1]]) translate([sc_axA[0], y, sc_axA[2]])
                 rotate([y > 0 ? 90 : -90, 0, 0]) cylinder(d = 5.5, h = 0.6 + eps);
             // long mirror posts, each joined to its servo's wall
@@ -286,11 +310,16 @@ module sc_frame() {
         }
         // small mirror axle: M3 x 30 from the back, threading into both supports
         translate([sc_axA[0], supA_b[0] - 1, sc_axA[2]]) rotate([-90, 0, 0]) cylinder(d = 2.6, h = supA_f[1] - supA_b[0] + 2);
-        // long mirror rod: threads through both posts; nuts sit in pockets outside
+        // long mirror rod: threads through both posts. The -X post holds an M3 nut in
+        // a hex pocket; the +X post's outer face is flat for a washer and a nyloc
+        // nut, so tightening the nyloc clamps both posts onto the bearings' inner rings
         translate([0, sc_axB[1], sc_axB[2]]) rotate([0, 90, 0]) {
             cylinder(d = 2.6, h = 2 * postx[1] + 2, center = true);
-            for (s = [-1, 1]) translate([0, 0, s > 0 ? postx[1] - 2.4 : -postx[1] - eps]) cylinder(d = 6.4, h = 2.4 + eps, $fn = 6);
+            translate([0, 0, -postx[1] - eps]) cylinder(d = 6.4, h = 2.4 + eps, $fn = 6);
         }
+        // tension pin holes: A through the back support's tower, B through the -X post
+        translate([pinA[0], supA_b[0] - 1, pinA[1]]) rotate([-90, 0, 0]) cylinder(d = pin_hole, h = supA_b[1] - supA_b[0] + 2, $fn = 20);
+        translate([-postx[1] - 1, pinB[0], pinB[1]]) rotate([0, 90, 0]) cylinder(d = pin_hole, h = postx[1] - postx[0] + 2, $fn = 20);
         // diode bore, slit and clamp screw
         translate([sc_diode[0] - 1, 0, sc_zA]) rotate([0, 90, 0]) cylinder(d = sc_dd, h = sc_diode[1] - sc_diode[0] + 2);
         translate([sc_diode[0] + 2, -0.5, sc_zA]) cube([sc_diode[1] - sc_diode[0] - 4, 1, 10]);
@@ -308,6 +337,25 @@ module sc_frame() {
         translate([sc_axA[0] - 3, -12, -1]) cube([13, 7.2, sc_base + 2]);
     }
 }
+
+// tension pin, as printed: lying flat, the pin along +X, 2.4 thick in Z; the
+// ring to pull it out by. Print two, in a bright colour.
+module sc_tension_pin() translate([0, 0, pin_t / 2]) {
+    intersection() {
+        union() {
+            rotate([0, 90, 0]) cylinder(d = pin_d, h = pin_len - 0.6, $fn = 24);
+            translate([pin_len - 0.6, 0, 0]) rotate([0, 90, 0]) cylinder(d1 = pin_d, d2 = pin_d - 1, h = 0.6, $fn = 24);
+        }
+        translate([-1, -5, -pin_t / 2]) cube([pin_len + 2, 10, pin_t]);
+    }
+    translate([-8, 0, -pin_t / 2]) difference() {
+        union() { cylinder(d = 12, h = pin_t); translate([0, -2, 0]) cube([8, 4, pin_t]); }
+        translate([0, 0, -1]) cylinder(d = 7, h = pin_t + 2);
+    }
+}
+// the pins in place: A from behind the back support (+Y), B from outside the -X post (+X)
+module sc_pin_a() translate([pinA[0], supA_b[0], pinA[1] - pin_t / 2]) rotate(90) sc_tension_pin();
+module sc_pin_b() translate([-postx[1], pinB[0], pinB[1] - pin_t / 2]) sc_tension_pin();
 
 // ==================================================================== mocks (preview only)
 module sc_mock_servo() {
@@ -331,7 +379,10 @@ module sc_mock() {
     sv_place_b() sc_mock_servo();
     color("silver") {
         translate([sc_axA[0], supA_b[0] - 3, sc_axA[2]]) rotate([-90, 0, 0]) { cylinder(d = 3, h = 30); cylinder(d = 5.5, h = 3); }
-        translate([-37.1, sc_axB[1], sc_axB[2]]) rotate([0, 90, 0]) cylinder(d = 3, h = 74.2);
+        translate([-postx[1], sc_axB[1], sc_axB[2]]) rotate([0, 90, 0]) {
+            cylinder(d = 3, h = rodB_l);
+            translate([0, 0, 2 * postx[1]]) { cylinder(d = 7, h = 0.5); translate([0, 0, 0.5]) cylinder(d = 6.35, h = 4, $fn = 6); }
+        }
     }
 }
 
