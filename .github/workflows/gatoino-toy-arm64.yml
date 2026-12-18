@@ -46,10 +46,21 @@ jobs:
     steps:
       - name: Install build tools
         run: |
-          apt-get update
-          DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends \
-            build-essential ca-certificates git pkg-config libopencv-dev libjpeg-dev \
-            dpkg-dev binutils systemd
+          tools() {
+            apt-get update && DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends \
+              build-essential ca-certificates git pkg-config libopencv-dev libjpeg-dev \
+              dpkg-dev binutils systemd
+          }
+          # Debian 11 left long-term support in August 2026 and its security
+          # updates are leaving deb.debian.org. Without them the package's
+          # dependencies are the plain release's, which any Debian 11 board has
+          # or can get.
+          if ! tools; then
+            echo "Retrying without the security archive"
+            sed -i '/debian-security/d' /etc/apt/sources.list
+            rm -rf /var/lib/apt/lists/*
+            tools
+          fi
 
       - uses: actions/checkout@v6
 
@@ -63,18 +74,15 @@ jobs:
           install -m 0644 /tmp/c-periphery/src/*.h /usr/local/include/periphery/
           install -m 0644 /tmp/c-periphery/periphery.a /usr/local/lib/libperiphery.a
 
-      - name: Build the app
+      - name: Build the app and the package
         working-directory: examples/gatoino
         # OPENCL_LIB is left empty: the board's own OpenCL loader is used,
         # whichever package provides it there.
-        run: make AI_SDK_PLATFORM=a733 INSTALL_PREFIX=/ STAGING_DIR=/ NPU_RPATH=/usr/lib/gatoino OPENCL_LIB= gatoino
-
-      - name: Build the package
-        working-directory: examples/gatoino
+        env:
+          COMMIT: ${{ github.event.pull_request.head.sha || github.sha }}
         run: |
-          short=$(echo "${{ github.sha }}" | cut -c1-7)
-          GATOINO_VERSION="1.0+git$(date -u +%Y%m%d).${short}~${{ matrix.debian }}" \
-            packaging/build-deb.sh "$GITHUB_WORKSPACE/out"
+          export GATOINO_VERSION="1.0+git$(date -u +%Y%m%d).$(echo "$COMMIT" | cut -c1-7)~${{ matrix.debian }}"
+          make AI_SDK_PLATFORM=a733 INSTALL_PREFIX=/ STAGING_DIR=/ OPENCL_LIB= DEB_OUT="$GITHUB_WORKSPACE/out" deb
           dpkg-deb --info "$GITHUB_WORKSPACE"/out/*.deb
           dpkg-deb --contents "$GITHUB_WORKSPACE"/out/*.deb
 

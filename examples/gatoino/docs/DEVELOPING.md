@@ -42,9 +42,11 @@ and `periphery.a` to `/usr/local/lib/libperiphery.a`).
 The toy runs as a systemd service, `gatoino`, so it plays from power-on
 with no keyboard or desktop. There are two ways to get it there.
 
-**The package.** `make deb` builds the app with
-`NPU_RPATH=/usr/lib/gatoino` and packs `gatoino_<version>_arm64.deb`
-(`packaging/build-deb.sh`). It holds:
+**The package.** `make AI_SDK_PLATFORM=a733 INSTALL_PREFIX=/ STAGING_DIR=/ deb`
+rebuilds the app with `NPU_RPATH=/usr/lib/gatoino` and `DEVICE_OPT=-O2`
+(a plain build uses `-O0`, like the SDK's other examples) and packs
+`gatoino_<version>_arm64.deb` (`packaging/build-deb.sh`; `GATOINO_VERSION`
+sets the version and `DEB_OUT` the folder). It holds:
 
 | Installed at | What |
 |---|---|

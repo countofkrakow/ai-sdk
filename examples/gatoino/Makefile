@@ -85,7 +85,10 @@ SRCS += $(APP_SRCS) $(SDK_SRCS)
 # symbols from transitive libs such as libavutil via OpenCV videoio).
 OPENCL_LIB ?= $(INSTALL_PREFIX)/usr/lib/aarch64-linux-gnu/libOpenCL.so.1
 
-CFLAGS += -g -O0 -DDEBUG -D_DEBUG
+# -O0 like the SDK's other examples, for stepping through in gdb; the
+# package (make deb) builds with -O2.
+DEVICE_OPT ?= -O0
+CFLAGS += -g $(DEVICE_OPT) -DDEBUG -D_DEBUG
 
 ifeq ("$(NPU_SW_VERSION)", "v2.0")
   VIP_LIB_DIR = ../../viplite-tina/lib/aarch64-none-linux-gnu/v2.0
@@ -131,9 +134,11 @@ install-service:
 # A Debian package of the device build (app, NPU libraries, model, service),
 # for installing on boards without building there. Run on the board or an
 # arm64 Debian of the same release; CI builds it for each release.
+# GATOINO_VERSION sets its version, DEB_OUT where it goes.
+DEB_OUT ?= .
 deb:
-	$(MAKE) $(TARGET) NPU_RPATH=/usr/lib/gatoino
-	packaging/build-deb.sh .
+	$(MAKE) -B $(TARGET) NPU_RPATH=/usr/lib/gatoino DEVICE_OPT=-O2
+	packaging/build-deb.sh $(DEB_OUT)
 
 sim: $(SIM_TARGET)
 

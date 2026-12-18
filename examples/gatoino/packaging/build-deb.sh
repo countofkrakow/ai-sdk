@@ -1,13 +1,11 @@
 #!/bin/sh
 # Packs a finished device build into gatoino_<version>_<arch>.deb: the app,
 # its NPU libraries, the model and the systemd service that starts the toy at
-# boot. Run it in examples/gatoino after
-#
-#   make AI_SDK_PLATFORM=a733 INSTALL_PREFIX=/ STAGING_DIR=/ NPU_RPATH=/usr/lib/gatoino
-#
-# (NPU_RPATH makes the app look for the NPU libraries where the package puts
-# them). Usage: packaging/build-deb.sh [OUT_DIR]. GATOINO_VERSION sets the
-# version (default 1.0). Needs dpkg-dev (dpkg-deb, dpkg-shlibdeps).
+# boot. `make AI_SDK_PLATFORM=a733 INSTALL_PREFIX=/ STAGING_DIR=/ deb` builds
+# the app for it (with NPU_RPATH=/usr/lib/gatoino, so the app finds the NPU
+# libraries where the package puts them) and then runs this.
+# Usage: packaging/build-deb.sh [OUT_DIR]. GATOINO_VERSION sets the version
+# (default 1.0). Needs dpkg-dev (dpkg-deb, dpkg-shlibdeps) and binutils.
 set -eu
 
 app_dir=$(cd "$(dirname "$0")/.." && pwd)
@@ -19,7 +17,7 @@ version=${GATOINO_VERSION:-1.0}
 arch=$(dpkg --print-architecture)
 
 cd "$app_dir"
-[ -x gatoino ] || { echo "build-deb: no ./gatoino; build it first (see the top of this script)" >&2; exit 1; }
+[ -x gatoino ] || { echo "build-deb: no ./gatoino; build it with make deb (see the top of this script)" >&2; exit 1; }
 if ! readelf -d gatoino | grep -q '/usr/lib/gatoino'; then
     echo "build-deb: ./gatoino wasn't built with NPU_RPATH=/usr/lib/gatoino; rebuild it (make clean first)" >&2
     exit 1
@@ -30,6 +28,7 @@ trap 'rm -rf "$work"' EXIT
 pkg="$work/pkg"
 
 install -D -m 0755 gatoino "$pkg/usr/bin/gatoino"
+strip --strip-debug "$pkg/usr/bin/gatoino"
 install -d "$pkg/usr/lib/gatoino"
 install -m 0644 "$npu_lib_dir/libNBGlinker.so" "$npu_lib_dir/libVIPhal.so" "$pkg/usr/lib/gatoino/"
 install -D -m 0644 "$model" "$pkg/etc/npu/gatoino/model/yolov5.nb"
