@@ -646,9 +646,14 @@ module base() {
 // EC11 knob (hat coordinates): sits in the well, bottom 14 mm above the hat, top 12 mm proud of the face
 knob_up = 12;
 knob_z0 = 14; knob_h = con_face + knob_up - knob_z0;   // 21.5
-enc_tip = 20;                                    // shaft tip above the hat (EC11, 20 mm shaft)
+// EC11 with a 20 mm shaft (sold as a "20 mm handle"): 20 mm from the top of its
+// 6.5 mm body, so the tip stands 26.5 above the hat. The knob grips only the
+// flat or the knurl at the tip and clears the round shaft below it.
+enc_tip  = 6.5 + 20;
+enc_grip = 7;                                    // length of the D flat or knurl the knob grips
 module knob(shaft = "D") {
-    bore_h = enc_tip + 0.3 - knob_z0;
+    bore_h = enc_tip + 0.3 - knob_z0;            // 12.8
+    grip0  = enc_tip - enc_grip - knob_z0;       // the grip starts this far up the bore (5.5)
     difference() {
         union() {
             cylinder(d = knob_d, h = knob_h - 1);
@@ -658,9 +663,10 @@ module knob(shaft = "D") {
         for (a = [0:360 / 24:359]) rotate(a) translate([knob_d / 2 + 0.6, 0, con_face - knob_z0 - 1]) cylinder(d = 2.2, h = 20, $fn = 16);
         // nut / bushing clearance
         translate([0, 0, -eps]) cylinder(d = 12, h = 1.5);
-        // shaft
-        translate([0, 0, -eps]) intersection() {
-            cylinder(d = shaft == "D" ? 6.15 : 5.95, h = bore_h);
+        // shaft: clear below the grip, a snug fit on the flat or the knurl
+        translate([0, 0, -eps]) cylinder(d = 6.4, h = grip0 + 2 * eps);
+        translate([0, 0, grip0]) intersection() {
+            cylinder(d = shaft == "D" ? 6.15 : 5.95, h = bore_h - grip0);
             if (shaft == "D") translate([-5, -3.1, 0]) cube([10, 3.1 + 1.55, bore_h]);   // flat at 4.65 from the far side
         }
         // pointer dimple

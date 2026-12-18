@@ -392,9 +392,12 @@ small parts first, test-fit, and change the numbers near the top of the two
   fit for 688ZZ (`brg_d` + 0.15). If yours drop in loose, take off 0.1.
 - **Barrel nut.** Set `barrel_l` to its length; the channel must be only
   0.5 mm wider so the nut can't turn.
-- **EC11.** The knob assumes a 20 mm shaft (shaft tip 20 mm above the hat).
-  Change `enc_tip` for another length. The knob stands 12 mm above the face;
-  change `knob_up` for a taller or shorter one.
+- **EC11.** The knob assumes an EC11 with a 20 mm shaft, often sold as a
+  "20 mm handle": 20 mm from the top of its 6.5 mm body, so the tip stands
+  26.5 mm above the hat. The knob grips the top 7 mm of the shaft (the D flat or
+  the knurl, `enc_grip`) and clears the round part below it. For a 15 mm or
+  25 mm shaft, change `enc_tip`. The knob stands 12 mm above the face; change
+  `knob_up` for a taller or shorter one.
 - **Screen.** The bezel stops 0.8 mm above the touch panel, so it never
   presses on it. If your screen sits higher or lower, change `glass_top`.
 
