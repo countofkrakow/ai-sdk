@@ -296,7 +296,7 @@ PC:
 | The toy doesn't start at boot | `systemctl status gatoino` and `journalctl -u gatoino -b` say why. It retries every 10 s, so a camera plugged in late is picked up. |
 | `Servo init failed`, `can't open ... line`, or "busy" when running a test by hand | The service is already running the toy. `sudo systemctl stop gatoino` first. |
 | apt says the package needs libraries it can't find | The `.deb` is for the other Debian release. Download the one named after yours (step 1). |
-| On Debian 11, apt fails with `404  Not Found` for `debian-security` files | Debian 11's support ended in August 2026 and its security updates are leaving the main mirror. Delete the `bullseye-security` line from `/etc/apt/sources.list`, then `sudo apt update` and install again. A Radxa image on Debian 13 avoids this. |
+| On Debian 11, apt fails with `404  Not Found` for `debian-security` files | Debian 11's support ended in August 2026 and its security updates moved to archive.debian.org. Run `sudo sed -i 's#deb.debian.org/debian-security#archive.debian.org/debian-security#' /etc/apt/sources.list`, then `sudo apt update` and install again. A Radxa image on Debian 13 avoids this. |
 | `Servo init failed` at startup | The servo driver didn't answer. Check that TWI7 is enabled and that `sudo i2cdetect -y 7` shows `40`. |
 | Servos click or buzz but don't move | Usually power. Check for a shared ground between the board, the hat and the servo supply, and measure the voltage at the servo plug while it moves. |
 | The dot moves the wrong way, or the axes are swapped | Run Hardware check > Calibrate aim. |

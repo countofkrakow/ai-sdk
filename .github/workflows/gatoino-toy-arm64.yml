@@ -47,17 +47,16 @@ jobs:
       - name: Install build tools
         run: |
           tools() {
-            apt-get update && DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends \
-              build-essential ca-certificates git pkg-config libopencv-dev libjpeg-dev \
-              dpkg-dev binutils systemd
+            apt-get -o Acquire::Check-Valid-Until=false update &&
+              DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends \
+                build-essential ca-certificates git pkg-config libopencv-dev libjpeg-dev \
+                dpkg-dev binutils systemd
           }
-          # Debian 11 left long-term support in August 2026 and its security
-          # updates are leaving deb.debian.org. Without them the package's
-          # dependencies are the plain release's, which any Debian 11 board has
-          # or can get.
+          # Debian 11 left long-term support in August 2026, and its security
+          # updates moved from deb.debian.org to archive.debian.org.
           if ! tools; then
-            echo "Retrying without the security archive"
-            sed -i '/debian-security/d' /etc/apt/sources.list
+            echo "Retrying with the security updates from archive.debian.org"
+            sed -i 's#deb.debian.org/debian-security#archive.debian.org/debian-security#' /etc/apt/sources.list
             rm -rf /var/lib/apt/lists/*
             tools
           fi
