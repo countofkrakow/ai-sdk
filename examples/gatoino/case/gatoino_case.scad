@@ -2,23 +2,28 @@
 // ---------------------------------------------------------------------------
 // One OpenSCAD file for every printed part. Pick a part on the command line:
 //   openscad -D 'part="shell"' -o shell.stl gatoino_case.scad
-// Parts: shell, floor, base, knob_d, knob_knurled, tilt_wheel, camera_bracket
-// Previews only: assembly, cutaway, parts
+// Parts: shell, console, floor, base, knob_d, knob_knurled, tilt_wheel,
+//        scanner_frame, rotor_a, rotor_b, servo_gear (print two)
+// Previews only: assembly, cutaway, section, parts, scanner
 //
 // The toy lies flat on a base that can take suction cups in its corners. The
-// body (shell + floor) hinges on the base along its front edge. A thumbwheel on
-// the left side turns a nut on an M6 bolt whose head is captured in a slot in
-// the base, so the body's back rises (0 to 35 degrees) and the laser and camera
-// aim down at the floor in front of the toy.
+// body (shell + console + floor) hinges on the base along its front edge. A
+// thumbwheel on the left side turns a nut on an M6 bolt whose head is captured
+// in a slot in the base, so the body's back rises (0 to 35 degrees) and the
+// laser and camera aim down at the floor in front of the toy.
 //
-// Body coordinates: X to your right, Y away from you (toward the cat),
-// Z up. Z = 0 is the top copper of the Gatoino v4 hat; the hat's centre is at
-// X = 0, Y = 0, its top edge (KiCad y = 27) at Y = +38.5. All sizes in mm.
+// The Gatoino v4 hat, with the Cubie A7Z under it and the 4" touchscreen on
+// top, sits tilted 20 degrees toward you under the console: a separate cover
+// that frames the screen and the knob together, like the display on a Prusa
+// MK4. The front bay holds the laser scanner (gatoino_scanner.scad, drawn from
+// scratch for the original kit's mirrors, servos and diode) behind the kit's
+// 84 x 42 mm acrylic window, and a Radxa Camera 4K.
 //
-// The original Gatoino laser cage (SmallBatchFactory) drops into the front
-// right of the body unmodified, with its own mirrors, servos, gears, diode and
-// its 84 x 42 x 2 mm acrylic window. Its files are not included here; they
-// are licensed for private use only.
+// Body coordinates: X to your right, Y away from you (toward the cat), Z up.
+// The bay top is at Z = 23.5, the bottom of the body at Z = -23.
+// Hat coordinates (used for the hat stack and the console): the hat's centre
+// at x = y = 0 with y toward its J8 edge (toward the cat), z = 0 on its top
+// copper. to_con() puts hat coordinates into the body. All sizes in mm.
 // ---------------------------------------------------------------------------
 
 part = "assembly";
@@ -26,16 +31,18 @@ $fn = 48;
 tilt = 18;              // assembly preview only: body tilt in degrees
 eps = 0.01;
 
+include <gatoino_scanner.scad>
+
 // ------------------------------------------------------------------ body box
 wall      = 2.4;
 skin      = 2.0;                    // top face thickness
 in_x      = 76.25;                  // hat half width 75.25 + 1 mm
 out_x     = in_x + wall;            // 78.65
-y_bi      = -60.5;                  // back wall, inside (22 mm cable bay behind the hat)
+y_bi      = -60.5;                  // back wall, inside
 y_bo      = y_bi - wall;
 y_fi      = 99.3;                   // front wall, inside
 y_fo      = y_fi + wall;            // 101.7
-z_top     = 23.5;                   // top face; clears servo plugs on the hat
+z_top     = 23.5;                   // top of the front bay
 z_top_in  = z_top - skin;           // 21.5
 floor_t   = 3.5;
 z_bot     = -23;                    // bottom of the body
@@ -43,39 +50,58 @@ z_floor   = z_bot + floor_t;        // -19.5, top of the floor plate
 r_out     = 6;                      // plan-view corner radius
 fit       = 0.3;                    // clearance floor plate <-> walls
 
-// ------------------------------------------------------------------ hat stack
+// ------------------------------------------------------------------ hat stack (hat coordinates)
 hat_holes   = [[-71.75, 35], [71.75, 35], [-71.75, -35], [71.75, -35]];
 glass_top   = 16.65;    // MSP4021: socket 8.5 + header 2.5 + PCB 1.6 + tape 0.5 + LCD/touch 3.55
 glass_gap   = 0.8;      // air between bezel and touch panel
 win_c       = [-13.13, 4.37];        // centre of the active area
 win         = [86, 58];              // visible opening (active area 83.52 x 55.68)
 enc_c       = [64.19, 4.37];         // EC11 shaft
-usbc_c      = [-19.5, 1.6];          // J2: Y, Z centre on the right wall
+usbc_c      = [-19.5, 1.6];          // J2 (USB-C power in): y, z centre on the hat's right edge
 a7z         = [3.25, -38.7, 68.25, -8.7];   // Cubie A7Z outline under the hat
+scr_pcb     = [-69.25, -26.5, 38.79, 35.24];  // MSP402x PCB outline, x0 y0 x1 y1 (bottom at z 11)
 
-// ------------------------------------------------------------------ laser cage
-// The original cage in its own coordinates: frame x -42.25..42.25,
-// y -45..5 (exit side +y), z 0..28.5. Large mirror pivots along x at
-// y 0, z 24.5; small mirror along y at x 0.5, z 12.
-cage_off  = [33.5, 85, -17];         // cage origin in body coordinates
-cage_pad  = 2.5;                     // cage sits 2.5 mm above the floor (gears dip below its frame)
-function C(p) = [p[0] + cage_off[0], p[1] + cage_off[1]];
+// ------------------------------------------------------------------ console
+con_tilt    = 20;                   // hat and console tilt toward you
+con_face    = 23.5;                 // console face above the hat's top copper
+con_face_in = con_face - skin;
+con_Yo      = -16.5;                // hat centre, body Y (as far back as the back wall allows)
+con_lip     = 0.8;                  // the face starts this far above the back wall
+con_far     = 41.5;                 // inside of the console's far wall, hat y (hat edge at 38.5)
+con_s = sin(con_tilt);  con_c = cos(con_tilt);
+con_yb      = (y_bo - con_Yo + con_face * con_s) / con_c;           // hat y where the face meets the back wall
+con_Zo      = z_top + con_lip - con_yb * con_s - con_face * con_c;   // hat top copper centre, body Z (~16.2)
+module to_con() translate([0, con_Yo, con_Zo]) rotate([con_tilt, 0, 0]) children();
+module from_con() rotate([-con_tilt, 0, 0]) translate([0, -con_Yo, -con_Zo]) children();
+// body Y where a hat-frame plane y = yh meets the bay top
+function con_y_at_top(yh) = let(zh = (z_top - con_Zo - yh * con_s) / con_c) con_Yo + yh * con_c - zh * con_s;
+con_hat_far = con_Yo + 38.5 * con_c + 1.6 * con_s;                    // hat's far bottom edge, body Y
+con_open_y  = max(con_y_at_top(con_far) - 2.5, con_hat_far + 1);     // far edge of the opening in the bay top (~22)
+con_screw_x = 50;                             // two M3 x 10 from inside the bay hold the console down
 
-// acrylic window, original size 84 x 42 x 2
+// ------------------------------------------------------------------ laser scanner
+// gatoino_scanner.scad, mirrored so its servos sit on the left; its base
+// plate stands on the floor, the beam leaves along +Y at Z = z_floor + sc_zB.
+sc_oy     = 85;                     // long mirror axis, body Y
+module scanner_place() translate([0, sc_oy, z_floor]) mirror([1, 0, 0]) children();
+function scp(p) = [-p[0], sc_oy + p[1]];
+beam_z    = z_floor + sc_zB;        // 9.5
+
+// acrylic window: the original kit's 84 x 42 x 2 sheet
 acr       = [84, 42, 2];
-acr_x0    = cage_off[0] - acr[0] / 2;          // -8.5
-acr_y     = [y_fi - 2.3, y_fi];                // slot 2.3 deep against the front wall
-beam_win  = [0, -7, 68, 19];                   // opening in the front wall: x0 z0 x1 z1
+acr_x0    = -51;                    // shifted left to make room for the camera
+acr_y     = [y_fi - 2.3, y_fi];     // slot 2.3 deep against the front wall
+beam_win  = [-26, -4, 26, 20];      // opening in the front wall: x0 z0 x1 z1
 
-// ------------------------------------------------------------------ camera
-cam_lens  = [-30, 0.5];             // X, Z of the lens centre
-cam_board = 32;                     // common 32 x 32 mm USB camera module (38 x 38 boards fit too)
-cam_holes = [28];                   // M2 hole squares; 28 mm suits 32 x 32 boards and most 38 x 38 boards
-cam_holder= 17;                     // square hole for the M12 lens holder
-cam_lens_d= 15;                     // hole for the M12 lens barrel
-camb_x    = [-50, -10];             // bracket plate width
-camb_y    = [92.8, 95.3];           // bracket plate position (2.5 thick)
-camb_z    = [z_floor, 18];
+// ------------------------------------------------------------------ camera: Radxa Camera 4K
+// 32 x 32 mm board, M12 lens holder in the middle, 31-pin FPC to the A7Z.
+// The board slides down into a cradle on the floor; no screws, so the hole
+// pattern doesn't matter.
+cam_c     = [57, 2];                // lens centre X, Z
+cam_board = 32;
+cam_bt    = 1.6;
+cam_by    = 80;                     // front face of the board (Y); lens front lands near the front wall
+cam_hole  = 17;                     // lens opening, flares 45 degrees outward
 
 // ------------------------------------------------------------------ tilt
 hinge_y   = y_fo + 5;               // hinge axis, just in front of the bottom front edge
@@ -105,6 +131,7 @@ module teardrop_x(d, l, up = 1) {
     }
 }
 module screw_pilot(h) cylinder(d = 2.6, h = h);   // M3 self-tapping into plastic
+module plan(x0, y0, x1, y1, r, z0, h) translate([0, 0, z0]) linear_extrude(h) rrect(x0, y0, x1, y1, r);
 
 // ==================================================================== SHELL
 module shell_outer() {
@@ -113,63 +140,43 @@ module shell_outer() {
         translate([0, 0, z_top - 1.2]) linear_extrude(1.2) rrect(-out_x + 1.2, y_bo + 1.2, out_x - 1.2, y_fo - 1.2, r_out - 1.2);
     }
 }
-module shell_cavity() translate([0, 0, z_bot - 1]) linear_extrude(z_top_in - z_bot + 1) rrect(-in_x, y_bi, in_x, y_fi, r_out - wall);
+module shell_cavity() plan(-in_x, y_bi, in_x, y_fi, r_out - wall, z_bot - 1, z_top_in - z_bot + 1);
+// the console sits over this opening
+module con_opening() plan(-in_x, y_bi, in_x, con_open_y, r_out - wall, z_top_in - 1, skin + 2);
 
-rim_w = 2.5;
-rim_z = glass_top + glass_gap;      // 17.45
-module screen_rim() {
-    translate([win_c[0], win_c[1], rim_z]) linear_extrude(z_top_in - rim_z + eps)
-        rrect(-win[0] / 2 - rim_w, -win[1] / 2 - rim_w, win[0] / 2 + rim_w, win[1] / 2 + rim_w, 3);
+// The hat's two near holes screw into these columns, the two far holes into
+// the console. Each column runs square to the hat up to the rim and leans on
+// the side wall, so it prints with the shell upside down.
+module hat_columns() for (p = hat_holes) if (p[1] < 0) intersection() {
+    hull() to_con() {
+        translate([p[0], p[1], 0]) cylinder(d = 6.5, h = 40);
+        translate([p[0] > 0 ? in_x - 0.1 : -in_x, p[1] - 3.25, 0]) cube([0.1, 6.5, 40]);
+    }
+    box([-in_x - 1, y_bi - 1, z_floor], [in_x + 1, y_fi, z_top]);
 }
-module screen_window() {
-    land = 0.8;
-    d = z_top - rim_z - land;       // depth of the 45 degree chamfer
-    translate([win_c[0], win_c[1], 0]) {
-        translate([0, 0, rim_z - 1]) linear_extrude(land + 1 + eps) rrect(-win[0] / 2, -win[1] / 2, win[0] / 2, win[1] / 2, 1.5);
-        hull() {
-            translate([0, 0, rim_z + land]) linear_extrude(eps) rrect(-win[0] / 2, -win[1] / 2, win[0] / 2, win[1] / 2, 1.5);
-            translate([0, 0, z_top + 0.5]) linear_extrude(eps)
-                rrect(-win[0] / 2 - d - 0.5, -win[1] / 2 - d - 0.5, win[0] / 2 + d + 0.5, win[1] / 2 + d + 0.5, 1.5 + d);
-        }
+module hat_column_holes() for (p = hat_holes) if (p[1] < 0) to_con() translate([p[0], p[1], -1]) screw_pilot(11);
+
+// shell <-> floor screws. The back pair are short posts on the back wall,
+// below the hat's near edge, with a 45 degree top so they print upside down.
+floor_screws = [[-72.75, y_fi - 3.5], [72.75, 70], [-40, y_bi + 2.5], [40, y_bi + 2.5]];
+module floor_columns() for (p = floor_screws) {
+    if (p[1] > 0) translate([p[0], p[1], z_floor]) cylinder(d = 6.5, h = z_top_in - z_floor + eps);
+    else hull() {
+        translate([p[0], p[1], z_floor]) cylinder(d = 6.5, h = -z_floor);
+        box([p[0] - 3.25, y_bi - 1, z_floor], [p[0] + 3.25, y_bi, p[1] + 3.25 - y_bi]);
     }
 }
-
-knob_d    = 20;
-well_d    = knob_d + 2;
-well_z0   = 12;
-module knob_well_body() translate([enc_c[0], enc_c[1], well_z0]) cylinder(d = well_d + 3.2, h = z_top_in - well_z0 + eps);
-module knob_well_cut() {
-    translate([enc_c[0], enc_c[1], well_z0 - 1]) cylinder(d = well_d, h = 40);
-    translate([enc_c[0], enc_c[1], z_top - 0.8]) cylinder(d1 = well_d, d2 = well_d + 2, h = 0.8 + eps);
-}
-
-scr_pcb = [-69.25, -26.5, 38.79, 35.24];     // MSP402x PCB outline, X0 Y0 X1 Y1 (bottom at Z 11)
-module hat_bosses() difference() {
-    for (p = hat_holes) translate([p[0], p[1], 0]) cylinder(d = 6.5, h = z_top_in + eps);
-    box([scr_pcb[0] - 0.6, scr_pcb[1] - 0.6, 10], [scr_pcb[2] + 0.6, scr_pcb[3] + 0.6, rim_z]);
-}
-module hat_boss_holes() for (p = hat_holes) translate([p[0], p[1], -1]) screw_pilot(10);
-
-// pads that press the cage's two end blocks (tops at cage z 28.5) onto the floor pads
-cage_block_top = cage_off[2] + 28.5;          // 11.5
-module cage_clamps() for (sx = [-37.25, 37.25]) {
-    p = C([sx, 0]);
-    translate([p[0] - 3.5, p[1] - 3.5, cage_block_top + 0.2]) cube([7, 7, z_top_in - cage_block_top - 0.2 + eps]);
-}
-
-// shell <-> floor screws
-floor_screws = [[-72.75, y_fi - 3.5], [72.75, y_fi - 5.8], [-72.75, y_bi + 3.5], [72.75, y_bi + 3.5]];
-module floor_columns() for (p = floor_screws) translate([p[0], p[1], z_floor]) cylinder(d = 6.5, h = z_top_in - z_floor + eps);
 module floor_column_holes() for (p = floor_screws) translate([p[0], p[1], z_floor - 1]) screw_pilot(14);
 
 // acrylic window rails: the window slides in from below and stands on the floor
 module acrylic_rails() {
     x0 = acr_x0 - 0.3; x1 = acr_x0 + acr[0] + 0.3;
-    // left: side stop + lip behind the window
-    box([x0 - 2.5, acr_y[0] - 2.5, z_floor], [x0, y_fi + eps, z_top_in + eps]);
-    box([x0 - 2.5, acr_y[0] - 2.5, z_floor], [x0 + 1.5, acr_y[0], z_top_in + eps]);
-    // right: wall is the side stop, lip behind
-    box([x1 - 1.5, acr_y[0] - 2.5, z_floor], [in_x + eps, acr_y[0], z_top_in + eps]);
+    for (s = [0, 1]) {
+        xs = s == 0 ? [x0 - 2.5, x0] : [x1, x1 + 2.5];             // side stop
+        xl = s == 0 ? [x0 - 2.5, x0 + 1.5] : [x1 - 1.5, x1 + 2.5];  // lip behind the window
+        box([xs[0], acr_y[0] - 2.5, z_floor], [xs[1], y_fi + eps, z_top_in + eps]);
+        box([xl[0], acr_y[0] - 2.5, z_floor], [xl[1], acr_y[0], z_top_in + eps]);
+    }
 }
 module acrylic_slot() {
     // groove in the top skin for the window's top edge (window is 42 tall: -19.5 .. 22.5)
@@ -180,19 +187,17 @@ module beam_window() {
         rrect(beam_win[0], -beam_win[3], beam_win[2], -beam_win[1], 3);     // 2D y becomes -Z
 }
 
-module camera_rails() {
-    for (x = [camb_x[0] - 0.3 - 2.5, camb_x[1] + 0.3])
-        box([x, camb_y[0] - 1.8, z_floor], [x + 2.5, camb_y[1] + 1.8, z_top_in + eps]);
-    // lips that hold the plate's edges
-    for (x = [[camb_x[0] - 2.8, camb_x[0] + 1.5], [camb_x[1] - 1.5, camb_x[1] + 2.8]]) {
-        box([x[0], camb_y[0] - 1.8, z_floor], [x[1], camb_y[0] - 0.3, z_top_in + eps]);
-        box([x[0], camb_y[1] + 0.3, z_floor], [x[1], camb_y[1] + 1.8, z_top_in + eps]);
-    }
-}
-module camera_hole() {
-    translate([cam_lens[0], y_fi - 1, cam_lens[1]]) rotate([-90, 0, 0]) cylinder(d = cam_lens_d, h = wall + 2);
-    // flare outside so a wide lens doesn't see the wall
-    translate([cam_lens[0], y_fo - 1.2, cam_lens[1]]) rotate([-90, 0, 0]) cylinder(d1 = cam_lens_d, d2 = cam_lens_d + 2.4, h = 1.2 + eps);
+// camera: lens opening, and a rib under the bay top that keeps the board down in its cradle
+module camera_hole() translate([cam_c[0], y_fi - eps, cam_c[1]]) rotate([-90, 0, 0])
+    cylinder(d1 = cam_hole, d2 = cam_hole + 2 * wall + 2 * eps, h = wall + 2 * eps);
+module camera_stop() box([cam_c[0] - 12, cam_by - cam_bt, cam_c[1] + cam_board / 2 + 0.4], [cam_c[0] + 12, cam_by, z_top_in + eps]);
+
+// console screws: square to the hat, through the bay top into the console's far wall
+module con_screw_axis(d, h0, h1) for (s = [-1, 1])
+    to_con() translate([s * con_screw_x, con_far + 0.7, h0]) cylinder(d = d, h = h1 - h0);
+module con_screw_holes() intersection() {
+    con_screw_axis(3.4, -40, 0);
+    box([-out_x, -100, z_floor], [out_x, 200, z_top + eps]);
 }
 
 // thumbwheel: trapped between this column (above) and a ring on the floor (below)
@@ -215,12 +220,12 @@ module body_lugs() for (s = [-1, 1]) {
 }
 module body_lug_holes() for (s = [-1, 1]) translate([s * (hinge_x + lug_t / 2), hinge_y, hinge_z]) teardrop_x(2.6, lug_t + 2, -1);
 
+// USB-C power into J2 on the hat's right edge, through the right wall
 usbc_w = [13.5, 8];
-module usbc_cut() translate([in_x - 1, usbc_c[0] - usbc_w[0] / 2, usbc_c[1] - usbc_w[1] / 2])
-    rotate([90, 0, 90]) linear_extrude(wall + 2) rrect(0, 0, usbc_w[0], usbc_w[1], 2);
+module usbc_cut() to_con() translate([in_x - 3, usbc_c[0] - usbc_w[0] / 2, usbc_c[1] - usbc_w[1] / 2])
+    rotate([90, 0, 90]) linear_extrude(wall + 6) rrect(0, 0, usbc_w[0], usbc_w[1], 2);
 
-module back_vents() for (x = [-52.5:7:52.5]) translate([x - 1.5, y_bo - 1, -13]) cube([3, wall + 2, 22]);
-module top_vents() for (x = [-60:6:60]) translate([x - 1.25, -57.5, z_top_in - 1]) linear_extrude(skin + 2) rrect(0, 0, 2.5, 15, 1.2);
+module back_vents() for (x = [-31.5:7:31.5]) translate([x - 1.5, y_bo - 1, -13]) cube([3, wall + 2, 22]);
 
 module logo() translate([-44, 72, z_top - 0.6]) linear_extrude(1)
     text("GATOINO", size = 7.5, font = "Liberation Sans:style=Bold", halign = "center", valign = "center", spacing = 1.25);
@@ -228,76 +233,135 @@ module logo() translate([-44, 72, z_top - 0.6]) linear_extrude(1)
 module shell() {
     difference() {
         union() {
-            difference() { shell_outer(); shell_cavity(); }
-            screen_rim();
-            knob_well_body();
-            hat_bosses();
-            cage_clamps();
+            difference() { shell_outer(); shell_cavity(); con_opening(); }
+            hat_columns();
             floor_columns();
             acrylic_rails();
-            camera_rails();
+            camera_stop();
             wheel_column();
             body_lugs();
         }
-        screen_window();
-        knob_well_cut();
-        hat_boss_holes();
+        hat_column_holes();
         floor_column_holes();
         acrylic_slot();
         beam_window();
         camera_hole();
+        con_screw_holes();
         wheel_slot();
         wheel_column_hole();
         body_lug_holes();
         usbc_cut();
         back_vents();
-        top_vents();
         logo();
     }
 }
 
+// ==================================================================== CONSOLE
+// A tilted box over the hat: the face frames the screen and the knob, the far
+// wall stands square to the face, the sides continue the shell's side walls.
+// Everything here is in hat coordinates inside to_con().
+rim_z = glass_top + glass_gap;      // 17.45: stop just above the touch panel
+rim_w = con_face_in - rim_z + 0.7;  // wide enough that the window chamfer leaves it joined to the face
+module screen_rim() {
+    translate([win_c[0], win_c[1], rim_z]) linear_extrude(con_face_in - rim_z + eps)
+        rrect(-win[0] / 2 - rim_w, -win[1] / 2 - rim_w, win[0] / 2 + rim_w, win[1] / 2 + rim_w, 3);
+}
+module screen_window() {
+    land = 0.8;
+    d = con_face - rim_z - land;    // depth of the 45 degree chamfer
+    translate([win_c[0], win_c[1], 0]) {
+        translate([0, 0, rim_z - 1]) linear_extrude(land + 1 + eps) rrect(-win[0] / 2, -win[1] / 2, win[0] / 2, win[1] / 2, 1.5);
+        hull() {
+            translate([0, 0, rim_z + land]) linear_extrude(eps) rrect(-win[0] / 2, -win[1] / 2, win[0] / 2, win[1] / 2, 1.5);
+            translate([0, 0, con_face + 0.5]) linear_extrude(eps)
+                rrect(-win[0] / 2 - d - 0.5, -win[1] / 2 - d - 0.5, win[0] / 2 + d + 0.5, win[1] / 2 + d + 0.5, 1.5 + d);
+        }
+    }
+}
+
+knob_d    = 20;
+well_d    = knob_d + 2;
+well_z0   = 12;
+module knob_well_body() translate([enc_c[0], enc_c[1], well_z0]) cylinder(d = well_d + 3.2, h = con_face_in - well_z0 + eps);
+module knob_well_cut() {
+    translate([enc_c[0], enc_c[1], well_z0 - 1]) cylinder(d = well_d, h = 40);
+    translate([enc_c[0], enc_c[1], con_face - 0.8]) cylinder(d1 = well_d, d2 = well_d + 2, h = 0.8 + eps);
+}
+
+// bosses for the hat's two far holes; clear of the screen PCB's corner
+module far_hat_bosses() difference() {
+    for (p = hat_holes) if (p[1] > 0) translate([p[0], p[1], 0]) cylinder(d = 6.5, h = con_face_in + eps);
+    translate([scr_pcb[0] - 0.6, scr_pcb[1] - 0.6, 10]) cube([scr_pcb[2] - scr_pcb[0] + 1.2, scr_pcb[3] - scr_pcb[1] + 1.2, rim_z - 10]);
+}
+module far_hat_boss_holes() for (p = hat_holes) if (p[1] > 0) translate([p[0], p[1], -1]) screw_pilot(10);
+
+// outer shape in hat coordinates: open below, 3 mm chamfer on the top far edge
+module con_outer_h() hull() {
+    translate([-out_x, -150, -120]) cube([2 * out_x, 150 + con_far + wall, 120 + con_face - 3]);
+    translate([-out_x, -150, -120]) cube([2 * out_x, 150 + con_far + wall - 3, 120 + con_face]);
+}
+module con_inner_h() translate([-in_x, -150, -120]) cube([2 * in_x, 150 + con_far, 120 + con_face_in]);
+module con_space() intersection() {       // the console's outside: above the bay top, inside the body plan
+    to_con() con_outer_h();
+    plan(-out_x, y_bo, out_x, y_fo, r_out, z_top, 80);
+}
+module console() {
+    difference() {
+        union() {
+            difference() {
+                con_space();
+                intersection() {
+                    to_con() con_inner_h();
+                    plan(-in_x, y_bi, in_x, y_fi, r_out - wall, z_top - 1, 80);
+                }
+            }
+            // these hang down into the shell through the opening
+            intersection() {
+                to_con() { screen_rim(); knob_well_body(); far_hat_bosses(); }
+                to_con() con_outer_h();
+            }
+            intersection() { con_screw_axis(6, -40, 3); con_space(); }
+        }
+        to_con() { screen_window(); knob_well_cut(); far_hat_boss_holes(); }
+        intersection() { con_screw_axis(2.6, -40, 1.5); box([-out_x, -100, z_top - 1], [out_x, 200, 100]); }
+    }
+}
+
 // ==================================================================== FLOOR
-// cage contact pads, in cage coordinates [x0, y0, x1, y1]
-cage_pads = [[-41.5, -18, -36, 3], [-2, -1, 2, 3], [37.5, -12, 41.5, 3], [-30, -44.5, -20, -42.6], [10, -44.5, 20, -42.6], [-41.8, -40, -40.6, -24]];
-// room for the gears that reach below the cage frame (small-mirror gear, upper servo gear)
-gear_pocket = [-17, -37, 19, -2];
-module cage_locators() {
-    h = 4;
-    p = cage_off; z0 = z_floor; z1 = z_floor + cage_pad + h;
-    // left side
-    box([p[0] - 42.25 - 0.4 - 2, p[1] - 42, z0], [p[0] - 42.25 - 0.4, p[1] + 3, z1]);
-    // back, under the left part of the frame
-    box([p[0] - 40, p[1] - 45 - 0.4 - 2, z0], [p[0] + 15, p[1] - 45 - 0.4, z1]);
-}
-module cage_pads_3d() for (q = cage_pads) {
-    a = C([q[0], q[1]]); b = C([q[2], q[3]]);
-    box([a[0], a[1], z_floor - eps], [b[0], b[1], z_floor + cage_pad]);
-}
-module floor_vents() {
-    for (x = [8:6:62]) translate([x - 1.25, -35, z_bot - 1]) linear_extrude(floor_t + 2) rrect(0, 0, 2.5, 24, 1.2);
-    for (x = [-60:6:60]) translate([x - 1.25, -57.5, z_bot - 1]) linear_extrude(floor_t + 2) rrect(0, 0, 2.5, 15, 1.2);
-}
+module floor_vents() for (x = [8:6:62]) translate([x - 1.25, -46, z_bot - 1]) linear_extrude(floor_t + 2) rrect(0, 0, 2.5, 24, 1.2);
 module tie_anchor(x, y) translate([x, y, z_floor]) difference() {
     translate([-4, -3, 0]) cube([8, 6, 5]);
     translate([-5, -1.5, 1.2]) cube([10, 3, 2]);
 }
+// camera cradle: two uprights with grooves that the board's side edges slide down into
+module camera_cradle() {
+    bx = [cam_c[0] - cam_board / 2, cam_c[0] + cam_board / 2];
+    zb = cam_c[1] - cam_board / 2;
+    for (s = [0, 1]) {
+        x0 = s == 0 ? bx[0] - 2.5 : bx[1] - 1.5;
+        difference() {
+            box([x0, cam_by - cam_bt - 2.2, z_floor - eps], [x0 + 4, cam_by + 2.2, z_top_in - 0.4]);
+            box([s == 0 ? bx[0] - 0.3 : bx[1] - 1.5 - eps, cam_by - cam_bt - 0.2, zb],
+                [s == 0 ? bx[0] + 1.5 + eps : bx[1] + 0.3, cam_by + 0.2, z_top]);
+        }
+    }
+}
+module countersunk_m3(p) translate([p[0], p[1], z_bot - 1]) {
+    cylinder(d = 3.4, h = 10);
+    cylinder(d1 = 7.5, d2 = 3.4, h = 1 + 2.05);
+}
 module floor_plate() {
     difference() {
         union() {
-            translate([0, 0, z_bot]) linear_extrude(floor_t) rrect(-in_x + fit, y_bi + fit, in_x - fit, y_fi - fit, r_out - wall - fit);
-            cage_pads_3d();
-            cage_locators();
+            plan(-in_x + fit, y_bi + fit, in_x - fit, y_fi - fit, r_out - wall - fit, z_bot, floor_t);
             // ring the thumbwheel sits on
             translate([wheel_c[0], wheel_c[1], z_floor - eps]) cylinder(d = 16, h = 0.3 + eps);
-            tie_anchor(-40, 20); tie_anchor(-40, -20); tie_anchor(-20, 50);
+            tie_anchor(-40, 20); tie_anchor(-40, -20); tie_anchor(50, 50);
+            camera_cradle();
         }
-        let(a = C([gear_pocket[0], gear_pocket[1]]), b = C([gear_pocket[2], gear_pocket[3]]))
-            box([a[0], a[1], z_bot + 1], [b[0], b[1], z_floor + eps]);
         translate([wheel_c[0], wheel_c[1], z_bot - 1]) cylinder(d = 7, h = 10);
-        for (p = floor_screws) translate([p[0], p[1], z_bot - 1]) {
-            cylinder(d = 3.4, h = 10);
-            cylinder(d1 = 7.5, d2 = 3.4, h = 1 + 2.05);
-        }
+        for (p = floor_screws) countersunk_m3(p);
+        for (p = sc_holes) countersunk_m3(scp(p));      // scanner, M3 x 8 countersunk
         floor_vents();
     }
 }
@@ -362,7 +426,6 @@ module base() {
         // room for the body lugs to turn
         for (s = [-1, 1]) translate([s * (hinge_x + lug_t / 2), hinge_y, hinge_z]) rotate([0, 90, 0])
             cylinder(r = 7, h = lug_t + 0.8, center = true);
-        // M4 stud: 4 mm of plastic, nut pocket from the top
         // M4 stud through a 3 mm plate; round pocket above for a hex or knurled thumb nut
         for (p = cup_pos) translate([p[0], p[1], z_base - 1]) {
             cylinder(d = 4.5, h = base_t + 2);
@@ -372,8 +435,8 @@ module base() {
 }
 
 // ==================================================================== SMALL PARTS
-// EC11 knob: sits in the well, bottom 14 mm above the hat, top 6 mm proud of the face
-knob_z0 = 14; knob_h = z_top + 6 - knob_z0;      // 15.5
+// EC11 knob (hat coordinates): sits in the well, bottom 14 mm above the hat, top 6 mm proud of the face
+knob_z0 = 14; knob_h = con_face + 6 - knob_z0;   // 15.5
 enc_tip = 20;                                    // shaft tip above the hat (EC11, 20 mm shaft)
 module knob(shaft = "D") {
     bore_h = enc_tip + 0.3 - knob_z0;
@@ -383,7 +446,7 @@ module knob(shaft = "D") {
             translate([0, 0, knob_h - 1]) cylinder(d1 = knob_d, d2 = knob_d - 2, h = 1);
         }
         // grip flutes on the part above the face
-        for (a = [0:360 / 24:359]) rotate(a) translate([knob_d / 2 + 0.6, 0, z_top - knob_z0 - 1]) cylinder(d = 2.2, h = 20, $fn = 16);
+        for (a = [0:360 / 24:359]) rotate(a) translate([knob_d / 2 + 0.6, 0, con_face - knob_z0 - 1]) cylinder(d = 2.2, h = 20, $fn = 16);
         // nut / bushing clearance
         translate([0, 0, -eps]) cylinder(d = 12, h = 1.5);
         // shaft
@@ -410,62 +473,34 @@ module tilt_wheel() {
     }
 }
 
-// camera bracket: a 32 x 32 USB camera screws on from behind, slides into the rails
-module camera_bracket() {
-    w = camb_x[1] - camb_x[0]; h = camb_z[1] - camb_z[0]; t = camb_y[1] - camb_y[0];
-    lx = cam_lens[0] - camb_x[0]; lz = cam_lens[1] - camb_z[0];
-    difference() {
-        union() {
-            cube([w, h, t]);
-            for (c = cam_holes, dx = [-1, 1], dz = [-1, 1]) translate([lx + dx * c / 2, lz + dz * c / 2, t - eps]) cylinder(d = 5, h = 2);
-        }
-        translate([lx - cam_holder / 2, lz - cam_holder / 2, -1]) cube([cam_holder, cam_holder, t + 2]);
-        for (c = cam_holes, dx = [-1, 1], dz = [-1, 1]) translate([lx + dx * c / 2, lz + dz * c / 2, -1]) cylinder(d = 1.8, h = t + 4);
-        // cable notch at the top
-        translate([w / 2 - 6, h - 4, -1]) cube([12, 5, t + 2]);
-    }
-}
-
 // ==================================================================== PREVIEW MOCKS
-module mock_hat() {
+module mock_hat() {     // hat coordinates
     color("darkgreen") translate([-75.25, -38.5, -1.6]) cube([150.5, 77, 1.6]);
-    color("red") translate([-69.25, -26.5, 11]) cube([108.04, 61.74, 1.6]);
+    color("red") translate([scr_pcb[0], scr_pcb[1], 11]) cube([scr_pcb[2] - scr_pcb[0], scr_pcb[3] - scr_pcb[1], 1.6]);
     color("black") translate([-59.85, win_c[1] - 30.24, 12.6]) cube([93.87, 60.48, glass_top - 12.6]);
     color("dodgerblue") translate([win_c[0] - 41.76, win_c[1] - 27.84, glass_top]) cube([83.52, 55.68, 0.05]);
     color("royalblue") translate([a7z[0], a7z[1], -14.2]) cube([65, 30, 1.6]);
+    color("dimgray") translate([a7z[0] + 3, a7z[1], -12.6]) cube([51, 5, 12.6]);     // 2x20 header and socket
     color("silver") translate([enc_c[0], enc_c[1], 0]) { translate([-6, -6.7, 0]) cube([12, 13.4, 6.5]); cylinder(d = 7, h = 12); cylinder(d = 6, h = enc_tip); }
     color("dimgray") for (x = [-64.45, -54.65]) translate([x, -36.3, 2.5]) cube([7.6, 4.5, 15]);
-}
-module mock_cage() {
-    // a simple stand-in for the original laser cage (not the original model)
-    p = cage_off;
-    color("gray", 0.85) {
-        translate([p[0] - 42.25, p[1] - 5, p[2]]) cube([84.5, 10, 2]);
-        translate([p[0] - 42.25, p[1] - 45, p[2]]) cube([2, 50, 2]);
-        translate([p[0] - 42.25, p[1] - 45, p[2]]) cube([64, 3, 5]);
-        for (sx = [-37.25, 37.25]) translate([p[0] + sx - 5, p[1] - 5, p[2]]) cube([10, 10, 28.5]);
-        translate([p[0] - 4, p[1] - 32, p[2]]) cube([8, 20, 20]);
-    }
-    color("silver") translate([p[0] - 25, p[1] - 1, p[2] + 19]) rotate([45, 0, 0]) cube([50, 10, 0.8]);
-    color("silver") translate([p[0] - 4.5, p[1] - 6, p[2] + 7]) rotate([0, -45, 0]) cube([10, 10, 0.8]);
-    color("royalblue") { translate([p[0] - 34.4, p[1] - 44, p[2]]) cube([22.8, 16, 12.4]); translate([p[0] + 22, p[1] - 41, p[2]]) cube([16, 22.8, 12.4]); }
-    color("lightgray") translate([p[0] + 9, p[1] - 24.1, p[2] + 6.2]) rotate([0, 90, 0]) cylinder(d = 20.7, h = 4);
-    color("lightgray") translate([p[0] + 0.5, p[1] - 9, p[2] + 12]) rotate([90, 0, 0]) cylinder(d = 29.9, h = 4);
+    color("silver") translate([75.25 - 7.5, usbc_c[0] - 4.5, 0]) cube([7.5, 9, 3.2]);   // J2
 }
 module mock_acrylic() color("lightcyan", 0.35) translate([acr_x0, acr_y[0] + 0.15, z_floor]) cube([acr[0], acr[2], acr[1]]);
-module mock_camera() color("teal") translate([cam_lens[0], camb_y[0] - 2 - 1.6, cam_lens[1]]) {
-    translate([-cam_board / 2, 0, -cam_board / 2]) cube([cam_board, 1.6, cam_board]);
-    rotate([-90, 0, 0]) translate([0, 0, 1.6]) { translate([-7, -7, 0]) cube([14, 14, 6]); cylinder(d = 14, h = 9); }
+module mock_camera() color("teal") translate([cam_c[0], cam_by, cam_c[1]]) {
+    translate([-cam_board / 2, -cam_bt, -cam_board / 2]) cube([cam_board, cam_bt, cam_board]);
+    rotate([-90, 0, 0]) { translate([-7, -7, 0]) cube([14, 14, 9]); cylinder(d = 14, h = 19); }   // M12 holder and lens
+    translate([-10, -cam_bt - 3, -cam_board / 2]) cube([20, 3, 5]);                         // FPC connector
 }
 
 module body_assembly(cut = false) {
     if (cut) difference() { shell(); translate([-100, -100, 18.5]) cube([200, 250, 20]); }
-    else shell();
+    else { shell(); color("dimgray") console(); }
     color("gainsboro") floor_plate();
-    mock_hat(); mock_cage(); mock_acrylic(); mock_camera();
+    to_con() mock_hat();
+    scanner_place() sc_assembly();
+    mock_acrylic(); mock_camera();
     color("orange") translate([wheel_c[0], wheel_c[1], wheel_z[0]]) tilt_wheel();
-    color("orange") translate([enc_c[0], enc_c[1], knob_z0]) knob("D");
-    color("orange") translate([camb_x[0], camb_y[1], camb_z[0]]) rotate([90, 0, 0]) camera_bracket();
+    if (!cut) color("orange") to_con() translate([enc_c[0], enc_c[1], knob_z0]) knob("D");
 }
 module assembly(cut = false) {
     color("slategray") base();
@@ -479,29 +514,44 @@ module assembly(cut = false) {
 
 // ==================================================================== PRINT ORIENTATION
 module print_shell() translate([0, 0, z_top]) mirror([0, 0, 1]) shell();      // top face on the bed
+module print_console() translate([0, 0, con_face]) mirror([0, 0, 1]) from_con() console();   // face on the bed
 module print_floor() translate([0, 0, -z_bot]) floor_plate();
 module print_base() translate([0, 0, -z_base]) base();
 module print_knob(s) translate([0, 0, knob_h]) mirror([0, 0, 1]) knob(s);       // top face on the bed
+// scanner parts, mirrored as they sit in the case
+module print_scanner_frame() mirror([1, 0, 0]) sc_frame();
+module print_rotor_a() translate([0, 0, 5.5 + sc_gt - eps]) rotate([90, 0, 0]) mirror([1, 0, 0]) sc_rotor_a();   // gear down, axle vertical
+module print_rotor_b() translate([0, 0, 30.2]) rotate([0, -90, 0]) mirror([1, 0, 0]) sc_rotor_b(); // stands on its gear end
 
 if (part == "shell") print_shell();
+else if (part == "console") print_console();
 else if (part == "floor") print_floor();
 else if (part == "base") print_base();
 else if (part == "knob_d") print_knob("D");
 else if (part == "knob_knurled") print_knob("K");
 else if (part == "tilt_wheel") tilt_wheel();
-else if (part == "camera_bracket") camera_bracket();
+else if (part == "scanner_frame") print_scanner_frame();
+else if (part == "rotor_a") print_rotor_a();
+else if (part == "rotor_b") print_rotor_b();
+else if (part == "servo_gear") sc_servo_gear();
+else if (part == "scanner") sc_assembly();
 else if (part == "body") body_assembly();
 else if (part == "assembly") assembly();
 else if (part == "cutaway") assembly(cut = true);
+else if (part == "section") intersection() { body_assembly(); translate([20, -200, -100]) cube([300, 400, 300]); }   // cut at X = 20
 else if (part == "parts") {
     // every printed part, laid out in its print orientation
     color("steelblue") translate([-85, 0, 0]) print_shell();
-    color("gainsboro") translate([85, 0, 0]) print_floor();
-    color("slategray") translate([255, 0, 0]) print_base();
+    color("dimgray") translate([85, 20, 0]) print_console();
+    color("gainsboro") translate([255, 0, 0]) print_floor();
+    color("slategray") translate([425, 0, 0]) print_base();
     color("orange") {
-        translate([-150, -110, 0]) print_knob("D");
-        translate([-120, -110, 0]) print_knob("K");
-        translate([-80, -110, 0]) tilt_wheel();
-        translate([-50, -130, 0]) camera_bracket();
+        translate([-150, -125, 0]) print_knob("D");
+        translate([-120, -125, 0]) print_knob("K");
+        translate([-80, -125, 0]) tilt_wheel();
+        translate([-10, -135, 0]) print_scanner_frame();
+        translate([70, -125, 0]) print_rotor_a();
+        translate([100, -125, 0]) print_rotor_b();
+        for (i = [0, 1]) translate([130 + i * 18, -125, 0]) sc_servo_gear();
     }
 }
