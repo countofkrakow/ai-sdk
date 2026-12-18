@@ -1,0 +1,12 @@
+[Unit]
+Description=Gatoino reset button (hat v5 SW1: press to reboot, hold 4 s to power off)
+After=local-fs.target
+
+[Service]
+Type=simple
+ExecStart=/usr/bin/python3 /usr/local/bin/gatoino-reset-button.py --chip /dev/gpiochip0 --line 38
+Restart=on-failure
+RestartSec=5
+
+[Install]
+WantedBy=multi-user.target

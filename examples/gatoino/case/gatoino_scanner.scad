@@ -2,32 +2,35 @@
 // ---------------------------------------------------------------------------
 // Library file: gatoino_case.scad includes it and exports its parts.
 //
-// It takes the same bought parts as the original Gatoino gimbal: a bare 6 mm
-// 5 V laser diode, a 10 x 10 mm and a 50 x 10 mm mirror, two 9 g servos, one
-// M3 x 25 and two M3 x 10 screws, plus one more M3 x 10 for the diode clamp and
-// four M3 x 8 countersunk screws that hold it to the case floor.
+// It takes the original Gatoino gimbal's optics and servos: a bare 6 mm 5 V
+// laser diode, a 10 x 10 mm and a 50 x 10 mm mirror and two 9 g servos. Every
+// joint turns on steel:
+//   4  623ZZ bearings (3 x 10 x 4), two in each mirror rotor
+//   1  M3 x 30 screw: the small mirror's axle
+//   1  M3 threaded rod, 74 mm, and 2 M3 nuts: the long mirror's axle, which
+//      also ties its two posts together
+//   2  M3 x 6 screws: line tensioners, one on each drum
+//   1  M3 x 10 screw: diode clamp
+//   about 1 m of 0.3 mm Dyneema (braided PE fishing line, 20 to 30 lb)
 //
 // How it steers: the diode shines along X onto the small mirror, which folds
 // the beam straight up. The small mirror turns about Y, so the rising beam
 // leans left or right. The long mirror above folds it forward out of the
-// case and turns about X to aim it up or down. Each mirror is driven by its
-// servo through a 14:35 gear pair, so one servo degree moves the beam about
-// 0.8 degrees (a mirror doubles its own turn).
+// case and turns about X to aim it up or down.
 //
-// Scanner coordinates: Z = 0 is the bottom of the frame, the beam leaves along
-// +Y. Servos sit on +X here; the case uses it mirrored (servos on the left).
+// Capstan drives instead of gears: each servo carries a small capstan, and a
+// Dyneema line wrapped three times round it pulls on a drum sector on the
+// mirror rotor. The line is pre-tensioned, so there is no backlash, and the
+// drive ratio (4.65 / 10.65) is close to the old 14:35 gears, so one servo
+// degree still moves the beam about 0.9 degrees.
+//
+// Both servos lie on their sides on the base plate, screwed by their tabs to
+// low walls that are part of the plate; the plate is held to the case floor by
+// six screws.
+//
+// Scanner coordinates: Z = 0 is the bottom of the base plate, the beam leaves
+// along +Y. The case uses it mirrored (servo A on the case's left).
 // ---------------------------------------------------------------------------
-
-// ------------------------------------------------------------------ gears
-sc_m    = 0.7;                       // module
-sc_zs   = 14;                        // servo gear teeth
-sc_zr   = 35;                        // mirror gear teeth (only a sector is cut)
-sc_pa   = 20;                        // pressure angle
-sc_bl   = 0.12;                      // backlash (mm, at the pitch circle)
-sc_gt   = 4.5;                       // gear thickness
-sc_cd   = sc_m * (sc_zs + sc_zr) / 2;          // centre distance 17.15
-sc_sectA = 36;                       // half angle of the small mirror's gear sector
-sc_sectB = 22;                       // half angle of the long mirror's gear sector: 5 teeth, mirror +/-24 deg
 
 // ------------------------------------------------------------------ optics
 sc_zA   = 16;                        // small mirror centre height
@@ -37,7 +40,12 @@ sc_tmir = 1.0;                       // mirror thickness (glass); seat is this f
 sc_axA  = [sc_off / sqrt(2), 0, sc_zA - sc_off / sqrt(2)];     // small mirror axle (along Y)
 sc_axB  = [0, -sc_off / sqrt(2), sc_zB + sc_off / sqrt(2)];    // long mirror axle (along X)
 
-// ------------------------------------------------------------------ 9 g servo (SG90 / MG90S)
+// ------------------------------------------------------------------ bought parts
+brg_d   = 10;    brg_w = 4;          // 623ZZ
+brg_fit = 10.1;                      // press fit for its outer race
+brg_lip = 7;                         // lip behind the bearing: clears the inner race
+hub_d   = 13;
+// 9 g servo (SG90 / MG90S)
 sv_L    = 22.8;   sv_W = 12.2;   sv_H = 22.7;    // body: length, width, height to the top face
 sv_tab  = 15.9;                                  // bottom of the mounting tabs above the servo bottom
 sv_tabt = 2.5;    sv_tabL = 32.2;  sv_holes = 27.8;
@@ -45,139 +53,213 @@ sv_sh   = 5.9;                                   // shaft centre from the near e
 sv_spl  = 4.0;                                   // spline height above the top face
 sv_spd  = 4.7;                                   // bore for the spline (push fit)
 
-// servo A (small mirror): shaft along +Y beside the small mirror axle
-svA_sh  = [sc_axA[0] + sc_cd, sc_axA[2]];        // X, Z of the shaft
-svA_top = -10.7;                                 // Y of the servo's top face
-// servo B (long mirror): shaft along -X behind the long mirror axle
-svB_sh  = [sc_axB[1] - sc_cd, sc_axB[2]];        // Y, Z of the shaft
-svB_top = 30.7;                                  // X of the servo's top face
+// ------------------------------------------------------------------ capstan drive
+cap_r    = 4.5;                      // capstan groove radius (line centre 4.65)
+cap_fl   = 6;                        // flange radius
+cap_z0   = 0.5;                      // capstan starts this far above the servo's top face
+cap_mid  = 4;                        // groove centre above the top face = the drum's plane
+drum_R   = 11;                       // drum rim; a 0.5 mm groove puts the line at 10.65
+drum_gap = 0.8;                      // drum rim to capstan groove (small mirror)
 
 // ------------------------------------------------------------------ frame
-sc_base = 3;                                     // base plate thickness
-sc_plate = [-34, -44, 44, 9];                    // base plate outline X0 Y0 X1 Y1
-sc_holes = [[-30, 5], [42, 5], [-30, -40], [42, -40]];   // M3 from below, through the case floor
-sc_postx = 30.6;                                 // inner faces of the long mirror posts
-sc_diode = [-23, -8];                            // diode clamp X range; the diode points +X
-sc_dd   = 6.1;                                   // diode bore
+sc_base = 4;                         // base plate thickness
+sv_z    = sc_base + sv_W / 2;        // shaft height of a servo lying on its side: 10.1
 
-// ==================================================================== gears
-function sc_inv(a) = tan(a) - a * PI / 180;                     // involute function, radians
+// small mirror (A, pan): bearings at y 6..10 and -11.5..-7.5, drum in the plane y = -8.5
+dA_y    = -8.5;
+supA_f  = [10.6, 14.6];              // front support, Y
+supA_b  = [-16.1, -12.1];            // back support, Y
+// servo A lies behind the small mirror, shaft along +Y, capstan almost touching drum A
+svA_top = dA_y - cap_mid;                                          // -12.5
+svA_x   = sc_axA[0] + sqrt(pow(drum_R + cap_r + drum_gap, 2) - pow(sc_axA[2] - sv_z, 2));   // 18.4
+dA_dir  = atan2(sv_z - sc_axA[2], svA_x - sc_axA[0]);               // -12 deg: drum A faces the capstan
+dA_half = 38.4;                      // rim: tangent 13.4 + mirror travel 22 + 3
+
+// long mirror (B, tilt): bearings in both ends, drum at the -X end in the plane x = -28
+dB_x    = -28;
+postx   = [31.1, 37.1];              // posts, |X|
+// servo B lies behind the -X post, shaft along +X; the line runs up to drum B
+svB_top = dB_x - cap_mid;            // -32
+svB_y   = -19.1;                     // capstan B, Y
+dB_dir  = atan2(sv_z - sc_axB[2], svB_y - sc_axB[1]);              // in the YZ plane, from +Y toward +Z
+dB_half = 76.6;                      // rim: tangent 55.6 + mirror travel 18 + 3
+
+sc_diode = [-23, -8];                // diode clamp X range; the diode points +X
+sc_dd    = 6.1;                      // diode bore
+// six M3 x 8 countersunk screws come up through the case floor into the plate
+sc_holes = [[-50, -40], [-34, -41], [40, -36], [42, -7], [-26, 12], [26, 12]];
+
+// ==================================================================== drums and capstan
 function sc_pol(r, a) = [r * cos(a), r * sin(a)];
-// one tooth, centred on angle 0, as a list of points from root to tip to root
-function sc_tooth(m, z, pa, bl) =
-    let(rp = m * z / 2, rb = rp * cos(pa), ra = rp + m, rf = rp - 1.3 * m,
-        half = 90 / z - (bl / 2) / rp * 180 / PI,                    // half tooth angle at the pitch circle
-        r0 = max(rf, rb),
-        steps = 8,
-        flank = [for (i = [0:steps]) let(r = r0 + (ra - r0) * i / steps,
-                     a = half + (sc_inv(pa) - sc_inv(acos(min(1, rb / r)))) * 180 / PI) [r, a]])
-    concat([sc_pol(rf, -flank[0][1])],
-           [for (p = flank) sc_pol(p[0], -p[1])],
-           [for (i = [steps:-1:0]) sc_pol(flank[i][0], flank[i][1])],
-           [sc_pol(rf, flank[0][1])]);
-// gear outline; teeth only where their centre angle is within [a0, a1]
-module sc_gear2d(m, z, a0 = -180, a1 = 180, pa = sc_pa, bl = sc_bl) {
-    rf = m * z / 2 - 1.3 * m;
-    for (k = [0:z - 1]) let(a = k * 360 / z, aa = a > 180 ? a - 360 : a)
-        if (aa >= a0 - eps && aa <= a1 + eps) rotate(aa) polygon(sc_tooth(m, z, pa, bl));
-    if (a1 - a0 >= 359) circle(r = rf + 0.01, $fn = 4 * z);
-    else polygon(concat([[0, 0]], [for (a = [a0 - 180 / z:2:a1 + 180 / z]) sc_pol(rf + 0.01, a)],
-                        [sc_pol(rf + 0.01, a1 + 180 / z)]));
+module sc_sector(r, a0, a1) polygon(concat([[0, 0]], [for (i = [0:24]) sc_pol(r, a0 + (a1 - a0) * i / 24)]));
+
+// drum outline in its own plane, angles from the first axis toward the second;
+// the rim (drum_R) covers dir +/- half, the tension screw's lug runs on 8 deg past
+// the low end (s = -1) or high end (s = +1)
+module sc_drum2d(dir, half, s) {
+    circle(r = 7);
+    sc_sector(drum_R, dir - half, dir + half);
+    sc_sector(10, s > 0 ? dir : dir - half - 8, s > 0 ? dir + half + 8 : dir);
+}
+// 3D drum: extruded along +Z from 0 to w, rim narrowed to 4 and grooved in the middle
+module sc_drum(dir, half, s, w) difference() {
+    linear_extrude(w) sc_drum2d(dir, half, s);
+    for (z = [-1, w - (w - 4) / 2]) translate([0, 0, z]) difference() {
+        cylinder(r = drum_R + 1, h = (w - 4) / 2 + 1);
+        translate([0, 0, -1]) cylinder(r = 10, h = w + 2);
+    }
+    translate([0, 0, w / 2 - 1.2]) difference() {
+        cylinder(r = drum_R + 1, h = 2.4);
+        translate([0, 0, -1]) cylinder(r = drum_R - 0.5, h = 5);
+    }
+    // knot hole at the far end of the rim: the line goes through to the other face
+    let(a = dir - s * (half - 2)) translate(concat(sc_pol(9.3, a), [-1])) cylinder(d = 1.2, h = w + 2, $fn = 12);
+    // tension screw: M3 x 6, square to the lug's end face, 8.2 from the axle
+    let(a = dir + s * (half + 8)) translate(concat(sc_pol(8.2, a), [w / 2])) rotate(s > 0 ? a - 180 : a)
+        rotate([-90, 0, 0]) translate([0, 0, -1]) cylinder(d = 2.6, h = 7.5);
 }
 
-// servo gear: pushes onto the spline, the servo's own horn screw holds it
-module sc_servo_gear() {
+// preview / check only: the tension screw's head and the line wrapped under it
+module sc_drum_screw(dir, half, s, w) let(a = dir + s * (half + 8))
+    translate(concat(sc_pol(8.2, a), [w / 2])) rotate(s > 0 ? a - 180 : a) rotate([90, 0, 0]) cylinder(d = 5.6, h = 2.6);
+
+// capstan: pushes onto the servo spline, the servo's own horn screw holds it.
+// Local: on the servo shaft, Z from the servo's top face.
+module sc_capstan() {
     difference() {
-        linear_extrude(sc_gt) sc_gear2d(sc_m, sc_zs);
-        translate([0, 0, -eps]) cylinder(d = sv_spd, h = 3.5);
+        translate([0, 0, cap_z0]) {
+            cylinder(r = cap_fl, h = 1);
+            cylinder(r = cap_r, h = 7.5);
+            translate([0, 0, 5]) cylinder(r1 = cap_r, r2 = cap_fl, h = 1.5);   // 45 deg under the top flange
+            translate([0, 0, 6.5]) cylinder(r = cap_fl, h = 1);
+        }
+        translate([0, 0, -eps]) cylinder(d = sv_spd, h = sv_spl + 0.2);
         cylinder(d = 2.3, h = 20, center = true);
-        translate([0, 0, sc_gt - 1.2]) cylinder(d = 4.4, h = 2);
+        translate([0, 0, sv_spl + 1.2]) cylinder(d = 4.6, h = 10);     // horn screw head
+        // chord hole for the line, off the screw, in the middle of the groove
+        translate([-10, 3.4, cap_mid]) rotate([0, 90, 0]) cylinder(d = 1.0, h = 20, $fn = 12);
     }
 }
 
 // ==================================================================== mirror rotors
-// small mirror rotor: mirror seat, axle bore along Y, gear sector toward +X
+// small mirror rotor: mirror paddle, bearings in both ends, drum at the back
 module sc_rotor_a() {
-    n = [-1, 0, 1] / sqrt(2);                    // mirror normal at rest
     difference() {
         union() {
             // paddle behind the mirror: rotate so the paddle's local Z is the mirror normal
             translate([0, 0, sc_zA]) rotate([0, -45, 0]) translate([0, 0, -sc_tmir])
                 translate([-5.5, -5.5, -(sc_off + 2.8 - sc_tmir)]) cube([11, 11, sc_off + 2.8 - sc_tmir]);
-            // front hub and the gear sector at the back
-            translate([sc_axA[0], 5.5 - eps, sc_axA[2]]) rotate([-90, 0, 0]) cylinder(d = 6.5, h = 0.8);
-            // web disc under the paddle (so the part prints sector-down without support) and the sector
-            translate([sc_axA[0], -5.5 + eps, sc_axA[2]]) rotate([90, 0, 0]) {
-                cylinder(r = 7, h = sc_gt);
-                linear_extrude(sc_gt) sc_gear2d(sc_m, sc_zr, -sc_sectA, sc_sectA);
-            }
+            // front hub, y 5.5..10, on a 45 degree cone so it prints axle-up
+            translate([sc_axA[0], 5.5 - eps, sc_axA[2]]) rotate([-90, 0, 0]) cylinder(d = hub_d, h = 4.5 + eps);
+            translate([sc_axA[0], 1, sc_axA[2]]) rotate([-90, 0, 0]) cylinder(d1 = 4, d2 = hub_d, h = 4.5);
+            // drum, y -11.5..-5.5; rotate([90,0,0]) keeps X and turns local Y into Z
+            translate([sc_axA[0], -5.5 + eps, sc_axA[2]]) rotate([90, 0, 0]) sc_drum(dA_dir, dA_half, -1, 6);
         }
-        translate([sc_axA[0], 0, sc_axA[2]]) rotate([90, 0, 0]) cylinder(d = 3.3, h = 40, center = true);
+        translate([sc_axA[0], 0, sc_axA[2]]) rotate([90, 0, 0]) {
+            cylinder(d = 4, h = 40, center = true);
+            translate([0, 0, -10 - eps]) cylinder(d = brg_fit, h = brg_w);          // front bearing, y 6..10
+            translate([0, 0, -6 - eps]) cylinder(d = brg_lip, h = 0.5 + 2 * eps);
+            translate([0, 0, 11.5 - brg_w + eps]) cylinder(d = brg_fit, h = brg_w);  // back bearing, y -11.5..-7.5
+            translate([0, 0, 7.5 - 1]) cylinder(d = brg_lip, h = 1 + 2 * eps);
+        }
         // keep the mirror face clear
         translate([0, 0, sc_zA]) rotate([0, -45, 0]) translate([-8, -5.6, -sc_tmir]) cube([16, 11.2, 10]);
     }
 }
 
-// long mirror rotor: mirror seat, axle along X, gear sector at +X toward the servo (-Y)
+// long mirror rotor: mirror paddle, bearings in both ends, drum at the -X end
 module sc_rotor_b() {
     difference() {
         union() {
             translate([0, 0, sc_zB]) rotate([-135, 0, 0]) translate([0, 0, -sc_tmir])
                 translate([-25.5, -5.5, -(sc_off + 2.8 - sc_tmir)]) cube([51, 11, sc_off + 2.8 - sc_tmir]);
-            // end hubs
-            for (s = [-1, 1]) translate([s > 0 ? 25.5 - eps : -30.2, sc_axB[1], sc_axB[2]])
-                rotate([0, 90, 0]) cylinder(r = s > 0 ? 7 : 3.5, h = 4.7 + eps);   // +X end: web disc to print on
-            // gear sector, its teeth facing the servo gear (-Y)
-            translate([25.7, sc_axB[1], sc_axB[2]]) rotate([0, 90, 0]) rotate([0, 0, 90])
-                linear_extrude(sc_gt) rotate(180) sc_gear2d(sc_m, sc_zr, -sc_sectB, sc_sectB);
+            translate([25.5 - eps, sc_axB[1], sc_axB[2]]) rotate([0, 90, 0]) cylinder(d = hub_d, h = 5 + eps);
+            translate([21, sc_axB[1], sc_axB[2]]) rotate([0, 90, 0]) cylinder(d1 = 4, d2 = hub_d, h = 4.5);
+            // drum: rotate([0,-90,0]) sends local Z to -X and local X to Z; the mirror
+            // across the diagonal makes the 2D outline read (Y, Z)
+            translate([-25.5 + eps, sc_axB[1], sc_axB[2]]) rotate([0, -90, 0]) mirror([1, -1, 0])
+                sc_drum(dB_dir, dB_half, 1, 5);
         }
-        translate([0, sc_axB[1], sc_axB[2]]) rotate([0, 90, 0]) cylinder(d = 3.3, h = 80, center = true);
+        translate([0, sc_axB[1], sc_axB[2]]) rotate([0, 90, 0]) {
+            cylinder(d = 4, h = 80, center = true);
+            for (s = [-1, 1]) {
+                translate([0, 0, s > 0 ? 30.5 - brg_w + eps : -30.5 - eps]) cylinder(d = brg_fit, h = brg_w);
+                translate([0, 0, s > 0 ? 25.5 - eps : -26.5 - eps]) cylinder(d = brg_lip, h = 1 + 2 * eps);
+            }
+        }
         translate([0, 0, sc_zB]) rotate([-135, 0, 0]) translate([-25.6, -8, -sc_tmir]) cube([51.2, 16, 10]);
     }
 }
 
 // ==================================================================== frame
-module sc_servo_cut(L, W) square([L + 0.6, W + 0.6], center = true);
+// servo local frame: shaft on the origin along +Z, top face at Z = 0, body
+// toward -Z, length along X (shaft 5.9 from the -X end), width along Y.
+// Both servos are placed so that local +Y points down into the base plate.
+module sv_place_a() translate([svA_x, svA_top, sv_z]) rotate([-90, 0, 0]) children();
+module sv_place_b() translate([svB_top, svB_y, sv_z]) multmatrix([[0, 0, 1, 0], [-1, 0, 0, 0], [0, -1, 0, 0], [0, 0, 0, 1]]) children();
+sv_tz  = sv_tab - sv_H;              // -6.8: underside of the tabs
+sv_tx  = [-sv_sh - (sv_tabL - sv_L) / 2, -sv_sh + sv_L + (sv_tabL - sv_L) / 2];   // tab ends
+sv_hx  = [-sv_sh + sv_L / 2 - sv_holes / 2, -sv_sh + sv_L / 2 + sv_holes / 2];    // tab screws
+// the wall the tabs screw to: 4 mm thick, from the plate's underside to 3 mm
+// above the servo; open at the top so the servo drops in
+module sv_wall() difference() {
+    translate([sv_tx[0] - 2.5, -sv_W / 2 - 3, sv_tz - 4]) cube([sv_tx[1] - sv_tx[0] + 5, sv_W + 3 + sc_base, 4]);
+    translate([-sv_sh - 0.3, -sv_W / 2 - 4, sv_tz - 5]) cube([sv_L + 0.6, sv_W + 4.3, 6]);
+}
+module sv_wall_cut() for (x = sv_hx) translate([x, 0, sv_tz - 5]) cylinder(d = 1.8, h = 6);   // M2 self-tappers
+
+// A-frame post for the long mirror; s = +1 or -1 for the side
+module sc_post(s, y0, y1) {
+    x0 = s > 0 ? postx[0] : -postx[1];
+    translate([x0, 0, 0]) rotate([90, 0, 90]) linear_extrude(postx[1] - postx[0]) hull() {
+        translate([y0, 0]) square([y1 - y0, sc_base]);
+        translate([sc_axB[1], sc_axB[2]]) circle(r = 5);
+    }
+    // ring that only touches the bearing's inner race
+    translate([s * 30.5, sc_axB[1], sc_axB[2]]) rotate([0, s * 90, 0]) cylinder(d = 5.5, h = postx[0] - 30.5 + eps);
+}
+
+module sc_plate2d() {
+    rrect(-38.5, -9, 46, 12, 3);                  // front: posts, small mirror, diode
+    rrect(-31.5, -9, 46, 15, 3);                  // (corner trimmed for the case's window rail)
+    rrect(-56, -44, -29, -5.5, 3);                // servo B
+    rrect(4, -38, 46, -6, 3);                     // servo A
+    rrect(-4, -18, 9, 0, 2);                      // small mirror's back support
+}
+
 module sc_frame() {
-    sp = sc_plate;
     difference() {
         union() {
-            // base plate
-            translate([0, 0, 0]) linear_extrude(sc_base) hull()
-                for (x = [sp[0] + 3, sp[2] - 3], y = [sp[1] + 3, sp[3] - 3]) translate([x, y]) circle(r = 3);
-            // small mirror supports: back (clearance) and front (the screw threads in)
-            for (y = [[6.7, 9.7], [-13.6, -10.6]])
-                translate([sc_axA[0] - 4.5, y[0], 0]) cube([9, y[1] - y[0], sc_axA[2]]);
-            for (y = [[6.7, 9.7], [-13.6, -10.6]])
-                translate([sc_axA[0], y[0], sc_axA[2]]) rotate([-90, 0, 0]) cylinder(r = 4.5, h = y[1] - y[0]);
-            // long mirror posts
-            for (s = [-1, 1]) {
-                x0 = s > 0 ? sc_postx : -sc_postx - 3;
-                translate([x0, sc_axB[1] - 4.5, 0]) cube([3, 9, sc_axB[2]]);
-                translate([x0, sc_axB[1], sc_axB[2]]) rotate([0, 90, 0]) cylinder(r = 4.5, h = 3);
+            linear_extrude(sc_base) sc_plate2d();
+            // small mirror supports: front (threaded) and back (the screw head rests on it)
+            translate([sc_axA[0] - 5, supA_f[0], 0]) cube([10, supA_f[1] - supA_f[0], 16.5]);
+            hull() {
+                translate([sc_axA[0] - 5, supA_b[0], 0]) cube([10, supA_b[1] - supA_b[0], sc_axA[2]]);
+                translate([sc_axA[0], supA_b[0], sc_axA[2]]) rotate([-90, 0, 0]) cylinder(r = 5, h = supA_b[1] - supA_b[0]);
             }
+            for (y = [supA_f[0], supA_b[1]]) translate([sc_axA[0], y, sc_axA[2]])
+                rotate([y > 0 ? 90 : -90, 0, 0]) cylinder(d = 5.5, h = 0.6 + eps);
+            // long mirror posts, each joined to its servo's wall
+            sc_post(1, -8.5, 10);
+            sc_post(-1, -6.5, 10);
+            translate([postx[1] - eps, -8.5, 0]) cube([44.5 - postx[1], 4.5, 14]);             // +X post to servo A wall
+            translate([40.5, -24, 0]) cube([4, 20, 14]);
+            translate([-42.8, -6.5, 0]) cube([42.8 - postx[1] + eps, 1.5, 14]);              // -X post to servo B wall
             // diode clamp
-            translate([sc_diode[0], -6, 0]) cube([sc_diode[1] - sc_diode[0], 12, sc_zA + 7]);
-            // servo A wall (XZ plane, tabs rest on its +Y face)
-            let(t = svA_top - (sv_H - sv_tab))
-                translate([svA_sh[0] - sv_sh - sv_L / 2 + sv_L / 2 - (sv_tabL - sv_L) / 2 - 1, t - 3, 0])
-                    cube([sv_tabL + 2, 3, svA_sh[1] + sv_W / 2 + 3.4]);
-            // servo B wall (YZ plane), held up by two columns
-            let(t = svB_top + (sv_H - sv_tab)) {
-                translate([t, svB_sh[0] + sv_sh - sv_L - (sv_tabL - sv_L) / 2 - 1.6, svB_sh[1] - sv_W / 2 - 3.4])
-                    cube([3, sv_tabL + 3.2, sv_W + 6.8]);
-                for (y = [svB_sh[0] + sv_sh - sv_L - (sv_tabL - sv_L) / 2 - 1.6, svB_sh[0] + sv_sh + (sv_tabL - sv_L) / 2 - 2.4])
-                    translate([t, y, 0]) cube([3, 4, svB_sh[1]]);
-            }
-            // bosses for the mounting screws
+            translate([sc_diode[0], -5, 0]) cube([sc_diode[1] - sc_diode[0], 10, sc_zA + 7]);
+            // servo walls
+            sv_place_a() sv_wall();
+            sv_place_b() sv_wall();
+            // bosses for the floor screws
             for (p = sc_holes) translate([p[0], p[1], 0]) cylinder(d = 7, h = sc_base + 2);
         }
-        // small mirror axle: the M3 x 25 goes in from the back (clearance) and threads into
-        // the front support, so its head stays clear of the window in front
-        translate([sc_axA[0], 3, sc_axA[2]]) rotate([-90, 0, 0]) cylinder(d = 2.6, h = 10);
-        translate([sc_axA[0], -18, sc_axA[2]]) rotate([-90, 0, 0]) cylinder(d = 3.3, h = 10);
-        // long mirror pivots: M3 x 10 thread into the posts
-        translate([0, sc_axB[1], sc_axB[2]]) rotate([0, 90, 0]) cylinder(d = 2.6, h = 2 * sc_postx + 10, center = true);
+        // small mirror axle: M3 x 30 from the back, threading into both supports
+        translate([sc_axA[0], supA_b[0] - 1, sc_axA[2]]) rotate([-90, 0, 0]) cylinder(d = 2.6, h = supA_f[1] - supA_b[0] + 2);
+        // long mirror rod: threads through both posts; nuts sit in pockets outside
+        translate([0, sc_axB[1], sc_axB[2]]) rotate([0, 90, 0]) {
+            cylinder(d = 2.6, h = 2 * postx[1] + 2, center = true);
+            for (s = [-1, 1]) translate([0, 0, s > 0 ? postx[1] - 2.4 : -postx[1] - eps]) cylinder(d = 6.4, h = 2.4 + eps, $fn = 6);
+        }
         // diode bore, slit and clamp screw
         translate([sc_diode[0] - 1, 0, sc_zA]) rotate([0, 90, 0]) cylinder(d = sc_dd, h = sc_diode[1] - sc_diode[0] + 2);
         translate([sc_diode[0] + 2, -0.5, sc_zA]) cube([sc_diode[1] - sc_diode[0] - 4, 1, 10]);
@@ -186,20 +268,13 @@ module sc_frame() {
             translate([0, 0, -7]) cylinder(d = 2.6, h = 7);
             translate([0, 0, 4]) cylinder(d = 6, h = 5);
         }
-        // servo A: body cut-out and tab screw pilots
-        let(t = svA_top - (sv_H - sv_tab), cx = svA_sh[0] - sv_sh + sv_L / 2) {
-            translate([cx, t + 1, svA_sh[1]]) rotate([90, 0, 0]) linear_extrude(5) sc_servo_cut(sv_L, sv_W);
-            for (s = [-1, 1]) translate([cx + s * sv_holes / 2, t + 1, svA_sh[1]]) rotate([90, 0, 0]) cylinder(d = 1.8, h = 5);
-        }
-        // servo B
-        let(t = svB_top + (sv_H - sv_tab), cy = svB_sh[0] + sv_sh - sv_L / 2) {
-            translate([t - 1, cy, svB_sh[1]]) rotate([0, 90, 0]) linear_extrude(5) rotate(90) sc_servo_cut(sv_L, sv_W);
-            for (s = [-1, 1]) translate([t - 1, cy + s * sv_holes / 2, svB_sh[1]]) rotate([0, 90, 0]) cylinder(d = 1.8, h = 5);
-        }
-        // mounting screw pilots from below
-        for (p = sc_holes) translate([p[0], p[1], -1]) cylinder(d = 2.6, h = 9);
-        // slot for the small mirror's gear sector, which swings below the plate top at full travel
-        translate([sc_axA[0] - 1, -10.6, -1]) cube([16, 5.7, sc_base + 2]);
+        // servo tab screws
+        sv_place_a() sv_wall_cut();
+        sv_place_b() sv_wall_cut();
+        // floor screw pilots from below
+        for (p = sc_holes) translate([p[0], p[1], -1]) cylinder(d = 2.6, h = sc_base + 2);
+        // drum A swings below the plate top
+        translate([sc_axA[0] - 3, -12, -1]) cube([13, 7.2, sc_base + 2]);
     }
 }
 
@@ -212,25 +287,27 @@ module sc_mock_servo() {
     }
     color("white") cylinder(d = 4.8, h = sv_spl);
 }
+// line between two tangent points, for the preview
+module sc_line(p, q) color("yellow") hull() { translate(p) sphere(d = 0.4, $fn = 6); translate(q) sphere(d = 0.4, $fn = 6); }
 module sc_mock() {
-    // mirrors, diode and servos in place, beam at rest
     color("silver") translate([0, 0, sc_zA]) rotate([0, -45, 0]) translate([-5, -5, -sc_tmir]) cube([10, 10, sc_tmir]);
     color("silver") translate([0, 0, sc_zB]) rotate([-135, 0, 0]) translate([-25, -5, -sc_tmir]) cube([50, 10, sc_tmir]);
     color("goldenrod") translate([sc_diode[0] - 3, 0, sc_zA]) rotate([0, 90, 0]) cylinder(d = 6, h = 10.5 + 3);
     color("red") { translate([sc_diode[1], 0, sc_zA]) rotate([0, 90, 0]) cylinder(d = 0.6, h = -sc_diode[1]);
                    translate([0, 0, sc_zA]) cylinder(d = 0.6, h = sc_zB - sc_zA);
                    translate([0, 0, sc_zB]) rotate([-90, 0, 0]) cylinder(d = 0.6, h = 30); }
-    // servo A: shaft along +Y
-    translate([svA_sh[0], svA_top, svA_sh[1]]) rotate([-90, 0, 0]) rotate([0, 0, 0]) sc_mock_servo();
-    // servo B: shaft along -X, body toward -Y
-    translate([svB_top, svB_sh[0], svB_sh[1]]) rotate([0, -90, 0]) rotate([0, 0, -90]) sc_mock_servo();
+    sv_place_a() sc_mock_servo();
+    sv_place_b() sc_mock_servo();
+    color("silver") {
+        translate([sc_axA[0], supA_b[0] - 3, sc_axA[2]]) rotate([-90, 0, 0]) { cylinder(d = 3, h = 30); cylinder(d = 5.5, h = 3); }
+        translate([-37.1, sc_axB[1], sc_axB[2]]) rotate([0, 90, 0]) cylinder(d = 3, h = 74.2);
+    }
 }
 
-module sc_assembly() {
+module sc_assembly(a = 0, b = 0) {
     color("dimgray") sc_frame();
-    color("orange") sc_rotor_a();
-    color("orange") sc_rotor_b();
-    color("tomato") translate([svA_sh[0], svA_top + 0.5, svA_sh[1]]) rotate([-90, 0, 0]) rotate(180 / sc_zs) sc_servo_gear();
-    color("tomato") translate([svB_top - 0.5, svB_sh[0], svB_sh[1]]) rotate([0, -90, 0]) sc_servo_gear();
+    color("orange") translate([sc_axA[0], 0, sc_axA[2]]) rotate([0, -a, 0]) translate(-sc_axA) sc_rotor_a();
+    color("orange") translate([0, sc_axB[1], sc_axB[2]]) rotate([b, 0, 0]) translate(-sc_axB) sc_rotor_b();
+    color("tomato") { sv_place_a() sc_capstan(); sv_place_b() sc_capstan(); }
     sc_mock();
 }
