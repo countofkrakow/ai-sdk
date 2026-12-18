@@ -6,3 +6,4 @@ gatoino-sim-history.csv
 build-windows/
 dist/
 web-build/
+gatoino_*.deb

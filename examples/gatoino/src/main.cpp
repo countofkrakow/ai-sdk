@@ -161,6 +161,8 @@ int main(int argc, char **argv) {
     sa.sa_handler = handle_sigint;
     sigemptyset(&sa.sa_mask);
     sigaction(SIGINT, &sa, NULL);
+    // systemd stops the service with SIGTERM: shut down the same way, laser off first.
+    sigaction(SIGTERM, &sa, NULL);
 
     // Defaults, then the settings file, then CLI flags (which win). The CLI
     // is parsed twice: first only to find --config.

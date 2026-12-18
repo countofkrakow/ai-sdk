@@ -1,0 +1,109 @@
+# Builds the Gatoino app for the toy itself (Radxa Cubie A7Z, arm64) as a
+# Debian package that installs the app, its NPU libraries, the model and the
+# service that starts it at boot. One package per Radxa OS release: the
+# Cubie A7Z images are Debian 11 (bullseye) and Debian 13 (trixie). Every
+# run uploads them as artifacts; see examples/gatoino/docs/GETTING_STARTED.md.
+name: gatoino toy (arm64 package)
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - 'examples/gatoino/**'
+      - 'examples/libawnn_viplite/**'
+      - 'examples/libawutils/**'
+      - 'examples/yolov5/model/**'
+      - 'viplite-tina/**'
+      - 'machinfo/a733/**'
+      - '.github/workflows/gatoino-toy-arm64.yml'
+  pull_request:
+    paths:
+      - 'examples/gatoino/**'
+      - 'examples/libawnn_viplite/**'
+      - 'examples/libawutils/**'
+      - 'examples/yolov5/model/**'
+      - 'viplite-tina/**'
+      - 'machinfo/a733/**'
+      - '.github/workflows/gatoino-toy-arm64.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: gatoino-toy-arm64-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  package:
+    strategy:
+      fail-fast: false
+      matrix:
+        debian: [bullseye, trixie]
+    runs-on: ubuntu-24.04-arm
+    container: debian:${{ matrix.debian }}
+    timeout-minutes: 30
+    steps:
+      - name: Install build tools
+        run: |
+          apt-get update
+          DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends \
+            build-essential ca-certificates git pkg-config libopencv-dev libjpeg-dev \
+            dpkg-dev binutils systemd
+
+      - uses: actions/checkout@v6
+
+      # c-periphery isn't packaged by Debian. Its plain Makefile works with
+      # bullseye's older CMake; the static library goes into the app.
+      - name: Build c-periphery
+        run: |
+          git clone --depth 1 https://github.com/vsergeev/c-periphery.git /tmp/c-periphery
+          make -C /tmp/c-periphery periphery.a
+          install -d /usr/local/include/periphery
+          install -m 0644 /tmp/c-periphery/src/*.h /usr/local/include/periphery/
+          install -m 0644 /tmp/c-periphery/periphery.a /usr/local/lib/libperiphery.a
+
+      - name: Build the app
+        working-directory: examples/gatoino
+        # OPENCL_LIB is left empty: the board's own OpenCL loader is used,
+        # whichever package provides it there.
+        run: make AI_SDK_PLATFORM=a733 INSTALL_PREFIX=/ STAGING_DIR=/ NPU_RPATH=/usr/lib/gatoino OPENCL_LIB= gatoino
+
+      - name: Build the package
+        working-directory: examples/gatoino
+        run: |
+          short=$(echo "${{ github.sha }}" | cut -c1-7)
+          GATOINO_VERSION="1.0+git$(date -u +%Y%m%d).${short}~${{ matrix.debian }}" \
+            packaging/build-deb.sh "$GITHUB_WORKSPACE/out"
+          dpkg-deb --info "$GITHUB_WORKSPACE"/out/*.deb
+          dpkg-deb --contents "$GITHUB_WORKSPACE"/out/*.deb
+
+      # No camera, NPU or hat here: check it installs with its dependencies,
+      # every library resolves, the app starts, and the service file is valid.
+      - name: Install and smoke test
+        run: |
+          DEBIAN_FRONTEND=noninteractive apt-get install -y "$GITHUB_WORKSPACE"/out/*.deb
+          if ldd /usr/bin/gatoino | grep 'not found'; then exit 1; fi
+          set +e
+          gatoino > usage.txt 2>&1
+          cat usage.txt
+          grep -q 'Usage:' usage.txt || exit 1
+          gatoino /etc/npu/gatoino/model/yolov5.nb --screen-test > screen.txt 2>&1
+          cat screen.txt
+          grep -q "Screen: can't open /dev/spidev1.0" screen.txt || exit 1
+          # verify can also complain about the container itself (no systemd
+          # running); only a problem in our own unit fails the job.
+          systemd-analyze verify /lib/systemd/system/gatoino.service > verify.txt 2>&1
+          cat verify.txt
+          if grep -q 'gatoino' verify.txt; then exit 1; fi
+          set -e
+          # Enabled, so it starts at boot.
+          test -L /etc/systemd/system/multi-user.target.wants/gatoino.service
+          test -f /etc/default/gatoino
+          test -f /etc/npu/gatoino/model/yolov5.nb
+
+      - uses: actions/upload-artifact@v6
+        with:
+          name: gatoino-arm64-${{ matrix.debian }}
+          path: out/*.deb
+          if-no-files-found: error

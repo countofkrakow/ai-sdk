@@ -102,7 +102,10 @@ INCLUDE += -I$(VIP_LIB_DIR)/inc
 # --disable-new-dtags emits DT_RPATH rather than DT_RUNPATH: RUNPATH only
 # covers the executable's direct deps, and libNBGlinker.so itself needs
 # libVIPhal.so, which must be found through the executable's path too.
-LIBS_VIP += -Wl,--disable-new-dtags -Wl,-rpath,$(abspath $(VIP_LIB_DIR))
+# The Debian package (make deb) sets NPU_RPATH=/usr/lib/gatoino, where it
+# installs them.
+NPU_RPATH ?= $(abspath $(VIP_LIB_DIR))
+LIBS_VIP += -Wl,--disable-new-dtags -Wl,-rpath,$(NPU_RPATH)
 
 
 $(TARGET): $(SRCS)
@@ -115,6 +118,22 @@ install: $(TARGET)
 	@install -m 0755 $(TARGET) $(INSTALL_PREFIX_NORM)/usr/bin/$(TARGET)
 	-@mkdir -p $(INSTALL_PREFIX_NORM)/etc/npu/gatoino/model
 	@cp -f $(MODEL_DIR)/$(NPU_VERSION)/* $(INSTALL_PREFIX_NORM)/etc/npu/gatoino/model
+
+# Start the toy at boot (systemd), after `make install`. Options go in
+# /etc/default/gatoino.
+install-service:
+	install -D -m 0644 system/gatoino.service /etc/systemd/system/gatoino.service
+	[ -e /etc/default/gatoino ] || install -D -m 0644 system/gatoino.default /etc/default/gatoino
+	systemctl daemon-reload
+	systemctl enable gatoino.service
+	@echo "Gatoino starts at the next boot, or now with: sudo systemctl start gatoino"
+
+# A Debian package of the device build (app, NPU libraries, model, service),
+# for installing on boards without building there. Run on the board or an
+# arm64 Debian of the same release; CI builds it for each release.
+deb:
+	$(MAKE) $(TARGET) NPU_RPATH=/usr/lib/gatoino
+	packaging/build-deb.sh .
 
 sim: $(SIM_TARGET)
 
@@ -144,6 +163,6 @@ hat-screen-test: tests/hat_screen_test.cpp src/hw/hat_screen_proto.cpp src/hw/ha
 	./hat-screen-test
 
 clean:
-	rm -rf $(TARGET) $(SIM_TARGET) hat-screen-test $(WEB_DIR) *.o *~
+	rm -rf $(TARGET) $(SIM_TARGET) hat-screen-test $(WEB_DIR) gatoino_*.deb *.o *~
 
-.PHONY: all install clean sim sim-check sim-hwcheck hat-screen-test web
+.PHONY: all install install-service deb clean sim sim-check sim-hwcheck hat-screen-test web

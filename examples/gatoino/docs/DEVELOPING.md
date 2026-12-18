@@ -32,7 +32,61 @@ where it was built.
 
 Dependencies: OpenCV 4 (core, imgproc, imgcodecs, videoio, highgui),
 libjpeg, and [c-periphery](https://github.com/vsergeev/c-periphery) with GPIO
-bias support (for the knob's pull-ups).
+bias support (for the knob's pull-ups). On Debian 11 (bullseye), CMake is
+too old for c-periphery's CMake build; its plain Makefile works
+(`make periphery.a`, then copy `src/*.h` to `/usr/local/include/periphery/`
+and `periphery.a` to `/usr/local/lib/libperiphery.a`).
+
+## Package and start at boot
+
+The toy runs as a systemd service, `gatoino`, so it plays from power-on
+with no keyboard or desktop. There are two ways to get it there.
+
+**The package.** `make deb` builds the app with
+`NPU_RPATH=/usr/lib/gatoino` and packs `gatoino_<version>_arm64.deb`
+(`packaging/build-deb.sh`). It holds:
+
+| Installed at | What |
+|---|---|
+| `/usr/bin/gatoino` | The app |
+| `/usr/lib/gatoino/` | The NPU runtime (`libNBGlinker.so`, `libVIPhal.so`); the app's `RPATH` points here |
+| `/etc/npu/gatoino/model/yolov5.nb` | The model |
+| `/lib/systemd/system/gatoino.service` | The service, enabled on install |
+| `/etc/default/gatoino` | Service options (kept across upgrades) |
+| `/etc/gatoino/`, `/var/lib/gatoino/clips/` | Settings, history and clips |
+
+Its dependencies (the OpenCV and libjpeg packages) come from
+`dpkg-shlibdeps`, so a package only installs on the Debian release it was
+built on. The workflow `.github/workflows/gatoino-toy-arm64.yml` builds one
+for each Radxa OS release the Cubie A7Z has (Debian 11 bullseye and Debian 13
+trixie) on GitHub's arm64 runners, installs it in a clean container, checks
+that every library resolves, the app starts, and the service is valid and
+enabled, then uploads it as the artifact `gatoino-arm64-<release>`. It runs
+on every pull request and push to `main` that touches the app or the NPU
+runtime. A first install enables the service but doesn't start it (the laser
+waits for the next boot or `systemctl start`); an upgrade restarts a running
+toy. If the tree has the v5 hat's reset button service
+(`system/gatoino-reset-button.*`), the package installs and enables it too.
+
+**From a build on the board.** `sudo make install` then
+`sudo make install-service` copies `system/gatoino.service` to
+`/etc/systemd/system`, `system/gatoino.default` to `/etc/default/gatoino`
+(if there isn't one), and enables it.
+
+The service:
+
+- runs `gatoino /etc/npu/gatoino/model/yolov5.nb $GATOINO_ARGS` as root
+  (it needs I2C, SPI and GPIO), with `GATOINO_ARGS` from
+  `/etc/default/gatoino` (camera device, `--analog` and so on);
+- waits up to 30 s at boot for a camera to appear;
+- restarts the app 10 s after it exits with an error (no camera yet, a hat
+  that didn't answer), and leaves it stopped after a clean exit;
+- stops it with SIGTERM, which the app handles like Ctrl-C: laser off,
+  servo pulses off, servo power off, then exit (10 s before systemd kills it).
+
+`journalctl -u gatoino` shows its output. Stop the service before running
+the app by hand, or `--test`, `--screen-test` and the toy will fight over
+the hat.
 
 ## Command line
 

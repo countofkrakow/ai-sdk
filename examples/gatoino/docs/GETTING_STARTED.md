@@ -99,7 +99,32 @@ sudo i2cdetect -y 7        # should show 40
 ls /dev/spidev1.0          # should exist
 ```
 
-Install the build tools and libraries:
+Check which Debian the board runs (Radxa's Cubie A7Z images are Debian 11
+"bullseye" or Debian 13 "trixie"):
+
+```sh
+grep VERSION_CODENAME /etc/os-release
+```
+
+### 2. Install the app
+
+**The easy way: the ready-made package.** Open the
+[gatoino toy (arm64 package)](https://github.com/countofkrakow/ai-sdk/actions/workflows/gatoino-toy-arm64.yml)
+workflow, open its newest green run and download the artifact for your
+Debian (`gatoino-arm64-bullseye` or `gatoino-arm64-trixie`; you need to be
+signed in to GitHub). Unzip it, copy the `.deb` to the board and install it:
+
+```sh
+sudo apt install ./gatoino_*_arm64.deb
+```
+
+apt fetches what it needs (OpenCV and so on). The package installs `gatoino`
+in `/usr/bin`, the recogniser model in `/etc/npu/gatoino/model/`, and a
+service that starts the toy at every boot (from the next boot on, so nothing
+moves while you finish setting up). To update later, install a newer `.deb`
+the same way.
+
+**Or build it on the board.** Install the build tools and libraries:
 
 ```sh
 sudo apt install build-essential git cmake pkg-config libopencv-dev libjpeg-dev
@@ -111,27 +136,30 @@ the board already built the old yolov5 laser demo, it's already there.
 
 ```sh
 git clone https://github.com/vsergeev/c-periphery.git
-cd c-periphery && mkdir build && cd build
-cmake .. && make && sudo make install
-cd ../..
+cd c-periphery
+make periphery.a
+sudo install -d /usr/local/include/periphery
+sudo install -m 0644 src/*.h /usr/local/include/periphery/
+sudo install -m 0644 periphery.a /usr/local/lib/libperiphery.a
+cd ..
 ```
 
-### 2. Build and install
+Then build and install the app, and the service that starts it at boot:
 
 ```sh
 git clone https://github.com/countofkrakow/ai-sdk.git
 cd ai-sdk/examples/gatoino
 make AI_SDK_PLATFORM=a733 INSTALL_PREFIX=/ STAGING_DIR=/
 sudo make AI_SDK_PLATFORM=a733 INSTALL_PREFIX=/ STAGING_DIR=/ install
+sudo make install-service
 ```
 
-This installs `gatoino` in `/usr/bin` and the recogniser model in
-`/etc/npu/gatoino/model/`.
-
-- Keep `AI_SDK_PLATFORM=a733` in both commands. It picks the NPU libraries
-  that match the board.
+- Keep `AI_SDK_PLATFORM=a733` in both `make` commands. It picks the NPU
+  libraries that match the board.
 - Leave the `ai-sdk` folder where it is. The app loads the NPU libraries
-  from it.
+  from it. (The package doesn't need it.)
+- `make AI_SDK_PLATFORM=a733 INSTALL_PREFIX=/ STAGING_DIR=/ deb` makes the
+  same `.deb` as the download, for other boards on the same Debian.
 
 ### 3. Test the motors and the screen
 
@@ -156,14 +184,28 @@ hardware check (step 5) fixes all three.
 ### 4. Start it
 
 ```sh
+sudo systemctl start gatoino
+```
+
+The toy's screen shows the status page, and from now on the toy starts by
+itself whenever the board boots. `sudo systemctl stop gatoino` stops it
+(laser off, servos powered down), and `journalctl -u gatoino -f` shows its
+log. If the camera isn't `/dev/video0`, or the servos are analog, put that in
+`/etc/default/gatoino` (for example `GATOINO_ARGS="/dev/video2 --analog"`)
+and `sudo systemctl restart gatoino`.
+
+To run it in a terminal instead, for example to watch its log as it goes,
+stop the service first (only one copy can drive the hat at a time):
+
+```sh
+sudo systemctl stop gatoino
 sudo gatoino /etc/npu/gatoino/model/yolov5.nb
 ```
 
-The toy's screen shows the status page. If the camera isn't `/dev/video0`,
-put its device after the model, for example `... yolov5.nb /dev/video2`.
-Ctrl-C quits, and the laser goes off.
+Ctrl-C quits, and the laser goes off. The same goes for `--test` and
+`--screen-test` once the service is running.
 
-To watch the camera too, start it from a terminal on the board's desktop
+To watch the camera too, run it from a terminal on the board's desktop
 with `sudo -E gatoino ...` (or over `ssh -X`). Two windows then open as
 well: **Gatoino** is the camera view, with boxes around cats and people, and
 **Gatoino screen** is a copy of the toy's screen, where a mouse click acts as
@@ -235,7 +277,8 @@ PC:
    ./gatoino-sim --replay clip-<date>-<time> --tune-dot --config toy.conf
    ```
 4. Type the printed values into Settings > Dot finder on the toy, or copy
-   `toy.conf` back to `/etc/gatoino/settings.conf` and restart the app.
+   `toy.conf` back to `/etc/gatoino/settings.conf` and restart the app
+   (`sudo systemctl restart gatoino`).
 
 ### Where the toy keeps things
 
@@ -249,7 +292,10 @@ PC:
 
 | Problem | What to do |
 |---|---|
-| `error while loading shared libraries: libNBGlinker.so` (or `libVIPhal.so`) | Rebuild with `make clean`, then the `make` line from step 2, keeping `AI_SDK_PLATFORM=a733`. Check the `ai-sdk` folder hasn't been moved. |
+| `error while loading shared libraries: libNBGlinker.so` (or `libVIPhal.so`) | With a build of your own: rebuild with `make clean`, then the `make` line from step 2, keeping `AI_SDK_PLATFORM=a733`, and check the `ai-sdk` folder hasn't been moved. Or install the package instead. |
+| The toy doesn't start at boot | `systemctl status gatoino` and `journalctl -u gatoino -b` say why. It retries every 10 s, so a camera plugged in late is picked up. |
+| `Servo init failed`, `can't open ... line`, or "busy" when running a test by hand | The service is already running the toy. `sudo systemctl stop gatoino` first. |
+| apt says the package needs libraries it can't find | The `.deb` is for the other Debian release. Download the one named after yours (step 1). |
 | `Servo init failed` at startup | The servo driver didn't answer. Check that TWI7 is enabled and that `sudo i2cdetect -y 7` shows `40`. |
 | Servos click or buzz but don't move | Usually power. Check for a shared ground between the board, the hat and the servo supply, and measure the voltage at the servo plug while it moves. |
 | The dot moves the wrong way, or the axes are swapped | Run Hardware check > Calibrate aim. |

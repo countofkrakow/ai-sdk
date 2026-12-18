@@ -33,6 +33,10 @@ The toy repeats the same three steps about 30 times a second.
 Two rules hold over everything else. The dot never goes onto a cat or a
 person, and the laser is off whenever the toy isn't sure it should be on.
 
+The toy starts by itself when it's plugged in, and starts again if it ever
+stops with an error (no camera yet, say). Shutting the board down turns the
+laser off before anything else.
+
 ## Moods: from waiting to playing and back
 
 Only a cat starts play. A person alone never wakes the toy.
