@@ -77,8 +77,8 @@ Built to survive a fall:
   with a helical groove, one turn of groove per wrap of line. A braided PE
   (Dyneema) line pulls on a drum sector on the mirror rotor: knotted through
   the drum at one end, it winds about three turns down the capstan's groove,
-  passing straight through the capstan's centre on the way (the lock hole, so
-  the line can't creep round the capstan), and is clamped under an M3 x 6 screw
+  passing straight through the capstan's centre on the way (a 1.2 mm lock hole,
+  so the line can't creep round the capstan), and is clamped under an M3 x 6 screw
   on the drum that sets the tension. The two runs cross between drum and
   capstan, each in its own groove on the drum. A tight line has no backlash
   and no teeth to strip. The ratio, 4.65 : 10.65, is close to the old 14:35
@@ -87,6 +87,10 @@ Built to survive a fall:
   plate, screwed by their tabs to low walls that are part of the plate. The
   long mirror's posts are A-frames joined to those walls, and six M3 screws
   hold the plate to the case floor.
+
+![The small mirror's capstan drive: the line from the knot, round the capstan and through its lock hole, to the tension screw](renders/capstan_drive.png)
+
+![Inside the capstan: the line passes straight through the centre, above the horn screw](renders/capstan_section.png)
 
 The drums cover ±22° of the small mirror and ±18° of the long mirror (±44° and
 ±36° of beam). The app's ±45° servo limit uses about ±20° of either. The front
@@ -195,6 +199,15 @@ thick.
 
 ![The floor plate: lanes for the leads and the camera ribbon](renders/floor.png)
 
+![Wiring map: the servo and laser leads along the slotted lane and up the riser, the camera ribbon under its bridges](renders/wiring.png)
+
+| Lead | Route | Plugs into |
+|---|---|---|
+| Small mirror servo | Lane behind the scanner, left wall, riser | J3 (pan) |
+| Long mirror servo | Lane behind the scanner, left wall, riser | J4 (tilt) |
+| Laser diode | Lane behind the scanner, left wall, riser | J5 |
+| Camera ribbon | Right side, under the bridges | A7Z camera port |
+
 - **Servo and laser leads.** A lane with a 3 mm slot along its top runs behind
   the scanner and back along the left wall to a riser in the back-left corner,
   which takes the leads up behind the hat's near edge to its servo and laser
@@ -238,67 +251,130 @@ acrylic.
 
 ## Parts to buy
 
-The kit electronics (A7Z, hat, screen, EC11) and the original gimbal parts that
-are reused (mirrors, servos with their screws, laser diode, acrylic window) are
-not listed. Prices are approximate, from the linked pages when this was
-written.
+Everything except the hat PCB and the printed parts. Prices are in US dollars, read
+from the linked pages on 18 December 2026; "about" marks a typical price where
+the link is a search or the page had no fixed price. UK prices are converted at
+$1.27 to the pound.
 
-| Part | Qty | What to get | Example source | About |
-|---|---|---|---|---|
-| Camera | 1 | Radxa Camera 4K (IMX415, 32 x 32 mm, M12 lens, 75° wide). Comes with the 150 mm, 31-pin 0.3 mm ribbon cable the A7Z needs. | [AmeriDroid](https://ameridroid.com/products/radxa-camera-4k) ($31.95, sold out when checked), [TinyTronics](https://www.tinytronics.nl/en/sensors/optical/cameras-and-scanners/radxa-camera-4k-imx415) (€52, 2 to 4 weeks). | $32 to $55 |
-| USB-C cable | 1 | USB-C with a 90° **up/down angle** plug (cable leaves the plug's broad face). Head up to 14 x 7.5 mm, cable 3.5 to 4.5 mm. | Search "USB-C up down angle cable"; many brands. | $6 to $12 |
-| Ball bearings | 4 | 623ZZ, 3 x 10 x 4 mm. | [10-pack on eBay](https://www.ebay.com/itm/314826144654) ($12.41). | $12 per 10 |
-| Line | about 1 m | Braided PE (Dyneema) fishing line, 0.3 mm, 20 to 30 lb. | Any fishing shop, [for example](https://www.walmart.com/ip/WARKNIFE-4-Braided-100m-109-Yard-Vigorous-Horsefish-Line-Camouflage-Green-Blue-Multicolor-PE-Line-6lb-100lb-Tension-Braided-Fishing-Line/14871570332). | $5 to $10 per spool |
-| M3 threaded rod | 74 mm | Long mirror axle; plus 2 M3 hex nuts. | Hardware store; cut from a 300 mm or 1 m rod. | $2 |
-| Barrel nut | 1 | M6 cross dowel, steel, 10 mm across, 16 mm long. | Furniture fittings, [for example B&Q](https://www.diy.com/departments/cross-dowel-zinc-plated-6x16-5pc/3663602744962_BQ.prd) (5 for £4.26). A 13 mm one also works: set `barrel_l = 13`. | $1 to $5 |
-| M6 threaded rod | 56 mm | Tilt rod (55 to 57 mm). | [M6 threaded rod, 1 m](https://www.zoro.com/zoro-select-fully-threaded-rod-m6-1mm-1-m-steel-class-48-zinc-plated-finish-m203800601000/i/G2276970/), or any hardware store. | $1 to $6 |
-| M6 hex nut | 1 | DIN 934, 10 mm across flats, pressed into the wheel. | Hardware store. | $0.20 |
-| M6 washers | 2 | DIN 125, 6.4 x 12 x 1.6 mm. | Hardware store. | $0.20 |
-| Hinge rod | 1 | 8 mm steel rod (linear shaft, h8), 100 mm long. Or 5 mm for a 180 mm bed (see [Hinge](#hinge)). | Sold for 3D printer axes: search "8mm x 100mm linear shaft", or cut a longer smooth rod. | $5 to $10 |
-| Hinge bearings | 4 | 688ZZ, 8 x 16 x 5 mm (685ZZ, 5 x 11 x 5 mm, with a 5 mm rod). | [DFRobot 10-pack](https://dfrobot.com/product-807.html), [VXB 10-pack](https://vxb.com/products/688zz-8x16-shielded-8x16x5-miniature-bearing-pack). | $6 to $12 per 10 |
-| M3 screws | 2 | M3 x 8, each with an M3 washer (7 mm across): keep the hinge rod in. | Any M3 assortment. | |
-| M3 screws | 2 | M3 x 50 socket head: tilt channel rails. | Any M3 assortment or hardware store. | |
-| M3 screws | 1 | M3 x 30: small mirror axle. | | |
-| M3 screws | 4 | M3 x 8: hat to shell and console. | | |
-| M3 screws | 3 | M3 x 10: 2 for the console, 1 diode clamp. | | |
-| M3 screws | 2 | M3 x 6: line tensioners. | | |
-| M3 countersunk screws | 6 | M3 x 8 flat head: scanner to floor. | | |
-| M3 countersunk screws | 4 | M3 x 12 flat head: floor plate. | | |
-| Screen standoffs | 4 | M3 nylon, 11 mm (or 10 mm plus an M3 nylon washer), with 8 M3 x 5 nylon screws. They go through the hat's four screen slots and stop the screen flexing on its header when you press the touch panel. | Any M3 nylon standoff kit. | $8 per kit |
-| Thread-locker | a drop | Medium strength (blue), for the barrel nut and the axle rod's nuts. | | |
-| Thin double-sided tape | a few cm | To stick the mirrors to their seats (or a drop of clear glue on the back). | | |
-| Hook-up wire | 20 cm | Two-core, 26 to 28 AWG, and heat-shrink, if the diode's leads don't reach J5. | | |
+| | One build | Per build, shared packs |
+|---|---:|---:|
+| Electronics | $172.72 | $154.15 |
+| Optics | $22.53 | $1.50 |
+| Mechanical | $119.30 | $28.17 |
+| **Total** | **$314.55** | **$183.82** |
 
-The suction cups hold the toy on a smooth floor, shelf or glass table. Without
-them, the base sits on its own flat bottom; stick-on rubber bumpers under the
-corners also work.
+"One build" buys every pack whole (a 10-pack of bearings, a 1 m rod, a sheet of
+mirror). "Per build" is what one build uses of each pack, for when several
+builds share them.
 
-| Optional | Qty | What to get | Example source | About |
-|---|---|---|---|---|
-| Suction cups | 4 | 30 to 40 mm, M4 stud at least 6 mm long, with a thumb nut or M4 nut. | [40 mm M4 thumb-screw cups](https://www.walmart.com/ip/40Mm-Thumb-Screw-Clear-Suction-Cups-Nut-Rubber-Suckers-M4-Plastic-Suction-Cup/3695911459); 6 mm and 10 mm stud versions exist, [for example these](https://www.sprintis.com/en/point-of-sale/hanging-systems/suction-cups/thumb-screw-suction-cups-30-mm-m4-6-mm-long-knurled-nut-made-of-white-plastic.html?cur=1). | $10 |
+**Electronics**
+
+| Part | Qty | What to get | Where | Pack price | Per build |
+|---|---|---|---|---:|---:|
+| Radxa Cubie A7Z | 1 | 2 GB, with the 40-pin header fitted (sold out when checked) | [AmeriDroid](https://ameridroid.com/products/radxa-cubie-a7z) | $53.95 | $53.95 |
+| microSD card | 1 | 32 GB, A1 (SanDisk Ultra or similar) | [Walmart](https://www.walmart.com/ip/724798945) | $13.40 | $13.40 |
+| USB-C power supply, 27 W | 1 | Raspberry Pi 27W USB-C: 5.1 V, up to 3 A to the hat (US plug) | [SparkFun](https://www.sparkfun.com/raspberry-pi-27w-usb-c-pd-power-supply-black.html) | $17.25 | $17.25 |
+| Heatsink for the A7Z | 1 | 14 x 14 x 8.2 mm aluminium, thermal tape fitted | [Adafruit 3083](https://www.adafruit.com/products/3083) | $1.50 | $1.50 |
+| 4.0 in SPI touchscreen | 1 | ST7796S, 480 x 320, resistive touch, 14-pin (MSP4021) (from; pick the touch version) | [Elecrow](https://www.elecrow.com/4-inch-480-320-spi-tft-lcd-module-with-st7796-driver.html) | $13.50 | $13.50 |
+| Rotary encoder | 1 | EC11 with push switch, 20 mm shaft (incl. $5.58 shipping) | [eBay, 5 pieces](https://www.ebay.com/itm/183788805816) | $7.89 | $1.58 |
+| Micro servo | 2 | MG90S, metal gears ($2.59 each) | [Waveshare](https://www.waveshare.com/mg90s-servo.htm) | $5.18 | $5.18 |
+| Laser diode module | 1 | 6 mm, 5 V, 650 nm red dot (5 mW, Class 3R) | [Abra](https://abra-electronics.com/opto-illumination/lasers/laser-red-650nm-laser-diode-red-5v-dot-6mm-5mw.html) | $2.08 | $2.08 |
+| Camera | 1 | Radxa Camera 4K, with its 150 mm 31-pin ribbon (sold out when checked; TinyTronics has it) | [AmeriDroid](https://ameridroid.com/products/radxa-camera-4k) | $31.95 | $31.95 |
+| USB-C cable | 1 | 90 degree up/down-angle plug, head up to 14 x 7.5 mm | [Amazon search](https://www.amazon.com/s?k=usb+c+up+down+angle+cable) | about $8 | $8.00 |
+| Female header 2 x 20 | 1 | 2.54 mm, for J1 (the A7Z) | [Pololu 1037](https://www.pololu.com/product/1037) | $4.07 | $4.07 |
+| Female header strip 1 x 36 | 1 pack | 2.54 mm; cut a 1 x 14 for J8 (the screen) | [Adafruit 598 (5 pack)](https://www.adafruit.com/products/598) | $2.95 | $0.59 |
+| Male header strip 1 x 40 | 1 | 2.54 mm; break off two 1 x 3 for J3, J4 (servos) | [Pololu 965](https://www.pololu.com/product/965) | about $1 | $0.10 |
+| Screen standoffs | 4 | M3 nylon, 11 mm (or 10 mm + an M3 nylon washer), M3 x 5 nylon screws | [Walmart, nylon standoff kits](https://www.walmart.com/c/kp/nylon-standoff) | about $10 | $1.00 |
+
+**Optics**
+
+| Part | Qty | What to get | Where | Pack price | Per build |
+|---|---|---|---|---:|---:|
+| Front-surface mirror glass | 1 sheet | 6 x 8 in, 1/16 in; cut one 10 x 10 and one 50 x 10 mm | [Stained Glass Express](https://www.stainedglassexpress.com/products/front-surface-mirror-glass) | $12.53 | $0.50 |
+| Clear acrylic | 1 sheet | 2 mm; cut the 84 x 42 mm window | [eBay, A4 2-pack](https://www.ebay.com/itm/203465493249) | about $10 | $1.00 |
+
+**Mechanical**
+
+| Part | Qty | What to get | Where | Pack price | Per build |
+|---|---|---|---|---:|---:|
+| Ball bearings 623ZZ | 4 | 3 x 10 x 4 mm, scanner rotors | [eBay, 10 pack](https://www.ebay.com/itm/314826144654) | about $12 | $4.96 |
+| Ball bearings 688ZZ | 4 | 8 x 16 x 5 mm, hinge | [DFRobot, 10 pack](https://dfrobot.com/product-807.html) | about $9 | $3.60 |
+| Hinge rod | 1 | 8 mm hardened steel, 100 mm (GBP 2.54) | [Technobots (UK)](https://technobotsonline.com/hardened-and-chromed-steel-rod-8mm-x-100mm.html) | $3.23 | $3.23 |
+| M3 threaded rod | 74 mm | long mirror axle, with 2 M3 nuts | [Zoro search](https://www.zoro.com/search?q=m3%20threaded%20rod) | about $4 | $0.50 |
+| M6 threaded rod | 56 mm | tilt rod | [Zoro, 1 m](https://www.zoro.com/zoro-select-fully-threaded-rod-m6-1mm-1-m-steel-class-48-zinc-plated-finish-m203800601000/i/G2276970/) | about $6 | $0.40 |
+| M6 nut and washers | 1 + 2 | DIN 934 nut, DIN 125 washers 6.4 x 12 x 1.6 | [Hardware store](https://www.zoro.com/search?q=m6%20hex%20nut) | about $1 | $0.50 |
+| Barrel nut | 1 | M6 cross dowel, 10 mm across, 16 mm long (GBP 4.26) | [B&Q, 5 pack (UK)](https://www.diy.com/departments/cross-dowel-zinc-plated-6x16-5pc/3663602744962_BQ.prd) | about $5 | $1.08 |
+| M3 socket head screw kit | 1 kit | covers 2 x M3x6, 6 x M3x8, 3 x M3x10, 1 x M3x30, nuts, washers | [Zoro, M3 to M6 assortment](https://www.zoro.com/zoro-select-screw-assortment-m3-to-m6-stainless-steel-plain-jbdl24bsr25wln/i/G3761368) | about $15 | $1.50 |
+| M3 x 50 socket head | 2 | tilt channel rails | [Zoro, 50 pack](https://www.zoro.com/zoro-select-m3-050-socket-head-cap-screw-socket-plain-316-stainless-steel-50-mm-length-50-pk-m550500300050/i/G9905625) | $12.25 | $0.50 |
+| M3 flat head screws | 6 + 4 | countersunk socket, 8 mm (scanner) and 12 mm (floor) (two packs) | [Zoro, 8 mm 50 pack (and 12 mm)](https://www.zoro.com/zoro-select-m3-050-socket-head-cap-screw-flat-plain-18-8-stainless-steel-8-mm-length-50-pk-m510600300008/i/G9464497) | about $18 | $0.80 |
+| Braided line | 1 m | PE (Dyneema) fishing line, 0.3 mm, 20 to 30 lb | [Walmart](https://www.walmart.com/ip/WARKNIFE-4-Braided-100m-109-Yard-Vigorous-Horsefish-Line-Camouflage-Green-Blue-Multicolor-PE-Line-6lb-100lb-Tension-Braided-Fishing-Line/14871570332) | about $8 | $0.10 |
+| Suction cups | 4 | 40 mm, M4 stud, thumb nut (optional) | [Walmart](https://www.walmart.com/ip/40Mm-Thumb-Screw-Clear-Suction-Cups-Nut-Rubber-Suckers-M4-Plastic-Suction-Cup/3695911459) | about $10 | $10.00 |
+| Glue, tape, thread-locker |  | thin CA glue, thin double-sided tape, blue (medium) thread-locker | [Hardware store](https://www.zoro.com/search?q=loctite%20243) | about $15 | $1.00 |
+
+- **Power.** Use a 27 W USB-C supply such as the Raspberry Pi 27W. It gives
+  the hat 5.1 V at up to 3 A, enough for the A7Z, the screen and both servos
+  moving at once. A phone charger that only gives 5 V at 2 A or less can reset
+  the A7Z when both servos move.
+- **Heatsink.** A 14 x 14 x 8.2 mm aluminium heatsink with thermal tape goes on
+  the A7Z's processor. It fits the 11 mm under the hat with 2.5 mm to spare;
+  Radxa's own 11.5 mm heatsink doesn't fit.
+- **Laser.** The usual 5 mW, 650 nm 6 mm module is Class 3R. Never look into
+  the beam and never point it at eyes, the cat's included.
+- **Original kit.** If you have the original Gatoino kit, its mirrors, servos,
+  diode and acrylic window fit; skip those rows.
+- **Stock.** The A7Z and the camera were sold out at AmeriDroid when checked;
+  the camera is also at [TinyTronics](https://www.tinytronics.nl/en/sensors/optical/cameras-and-scanners/radxa-camera-4k-imx415).
+  Check other Radxa resellers for the A7Z.
+- **Suction cups** are optional: without them the base sits on its own flat
+  bottom, and stick-on rubber bumpers under the corners also work. They are
+  in the totals.
+- **Screws.** The M3 kit covers 2 x M3 x 6 (line tensioners), 6 x M3 x 8 (4 for
+  the hat, 2 with washers to keep the hinge rod in), 3 x M3 x 10 (2 for the
+  console, 1 diode clamp), 1 x M3 x 30 (small mirror axle) and the 2 M3 nuts for
+  the long mirror's rod.
+- **Thin hook-up wire** (two-core, 26 to 28 AWG) and heat-shrink, only if the
+  diode's leads don't reach J5.
+- **Fit notes.** The USB-C plug's head must be at most 14 x 7.5 mm and the
+  cable 3.5 to 4.5 mm thick, with the cable leaving the plug's broad face
+  (up/down angle, not left/right). The M6 rod is 55 to 57 mm. A 13 mm barrel
+  nut also works: set `barrel_l = 13`. For a 180 x 180 mm bed, use a 5 mm hinge
+  rod with 685ZZ bearings (5 x 11 x 5 mm) instead (see [Hinge](#hinge)). The
+  hinge rod's two M3 x 8 each take an M3 washer at least 7 mm across. Suction
+  cup studs must be at least 6 mm long. The 11 mm screen standoffs go through
+  the hat's four screen slots and stop the screen flexing on its header when
+  you press the touch panel.
 
 ## Assembly
+
+A picture-by-picture version of these steps, with cutaways of every joint and
+the line, is in the assembly manual that goes with this case.
 
 1. **Scanner rotors.** Press two 623ZZ bearings into each rotor, one in each
    end, until they sit on their lips. Stick the small mirror on rotor A and the
    long mirror on rotor B, shiny side out.
 2. **Small mirror.** Fit rotor A between its two supports and push the
    M3 x 30 through from the back; it threads into both supports.
-3. **Long mirror.** Fit rotor B between the two posts and push the M3 rod
-   through post, bearings and post. Screw a nut on each end, with a drop of
-   thread-locker, so it sits in the hex pocket on the outside of each post, and
-   tighten until the rod clamps both posts.
+3. **Long mirror.** Drop an M3 nut into the hex pocket on the outside of the
+   right-hand post. Fit rotor B between the two posts, push the M3 rod in from
+   the left through post, both bearings and post, and turn it into the nut until
+   it stands out of the nut by 1 mm. Screw the second nut onto the left end
+   until it reaches its pocket, turn it to line up and push it in. Put a drop of
+   thread-locker where the rod meets each nut.
 4. **Servos.** Centre both servos (power them once with the app, or any servo
    tester). Lay each one on its side against its wall, tabs on the wall, and
    screw it on with its own tab screws. Push a capstan onto each spline, slot
    up, turned so the slot runs square to the line from the capstan to the
-   mirror's axle, and screw it down with the servo's horn screw. Do this before
-   the line goes on: the line crosses over the screw head.
+   mirror's axle, and screw it down with the servo's horn screw (head no taller
+   than 1.8 mm: it sits under the lock hole). Do this before the line goes on:
+   the line crosses over the screw head. Don't turn the splines by hand after
+   this.
 5. **Lines.** Set both mirrors at 45°. For each drive, cut 45 cm of line and
    stiffen one end with a drop of thin CA glue, cut at a slant like a needle.
+   Start the M3 x 6 two turns into the hole in the drum's lug so its head
+   stands off.
    1. Tie a double overhand knot near the other end. Push the stiff end through
       the small hole at the end of the drum's rim from the drum's outer face
-      (away from the mirror) and pull until the knot sits against the drum.
+      (the servo side) and pull until the knot sits against the drum.
    2. Lay the line over the end of the rim into the drum's groove nearer the
       mirror, and along it toward the capstan.
    3. Cross to the capstan's far side and wind toward the servo, in the
@@ -309,10 +385,11 @@ corners also work.
    5. Cross back to the drum (the two runs make an X), into its other groove,
       along it to the other end of the rim and over the lug.
    6. Wrap the line twice clockwise round the M3 x 6 under its head, pull it hard
-      by hand and tighten the screw.
+      by hand and tighten the screw. Cut the spare to 5 mm.
    7. Sweep the servo end to end: the mirror follows, both runs stay tight and in
       their grooves. Put a marker dot on the line at the lock hole; if it ever
-      moves away from the hole, the line has slipped.
+      moves away from the hole, the line has slipped: loosen the M3 x 6, pull
+      the line tight and tighten again.
 6. **Diode.** Push the diode into its clamp, pointing at the small mirror, and
    tighten the M3 x 10.
 7. **Floor.** Screw the scanner to the floor plate with 6 countersunk M3 x 8
@@ -320,7 +397,8 @@ corners also work.
    board down into the cradle's grooves, lens forward, ribbon at the bottom.
    Lay the ribbon in the lane along the right side, under its bridges. Push the
    servo and laser leads into the slotted lane behind the scanner, along the
-   left wall and up the riser in the back-left corner.
+   left wall and up the riser in the back-left corner. Leave the plugs loose at
+   the top: they go onto the hat in step 12.
 8. **Base.** Push each suction cup's stud up through a corner hole and tighten
    its nut in the round pocket from above. Drop the barrel nut into the square
    hole on the left, near the front, and slide it back under the slot. Push the
@@ -332,19 +410,21 @@ corners also work.
    together and drive two M3 x 10 through the bay top into the console's far
    wall. Slide the acrylic window down into its rails behind the front wall.
 10. **Hat.** Fit the screen standoffs, plug the screen into J8 and the A7Z into
-    J1. Plug the camera ribbon into the A7Z's camera connector (contacts as in
-    [Radxa's guide](https://docs.radxa.com/en/cubie/a7z/accessories/camera-4k)),
-    the pan servo (small mirror) into J3, the tilt servo (long mirror) into J4
-    and the laser leads into J5. Lower the stack into the shell, screen first,
+    J1. Peel the heatsink's tape and press it onto the A7Z's processor (its
+    biggest chip) for 10 seconds. Lower the stack into the shell, screen first,
     and screw the hat on with 4 M3 x 8: the two holes nearest you go into the
     shell's corner columns, the two far ones into the console.
 11. **Thumbwheel.** Press the M6 nut into the wheel. With the shell upside
     down, put a washer on the end of the wheel's column, then the wheel, nut
     side toward the column, so the rim pokes out through the left wall, then the
     second washer.
-12. **Floor in.** Lower the floor plate into the shell, the camera lens into
-    the front hole and the ring onto the lower washer, and screw it on with 4
-    countersunk M3 x 12.
+12. **Floor in.** First plug the camera ribbon into the A7Z's camera connector
+    (contacts as in
+    [Radxa's guide](https://docs.radxa.com/en/cubie/a7z/accessories/camera-4k)),
+    the pan servo (small mirror) into J3, the tilt servo (long mirror) into J4
+    and the laser leads into J5. Then lower the floor plate into the shell, the
+    camera lens into the front hole and the ring onto the lower washer, and
+    screw it on with 4 countersunk M3 x 12.
 13. **Hinge and tilt.** Press two 688ZZ bearings into each body lug, one from
     each face, flush with the faces. Lower the body onto the base so the lugs
     drop into their pockets between the cheeks and the tilt rod enters the hole
@@ -357,7 +437,7 @@ corners also work.
     cable down, press the head into its pocket and the cable into the channel
     below it. Leave the cable going straight down for the right exit, or tilt
     the body up and press it into the groove under the floor for the back or
-    left exit.
+    left exit. Plug in a 27 W USB-C supply (see [Parts to buy](#parts-to-buy)).
 
 Then run the Hardware check in the app: it fixes the screen and touch
 orientation, the knob direction, and which way each servo turns. The original
