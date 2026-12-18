@@ -4,8 +4,8 @@ A 3D-printable case for the Gatoino kit: Radxa Cubie A7Z under the hat, the
 4.0" MSP4021 touchscreen, the EC11 knob, a Radxa Camera 4K, and a laser
 scanner drawn from scratch that uses the original kit's mirrors, servos, laser
 diode and acrylic window. Every joint that moves or takes a knock turns on
-steel: ball bearings in the scanner, screws for the hinge and the tilt rails, a
-steel barrel nut for the tilt foot.
+steel: ball bearings in the scanner, a steel rod on ball bearings for the
+hinge, screws for the tilt rails, a steel barrel nut for the tilt foot.
 
 ![The case seen from where you sit](renders/view_user.png)
 
@@ -21,7 +21,8 @@ case toward the cat, so you see the cat play and the menu from the same side.
 - **Base.** A flat frame under the body. Four corner holes take M4
   suction cups, screw-in rubber feet, or nothing at all.
 - **Body.** The shell, the console and the floor plate hinge on the base along
-  the front edge, on two M4 screws. A thumbwheel on the left side tilts the
+  the front edge, on one 8 mm steel rod that runs through both hinges on four
+  ball bearings (see [Hinge](#hinge)). A thumbwheel on the left side tilts the
   body's back up, from flat to 35°, so the laser and the camera aim down at the
   floor in front of a shelf or table (see [Tilt](#tilt)).
 - **Console.** The hat, with the A7Z under it and the screen on top, is
@@ -34,9 +35,10 @@ case toward the cat, so you see the cat play and the menu from the same side.
 - **Camera.** The Radxa Camera 4K stands in a cradle on the floor at the
   front right and looks out through a flared hole. Camera and laser both sit
   on the tilting body, so they always aim at the same patch of floor.
-- **Power.** A 90° USB-C plug sinks into a fairing on the right side; the
-  cable leaves to the right, the left or under the screen, never out the front
-  (see [USB-C power](#usb-c-power)).
+- **Power.** A 90° USB-C plug sinks into the right wall, which sits 6 mm
+  further out than the left so the plug and its cable fit inside it. Nothing
+  stands proud of the side. The cable leaves to the right, the left or under
+  the screen, never out the front (see [USB-C power](#usb-c-power)).
 
 ![Tilted to 35 degrees](renders/tilt_35.png)
 
@@ -98,12 +100,33 @@ as the body tilts it rolls and slides along the channel, and because it is
 longer than the channel is wide, it can't turn, so the wheel drives the rod.
 Two M3 x 50 screws, put in from the base's front face, line the channel roof
 on either side of the rod's slot, so if the toy is knocked off a shelf the
-barrel pulls against steel, not a plastic lip. The hinge pins are M4 screws
-through 6 mm lugs. The wheel turns between two steel washers under a 24 mm
-column that is part of the left wall.
+barrel pulls against steel, not a plastic lip. The wheel turns between two
+steel washers under a 24 mm column that is part of the left wall.
 
 Each turn of the wheel tilts the body about 1.7° near flat and 1° near 35°, and
 the setting holds by itself.
+
+## Hinge
+
+![The hinge from the cat's side, tilted 18°: the rod, a body lug with its bearings, and the base cheeks either side](renders/hinge.png)
+
+The body hinges on one 8 mm steel rod, 100 mm long (the smooth rod sold for 3D
+printer axes), that runs through both hinges along the front edge. Each hinge
+is a 10 mm body lug holding two 688ZZ ball bearings (8 x 16 x 5 mm) back to
+back, between two 7 mm cheeks on the base, so the rod is held on both sides of
+every lug. The rod sits still in the cheeks and the body turns on the bearings.
+Small bosses on the cheeks touch only the bearings' inner rings, so nothing
+plastic rubs. An M3 x 8 screw with an M3 washer at each end of the rod laps over
+the rod's end and keeps it in.
+
+Below the base top, each lug is a disc round the hinge axis, so it turns inside
+a round pocket in the base and never pinches anything. The cheeks run down to
+the base's bottom and back into it, and each lug is braced up the front wall at
+about 45°, so both print without supports.
+
+The shell and base come out 182 mm deep with the 8 mm rod. For a 180 x 180 mm
+bed (Bambu A1 mini, Prusa MINI), set `hrod_d = 5` and `brg_d = 11` and use a 5 mm
+rod with 685ZZ bearings (5 x 11 x 5 mm): that brings both parts to 179.6 mm.
 
 ## Reset button
 
@@ -138,16 +161,19 @@ system can't see the button; for that, set `RuntimeWatchdogSec=15s` in
 
 ## USB-C power
 
-![The USB-C plug in its fairing, the cable in its channel](renders/usb_side.png)
+![The USB-C plug sunk in the right wall, the cable's slot running down into the base](renders/usb_side.png)
 
 Use a USB-C cable with a 90° "up/down angle" plug. Its head plugs into the hat's
-USB-C on the right and sinks into a pocket in a fairing on the outside of the
-right wall, so nothing sticks out to lever on the socket. USB-C is reversible:
-turn the plug so the cable points down. The cable snaps into a channel that runs
-down the fairing to the bottom of the body, and from there it can leave three
-ways:
+USB-C on the right and sinks into a pocket in the right wall, about 2.7 mm below
+its surface, so nothing sticks out to lever on the socket. The right wall sits
+6 mm further out than the left to make room: the pocket and the cable's channel
+are in a solid block inside it, and the rest of that wall is hollow like the
+others. USB-C is reversible: turn the plug so the cable points down. The cable
+snaps through a slot into a channel inside the wall that runs down to the
+bottom of the body, and from there it can leave three ways:
 
-- **Right:** straight down past the base, in a groove in the base's side.
+- **Right:** straight on down through the base, in the same kind of channel
+  and slot, and out under the base's edge.
 - **Under the screen:** into a groove under the floor plate, out under the
   back wall.
 - **Left:** the same groove, out under the left wall.
@@ -197,8 +223,9 @@ better choice for a toy that may be knocked off a shelf; PLA also works. Use
 0.2 mm layers, 3 walls, 15 % infill; print the scanner frame with 4 walls and
 40 % infill, and the rotors and capstans at 0.12 mm layers with 100 % infill so
 the bearing seats are round and the capstan groove is clean. The shell and the
-base need a bed of at least 165 x 180 mm (an Ender 3, a Prusa MK3/MK4 or a
-Bambu A1/P1 is fine; a 180 x 180 mm A1 mini is just enough).
+base need a bed of at least 165 x 185 mm (an Ender 3, a Prusa MK3/MK4 or a
+Bambu A1/P1 is fine). For a 180 x 180 mm bed, use the 5 mm hinge rod described
+under [Hinge](#hinge).
 
 The shell has a few bridges: 58 mm over the laser window, about 30 mm over the
 thumbwheel slot, 14 mm in the USB pocket and short ones over the vents. Good
@@ -223,7 +250,9 @@ written.
 | M6 threaded rod | 56 mm | Tilt rod (55 to 57 mm). | [M6 threaded rod, 1 m](https://www.zoro.com/zoro-select-fully-threaded-rod-m6-1mm-1-m-steel-class-48-zinc-plated-finish-m203800601000/i/G2276970/), or any hardware store. | $1 to $6 |
 | M6 hex nut | 1 | DIN 934, 10 mm across flats, pressed into the wheel. | Hardware store. | $0.20 |
 | M6 washers | 2 | DIN 125, 6.4 x 12 x 1.6 mm. | Hardware store. | $0.20 |
-| M4 screws | 2 | M4 x 12 button head (ISO 7380): hinge pins. | Any M4 assortment. | |
+| Hinge rod | 1 | 8 mm steel rod (linear shaft, h8), 100 mm long. Or 5 mm for a 180 mm bed (see [Hinge](#hinge)). | Sold for 3D printer axes: search "8mm x 100mm linear shaft", or cut a longer smooth rod. | $5 to $10 |
+| Hinge bearings | 4 | 688ZZ, 8 x 16 x 5 mm (685ZZ, 5 x 11 x 5 mm, with a 5 mm rod). | [DFRobot 10-pack](https://dfrobot.com/product-807.html), [VXB 10-pack](https://vxb.com/products/688zz-8x16-shielded-8x16x5-miniature-bearing-pack). | $6 to $12 per 10 |
+| M3 screws | 2 | M3 x 8, each with an M3 washer (7 mm across): keep the hinge rod in. | Any M3 assortment. | |
 | M3 screws | 2 | M3 x 50 socket head: tilt channel rails. | Any M3 assortment or hardware store. | |
 | M3 screws | 1 | M3 x 30: small mirror axle. | | |
 | M3 screws | 4 | M3 x 8: hat to shell and console. | | |
@@ -300,11 +329,15 @@ corners also work.
 12. **Floor in.** Lower the floor plate into the shell, the camera lens into
     the front hole and the ring onto the lower washer, and screw it on with 4
     countersunk M3 x 12.
-13. **Hinge and tilt.** Fit the two M4 x 12 through the base lugs into the
-    body lugs, snug, not tight. Lower the body until the rod enters the hole
-    under the wheel, and turn the wheel to catch the thread.
+13. **Hinge and tilt.** Press two 688ZZ bearings into each body lug, one from
+    each face, flush with the faces. Lower the body onto the base so the lugs
+    drop into their pockets between the cheeks and the tilt rod enters the hole
+    under the wheel; turn the wheel to catch the thread. Push the 8 mm rod in
+    from one side through all four cheeks and both pairs of bearings until it
+    is flush at both ends, then fit an M3 x 8 with a washer below each end so
+    the washer laps over the rod.
 14. **Knob.** Push the knob onto the EC11 shaft.
-15. **Power.** Plug the USB-C into the hat through the fairing on the right,
+15. **Power.** Plug the USB-C into the hat through the pocket in the right wall,
     cable down, press the head into its pocket and the cable into the channel
     below it. Leave the cable going straight down for the right exit, or tilt
     the body up and press it into the groove under the floor for the back or
@@ -355,10 +388,13 @@ small parts first, test-fit, and change the numbers near the top of the two
   623ZZ. If yours drop in loose, use 10.0.
 - **USB-C plug.** The pocket fits heads up to 14 x 7.5 mm (`usb_head`). Measure
   yours.
+- **Hinge bearings.** The seats in the body lugs are 16.15 mm, a light press
+  fit for 688ZZ (`brg_d` + 0.15). If yours drop in loose, take off 0.1.
 - **Barrel nut.** Set `barrel_l` to its length; the channel must be only
   0.5 mm wider so the nut can't turn.
 - **EC11.** The knob assumes a 20 mm shaft (shaft tip 20 mm above the hat).
-  Change `enc_tip` for another length.
+  Change `enc_tip` for another length. The knob stands 12 mm above the face;
+  change `knob_up` for a taller or shorter one.
 - **Screen.** The bezel stops 0.8 mm above the touch panel, so it never
   presses on it. If your screen sits higher or lower, change `glass_top`.
 

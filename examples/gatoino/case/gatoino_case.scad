@@ -7,8 +7,8 @@
 // Previews only: assembly, cutaway, section, parts, scanner
 //
 // The toy lies flat on a base that can take suction cups in its corners. The
-// body (shell + console + floor) hinges on the base along its front edge on two
-// M4 screws. A thumbwheel on the left side turns a nut on an M6 rod whose foot,
+// body (shell + console + floor) hinges on the base along its front edge on one
+// 8 mm steel rod that runs through both hinges, on four 688ZZ bearings. A thumbwheel on the left side turns a nut on an M6 rod whose foot,
 // a steel barrel nut, slides in a channel in the base lined with two M3 screws,
 // so the body's back rises (0 to 35 degrees) and the laser and camera aim down
 // at the floor in front of the toy.
@@ -20,8 +20,8 @@
 // laser scanner (gatoino_scanner.scad, drawn from scratch for the original
 // kit's mirrors, servos and diode) behind the kit's 84 x 42 mm acrylic window,
 // and a Radxa Camera 4K. Power comes in through a 90 degree USB-C plug sunk in
-// a fairing on the right side; the cable can leave right, left or under the
-// screen. Lanes on the floor carry the servo and laser leads and the camera
+// the right wall, which sits 6 mm further out than the left; the cable can
+// leave right, left or under the screen. Lanes on the floor carry the servo and laser leads and the camera
 // ribbon.
 //
 // Body coordinates: X to your right, Y away from you (toward the cat), Z up.
@@ -42,7 +42,9 @@ include <gatoino_scanner.scad>
 wall      = 2.4;
 skin      = 2.0;                    // top face thickness
 in_x      = 76.25;                  // hat half width 75.25 + 1 mm
-out_x     = in_x + wall;            // 78.65
+out_x     = in_x + wall;            // 78.65, the left side
+out_xr    = out_x + 6;              // 84.65, the right side: the USB-C plug and its cable sit inside this wall
+in_xr     = out_xr - wall;          // 82.25
 y_bi      = -60.5;                  // back wall, inside
 y_bo      = y_bi - wall;
 y_fi      = 99.3;                   // front wall, inside
@@ -111,13 +113,26 @@ cam_by    = 80;                     // front face of the board (Y); lens front l
 cam_hole  = 17;                     // lens opening, flares 45 degrees outward
 
 // ------------------------------------------------------------------ tilt
-// Steel takes the loads: two M4 screws are the hinge pins, an M6 barrel nut is
-// the foot, two M3 screws line the roof of the channel it slides in.
+// Steel takes the loads: one 8 mm steel rod is the hinge pin, through both
+// hinges, turning in four 688ZZ bearings; an M6 barrel nut is the foot, and two
+// M3 screws line the roof of the channel it slides in.
 hinge_y   = y_fo + 6.5;             // hinge axis, in front of the bottom front edge
 hinge_z   = z_bot;
-hinge_x   = 46;                     // body lugs at +/-[46, 52], base lugs at +/-[52.3, 58.3]
-lug_t     = 6;
-lug_r     = 6;
+// For a 180 x 180 mm bed use a 5 mm rod and 685ZZ bearings (5 x 11 x 5): hrod_d = 5, brg_d = 11.
+hrod_d    = 8;                      // 8 mm steel rod (linear shaft), 100 mm long
+hrod_l    = 100;
+brg_d     = 16;                     // 688ZZ bearing: 8 x 16 x 5, two back to back in each body lug
+brg_w     = 5;
+lug_t     = 2 * brg_w;              // body lug
+lug_r     = brg_d / 2 + 3;          // body lug radius (11): 3 mm of plastic round the bearings
+chk_t     = 7;                      // base cheeks on both sides of each body lug
+chk_r     = 6;                      // cheek radius above the hinge plane: the body's front edge swings past at 6.5
+lug_gap   = 0.6;                    // cheek to lug; a 0.5 mm boss on the cheek bears on the bearings' inner rings only
+// |x| of each side's outer cheek, body lug and inner cheek; the rod ends flush with the outer cheeks
+wash_dz   = hrod_d / 2 + 2.2;       // the end screws sit this far below the axis; their M3 washers lap 1.3 mm over the rod
+x_oc      = [hrod_l / 2 - chk_t, hrod_l / 2];          // 43 .. 50
+x_lg      = [x_oc[0] - lug_gap - lug_t, x_oc[0] - lug_gap];   // 32.4 .. 42.4
+x_ic      = [x_lg[0] - lug_gap - chk_t, x_lg[0] - lug_gap];   // 24.8 .. 31.8
 wheel_d   = 32;
 wheel_t   = 8;
 wheel_c   = [-out_x - 4 + wheel_d / 2, y_fo - 27.4];   // rim sticks out 4 mm on the left
@@ -147,13 +162,13 @@ module plan(x0, y0, x1, y1, r, z0, h) translate([0, 0, z0]) linear_extrude(h) rr
 // ==================================================================== SHELL
 module shell_outer() {
     hull() {
-        translate([0, 0, z_bot]) linear_extrude(z_top - z_bot - 1.2) rrect(-out_x, y_bo, out_x, y_fo, r_out);
-        translate([0, 0, z_top - 1.2]) linear_extrude(1.2) rrect(-out_x + 1.2, y_bo + 1.2, out_x - 1.2, y_fo - 1.2, r_out - 1.2);
+        translate([0, 0, z_bot]) linear_extrude(z_top - z_bot - 1.2) rrect(-out_x, y_bo, out_xr, y_fo, r_out);
+        translate([0, 0, z_top - 1.2]) linear_extrude(1.2) rrect(-out_x + 1.2, y_bo + 1.2, out_xr - 1.2, y_fo - 1.2, r_out - 1.2);
     }
 }
-module shell_cavity() plan(-in_x, y_bi, in_x, y_fi, r_out - wall, z_bot - 1, z_top_in - z_bot + 1);
+module shell_cavity() plan(-in_x, y_bi, in_xr, y_fi, r_out - wall, z_bot - 1, z_top_in - z_bot + 1);
 // the console sits over this opening
-module con_opening() plan(-in_x, y_bi, in_x, con_open_y, r_out - wall, z_top_in - 1, skin + 2);
+module con_opening() plan(-in_x, y_bi, in_xr, con_open_y, r_out - wall, z_top_in - 1, skin + 2);
 
 // The hat's two near holes screw into these columns, the two far holes into
 // the console. Each column runs square to the hat up to the rim and leans on
@@ -161,9 +176,9 @@ module con_opening() plan(-in_x, y_bi, in_x, con_open_y, r_out - wall, z_top_in 
 module hat_columns() for (p = hat_holes) if (p[1] < 0) intersection() {
     hull() to_con() {
         translate([p[0], p[1], 0]) cylinder(d = 6.5, h = 40);
-        translate([p[0] > 0 ? in_x - 0.1 : -in_x, p[1] - 3.25, 0]) cube([0.1, 6.5, 40]);
+        translate([p[0] > 0 ? in_xr - 0.1 : -in_x, p[1] - 3.25, 0]) cube([0.1, 6.5, 40]);
     }
-    box([-in_x - 1, y_bi - 1, z_floor], [in_x + 1, y_fi, z_top]);
+    box([-in_x - 1, y_bi - 1, z_floor], [in_xr + 1, y_fi, z_top]);
 }
 module hat_column_holes() for (p = hat_holes) if (p[1] < 0) to_con() translate([p[0], p[1], -1]) screw_pilot(11);
 
@@ -208,7 +223,7 @@ module con_screw_axis(d, h0, h1) for (s = [-1, 1])
     to_con() translate([s * con_screw_x, con_far + 0.7, h0]) cylinder(d = d, h = h1 - h0);
 module con_screw_holes() intersection() {
     con_screw_axis(3.4, -40, 0);
-    box([-out_x, -100, z_floor], [out_x, 200, z_top + eps]);
+    box([-out_x, -100, z_floor], [out_xr, 200, z_top + eps]);
 }
 
 // thumbwheel: trapped between this column (above) and a ring on the floor
@@ -222,27 +237,34 @@ module wheel_slot() {
     translate([wheel_c[0], wheel_c[1], z_floor]) cylinder(d = 13, h = col_z - z_floor + eps);
 }
 
-// hinge lugs on the body: hang below the front edge; nothing reaches back
-// below the hinge plane, so the base needs no pocket for them
+// hinge lugs on the body: a ring round two 688ZZ bearings, braced up the front
+// wall at about 45 degrees so it prints upside down. Below the hinge plane the
+// ring is round about the axis, so it turns inside a round pocket in the base.
 module body_lug_2d() difference() {
-    hull() {
-        translate([y_fo - 1.5, hinge_z]) square([1.5, -13 - hinge_z]);
+    union() {
+        hull() {
+            translate([y_fo - 2, hinge_z]) square([2, -hinge_z]);     // up the wall to Z = 0
+            translate([hinge_y, hinge_z]) circle(r = lug_r);
+        }
         translate([hinge_y, hinge_z]) circle(r = lug_r);
     }
-    translate([y_fo - 10, hinge_z - 20]) square([10.5, 20]);
+    translate([y_fi - 20, hinge_z]) square([20, 50]);                // nothing inside the body
 }
-module body_lugs() for (s = [-1, 1]) {
-    translate([s > 0 ? hinge_x : -hinge_x - lug_t, 0, 0]) rotate([90, 0, 90]) linear_extrude(lug_t) body_lug_2d();
+module body_lugs() for (s = [-1, 1]) translate([s > 0 ? x_lg[0] : -x_lg[1], 0, 0]) rotate([90, 0, 90]) linear_extrude(lug_t) body_lug_2d();
+// bearing seat straight through (press fit); the teardrop is cut flat so it stays inside the ring
+module body_lug_holes() for (s = [-1, 1]) translate([s * (x_lg[0] + x_lg[1]) / 2, hinge_y, hinge_z]) intersection() {
+    teardrop_x(brg_d + 0.15, lug_t + 2, -1);
+    translate([-lug_t, -20, -(lug_r - 2.1)]) cube([2 * lug_t, 40, 40]);
 }
-// M4 x 12 button head from outside the base lug, self-tapping into the body lug
-module body_lug_holes() for (s = [-1, 1]) translate([s * (hinge_x + lug_t / 2), hinge_y, hinge_z]) teardrop_x(3.4, lug_t + 2, -1);
 
 // ---------------------------------------------------------------- USB-C power
-// Use a 90 degree "up/down angle" USB-C cable. Its head plugs into J2 through
-// the right wall and sinks into a pocket in a fairing on the outside of the
-// wall; the cable leaves the head downward (USB-C is reversible, so any
-// up/down cable can be turned to point down) and snaps into a channel that runs
-// square to the hat down to the bottom of the body. From there it goes:
+// Use a 90 degree "up/down angle" USB-C cable. Its head plugs into J2 from the
+// right side and sinks into a pocket in a solid block inside the right wall,
+// which is 6 mm further out than the left one, so the head sits 2.7 mm below
+// the surface; the cable leaves the head downward (USB-C is reversible, so any
+// up/down cable can be turned to point down) and snaps through a slot into a
+// channel inside the wall that runs square to the hat down to the bottom of
+// the body. Nothing stands proud of the side. From there it goes:
 //   right:         straight down past the base, in a groove in the base's side
 //   under screen:  into a groove under the floor, out under the back wall
 //   left:          the same groove, out under the left wall
@@ -252,21 +274,19 @@ module body_lug_holes() for (s = [-1, 1]) translate([s * (hinge_x + lug_t / 2), 
 usb_head  = [7.5, 14, 29];          // pocket: depth (X), width, height (hat z: 5 above the plug axis, 24 below)
 usb_cab   = 4.6;                    // cable channel (cables 3.5 to 4.5 mm)
 usb_mouth = 3.4;                    // the channel's slot: narrower than the cable, it snaps in
-fair_t    = 6;                      // fairing stands this far out of the wall
 // body Y where the channel reaches the bottom of the body (-23)
 usb_y = let(zh = (z_bot - con_Zo - usbc_c[0] * con_s) / con_c) con_Yo + usbc_c[0] * con_c - zh * con_s;
 module fair2d() translate([usbc_c[0], usbc_c[1]]) hull() {
     rrect(-10.5, -27, 10.5, 8.5, 5);
     rrect(-6, -70, 6, -27, 4);
 }
-// in hat coordinates; 2D (u, v) of fair2d -> (y, z), extruded along +x
-module usb_fairing() intersection() {
-    to_con() hull() {
-        translate([out_x - 1, 0, 0]) rotate([90, 0, 90]) linear_extrude(eps) fair2d();
-        translate([out_x + fair_t - eps, 0, 0]) rotate([90, 0, 90]) linear_extrude(eps) offset(delta = -2) fair2d();
-    }
-    box([0, -100, z_bot], [out_x + fair_t + 1, 100, z_top - 1.5]);
+// in hat coordinates; 2D (u, v) of fair2d -> (y, z), extruded along +x from the plug's face
+module usb_block() intersection() {
+    to_con() translate([75.4, 0, 0]) rotate([90, 0, 90]) linear_extrude(20) fair2d();
+    shell_outer();
 }
+// what the floor plate keeps clear of
+module usb_block_clear() to_con() translate([75.4 - fit, 0, 0]) rotate([90, 0, 90]) linear_extrude(20) offset(delta = fit) fair2d();
 module usb_cut() to_con() {
     // pocket for the plug head, open to the outside
     translate([75.4, 0, 0]) rotate([90, 0, 90]) linear_extrude(20)
@@ -278,7 +298,7 @@ module usb_cut() to_con() {
 // the groove under the floor: a 2D path, sampled along its bends
 function arc(c, r, a0, a1, n = 8) = [for (i = [0:n]) c + r * [cos(a0 + (a1 - a0) * i / n), sin(a0 + (a1 - a0) * i / n)]];
 usb_left_y = -47;
-usb_main   = concat([[out_x + 3, usb_y]], arc([78, usb_y - 8], 8, 90, 180), arc([62, usb_left_y + 8], 8, 0, -90), [[-out_x - 3, usb_left_y]]);
+usb_main   = concat([[76.4 + usb_cab / 2, usb_y]], arc([78, usb_y - 8], 8, 90, 180), arc([62, usb_left_y + 8], 8, 0, -90), [[-out_x - 3, usb_left_y]]);
 usb_back   = concat(arc([8, usb_left_y - 8], 8, 90, 180), [[0, y_bo - 3]]);
 module band(pts, w) for (i = [0:len(pts) - 2]) hull() { translate(pts[i]) circle(d = w); translate(pts[i + 1]) circle(d = w); }
 module usb_paths(w) { band(usb_main, w); band(usb_back, w); }
@@ -289,7 +309,7 @@ module usb_groove() {
 }
 module usb_ridge() translate([0, 0, z_floor - eps]) linear_extrude(usb_cab + 1.2 - floor_t + eps) intersection() {
     usb_paths(usb_cab + 2.4);
-    rrect(-in_x + fit, y_bi + fit, in_x - fit, y_fi - fit, r_out - wall - fit);
+    rrect(-in_x + fit, y_bi + fit, in_xr - fit, y_fi - fit, r_out - wall - fit);
 }
 // notches in the walls' bottom edges where the groove passes under them
 module usb_wall_notch() translate([0, 0, z_bot - 1]) linear_extrude(usb_cab + 1) usb_paths(usb_cab);
@@ -309,7 +329,7 @@ module shell() {
             camera_stop();
             wheel_column();
             body_lugs();
-            usb_fairing();
+            usb_block();
         }
         hat_column_holes();
         floor_column_holes();
@@ -396,13 +416,13 @@ module far_hat_boss_holes() for (p = hat_holes) if (p[1] > 0) translate([p[0], p
 
 // outer shape in hat coordinates: open below, 3 mm chamfer on the top far edge
 module con_outer_h() hull() {
-    translate([-out_x, -150, -120]) cube([2 * out_x, 150 + con_far + wall, 120 + con_face - 3]);
-    translate([-out_x, -150, -120]) cube([2 * out_x, 150 + con_far + wall - 3, 120 + con_face]);
+    translate([-out_x, -150, -120]) cube([out_x + out_xr, 150 + con_far + wall, 120 + con_face - 3]);
+    translate([-out_x, -150, -120]) cube([out_x + out_xr, 150 + con_far + wall - 3, 120 + con_face]);
 }
-module con_inner_h() translate([-in_x, -150, -120]) cube([2 * in_x, 150 + con_far, 120 + con_face_in]);
+module con_inner_h() translate([-in_x, -150, -120]) cube([in_x + in_xr, 150 + con_far, 120 + con_face_in]);
 module con_space() intersection() {       // the console's outside: above the bay top, inside the body plan
     to_con() con_outer_h();
-    plan(-out_x, y_bo, out_x, y_fo, r_out, z_top, 80);
+    plan(-out_x, y_bo, out_xr, y_fo, r_out, z_top, 80);
 }
 module console() {
     difference() {
@@ -411,7 +431,7 @@ module console() {
                 con_space();
                 intersection() {
                     to_con() con_inner_h();
-                    plan(-in_x, y_bi, in_x, y_fi, r_out - wall, z_top - 1, 80);
+                    plan(-in_x, y_bi, in_xr, y_fi, r_out - wall, z_top - 1, 80);
                 }
             }
             // these hang down into the shell through the opening
@@ -422,7 +442,7 @@ module console() {
             intersection() { con_screw_axis(6, -40, 3); con_space(); }
         }
         to_con() { screen_window(); knob_well_cut(); far_hat_boss_holes(); reset_cut(); }
-        intersection() { con_screw_axis(2.6, -40, 1.5); box([-out_x, -100, z_top - 1], [out_x, 200, 100]); }
+        intersection() { con_screw_axis(2.6, -40, 1.5); box([-out_x, -100, z_top - 1], [out_xr, 200, 100]); }
     }
 }
 
@@ -472,7 +492,7 @@ module lane(pts, w, h) {
 riser_y1 = -53;                     // front face of the riser
 module riser_solid() intersection() {
     box([riser[0] - lane_w / 2 - lane_t, riser[1], z_floor - eps], [riser[0] + lane_w / 2 + lane_t, riser_y1, riser[2]]);
-    plan(-in_x + fit, y_bi + fit, in_x - fit, y_fi - fit, r_out - wall - fit, z_floor - 1, 30);
+    plan(-in_x + fit, y_bi + fit, in_xr - fit, y_fi - fit, r_out - wall - fit, z_floor - 1, 30);
 }
 module riser_cut() {
     x0 = riser[0] - lane_w / 2; x1 = riser[0] + lane_w / 2;
@@ -502,7 +522,7 @@ module countersunk_m3(p) translate([p[0], p[1], z_bot - 1]) {
 module floor_plate() {
     difference() {
         union() {
-            plan(-in_x + fit, y_bi + fit, in_x - fit, y_fi - fit, r_out - wall - fit, z_bot, floor_t);
+            plan(-in_x + fit, y_bi + fit, in_xr - fit, y_fi - fit, r_out - wall - fit, z_bot, floor_t);
             // ring the thumbwheel sits on
             translate([wheel_c[0], wheel_c[1], z_floor - eps]) cylinder(d = 16, h = 0.3 + eps);
             camera_cradle();
@@ -514,6 +534,7 @@ module floor_plate() {
         for (p = sc_holes) countersunk_m3(scp(p));      // scanner, M3 x 8 countersunk
         floor_vents();
         usb_groove();
+        usb_block_clear();
     }
 }
 
@@ -552,49 +573,67 @@ module tslot_cut() {
 // suction cups (M4 stud, 30-40 mm) or screw-in rubber feet; the front pair sits
 // further in, clear of the tilt channel
 cup_in  = 20;
-cup_pos = [[-(out_x - cup_in), y_bo + cup_in], [out_x - cup_in, y_bo + cup_in],
+cup_pos = [[-(out_x - cup_in), y_bo + cup_in], [out_xr - cup_in, y_bo + cup_in],
            [-40, y_fo - cup_in], [40, y_fo - cup_in]];
 cup_plate = 3;                       // plastic under the nut: suits studs 6 mm and longer
-// below the base top it runs back into the base; above it, only the round end
-// (the body's front edge swings past it 0.5 mm away)
-module base_lug_2d() {
+// hinge: on each side a body lug between two cheeks on the base. Below the base
+// top the cheeks run back into the base and down to its bottom; above it there
+// is only the round end, which the body's front edge swings past 0.5 mm away.
+module base_cheek_2d() {
     hull() {
         translate([y_fo - 2, z_base]) square([2, base_t]);
+        translate([y_fo - 2, z_base]) square([hinge_y - y_fo + 2, eps]);
         intersection() {
             translate([hinge_y, hinge_z]) circle(r = lug_r);
             translate([hinge_y - lug_r, z_base]) square([2 * lug_r, hinge_z - z_base]);
         }
-        translate([hinge_y - lug_r, z_base]) square([2 * lug_r, eps]);
     }
-    translate([hinge_y, hinge_z]) circle(r = lug_r);
+    translate([hinge_y, hinge_z]) circle(r = chk_r);
 }
+// 0.5 mm bosses on the cheeks' inner faces: they touch the bearings' inner rings only
+module cheek_bosses(d = hrod_d + 2) for (s = [-1, 1], x = [x_lg[0] - lug_gap, x_lg[1] + lug_gap - 0.5])
+    translate([s * x - (s < 0 ? 0.5 : 0), hinge_y, hinge_z]) rotate([0, 90, 0]) cylinder(d = d, h = 0.5);
+module lug_pockets() for (s = [-1, 1]) translate([s * (x_lg[0] + x_lg[1]) / 2, hinge_y, hinge_z])
+    rotate([0, 90, 0]) cylinder(r = lug_r + 0.6, h = lug_t + 2 * lug_gap, center = true);
 module base() {
     difference() {
         union() {
             difference() {
-                translate([0, 0, z_base]) linear_extrude(base_t) rrect(-out_x, y_bo, out_x, y_fo, r_out);
-                translate([0, 0, z_base - 1]) linear_extrude(base_t + 2) rrect(-out_x + rim, y_bo + rim, out_x - rim, y_fo - rim, 4);
+                translate([0, 0, z_base]) linear_extrude(base_t) rrect(-out_x, y_bo, out_xr, y_fo, r_out);
+                translate([0, 0, z_base - 1]) linear_extrude(base_t + 2) rrect(-out_x + rim, y_bo + rim, out_xr - rim, y_fo - rim, 4);
             }
             // corner pads for the cups, cross bars
             translate([0, 0, z_base]) linear_extrude(base_t) intersection() {
-                rrect(-out_x, y_bo, out_x, y_fo, r_out);
+                rrect(-out_x, y_bo, out_xr, y_fo, r_out);
                 for (p = cup_pos) translate(p) rrect(-cup_in - 1, -cup_in - 1, cup_in + 1, cup_in + 1, 4);
             }
-            translate([-out_x + 1, 18, z_base]) cube([2 * out_x - 2, 12, base_t]);
+            translate([-out_x + 1, 18, z_base]) cube([out_x + out_xr - 2, 12, base_t]);
+            // solid round the USB cable's channel on the right
+            box([72, usb_y - 7, z_base], [out_xr - 1, usb_y + 7, z_bot]);
             translate([-6, y_bo + 1, z_base]) cube([12, y_fo - y_bo - 2, base_t]);
             // block around the tilt channel
             translate([0, 0, z_base]) linear_extrude(base_t)
                 rrect(-out_x + 1, rail_y[0] - 8, wheel_c[0] + 13, y_fo - rim + 2, 3);
-            for (s = [-1, 1]) translate([s > 0 ? hinge_x + lug_t + 0.3 : -hinge_x - 2 * lug_t - 0.3, 0, 0])
-                rotate([90, 0, 90]) linear_extrude(lug_t) base_lug_2d();
+            for (s = [-1, 1]) translate([s > 0 ? x_ic[0] : -x_oc[1], 0, 0])
+                rotate([90, 0, 90]) linear_extrude(x_oc[1] - x_ic[0]) base_cheek_2d();
         }
         tslot_cut();
-        // USB cable exits: a groove down the right side, small notches in the top edge at the back and left
-        box([out_x - 3.4, usb_y - 2.6, z_base - 1], [out_x + 1, usb_y + 2.6, z_bot + 1]);
+        // USB cable, right exit: the body's channel carries on down through the base, with the
+        // same snap-in slot, and turns out under the edge at the bottom
+        translate([76.4, usb_y - usb_cab / 2, z_base - 1]) cube([usb_cab, usb_cab, base_t + 2]);
+        translate([76.4, usb_y - usb_mouth / 2, z_base - 1]) cube([out_xr - 76.4 + 1, usb_mouth, base_t + 2]);
+        translate([76.4, usb_y - usb_cab / 2, z_base - 1]) cube([out_xr - 76.4 + 1, usb_cab, 6]);
+        // left and under-screen exits: small notches in the top edge
         box([-2.6, y_bo - 1, z_bot - 2.5], [2.6, y_bo + 2.5, z_bot + 1]);
         box([-out_x - 1, usb_left_y - 2.6, z_bot - 2.5], [-out_x + 2.5, usb_left_y + 2.6, z_bot + 1]);
-        // hinge: M4 clearance through the base lug, the screw threads into the body lug
-        for (s = [-1, 1]) translate([s * (hinge_x + 1.5 * lug_t + 0.3), hinge_y, hinge_z]) teardrop_x(4.4, lug_t + 2, 1);
+        // hinge: a round pocket for each body lug (the bosses stay), the rod's hole through
+        // all four cheeks, and at each end an M3 x 8 whose washer laps over the rod's end
+        difference() { lug_pockets(); cheek_bosses(); }
+        intersection() {
+            translate([0, hinge_y, hinge_z]) teardrop_x(hrod_d + 0.25, hrod_l + 4, 1);
+            box([-hrod_l, hinge_y - 10, hinge_z - 10], [hrod_l, hinge_y + 10, hinge_z + hrod_d / 2 + 0.5]);
+        }
+        for (s = [-1, 1]) translate([s * (hrod_l / 2 + 1), hinge_y, hinge_z - wash_dz]) rotate([0, -s * 90, 0]) cylinder(d = 2.6, h = 9);
         // M4 stud through a 3 mm plate; round pocket above for a hex or knurled thumb nut
         for (p = cup_pos) translate([p[0], p[1], z_base - 1]) {
             cylinder(d = 4.5, h = base_t + 2);
@@ -604,8 +643,9 @@ module base() {
 }
 
 // ==================================================================== SMALL PARTS
-// EC11 knob (hat coordinates): sits in the well, bottom 14 mm above the hat, top 6 mm proud of the face
-knob_z0 = 14; knob_h = con_face + 6 - knob_z0;   // 15.5
+// EC11 knob (hat coordinates): sits in the well, bottom 14 mm above the hat, top 12 mm proud of the face
+knob_up = 12;
+knob_z0 = 14; knob_h = con_face + knob_up - knob_z0;   // 21.5
 enc_tip = 20;                                    // shaft tip above the hat (EC11, 20 mm shaft)
 module knob(shaft = "D") {
     bore_h = enc_tip + 0.3 - knob_z0;
@@ -684,8 +724,17 @@ module assembly(cut = false) {
     // body rotates about the hinge axis: back up, front down
     translate([0, hinge_y, hinge_z]) rotate([-tilt, 0, 0]) translate([0, -hinge_y, -hinge_z]) body_assembly(cut);
     // tilt rod: square to the body; its barrel-nut foot stays on the channel floor
+    hinge_mock();
     color("silver") translate([0, hinge_y, hinge_z]) rotate([-tilt, 0, 0]) translate([0, -hinge_y, -hinge_z])
         tilt_rod_mock((foot_h + (hinge_y - wheel_c[1]) * sin(tilt)) / cos(tilt));
+}
+// the hinge rod, its four bearings and the two end washers (they turn about their own axis, so they stay put)
+module hinge_mock() translate([0, hinge_y, hinge_z]) rotate([0, 90, 0]) {
+    color("silver") cylinder(d = hrod_d, h = hrod_l, center = true);
+    for (s = [-1, 1], k = [0, 1]) color("goldenrod") translate([0, 0, s * (x_lg[0] + k * brg_w) - (s < 0 ? brg_w : 0)])
+        difference() { cylinder(d = brg_d, h = brg_w); translate([0, 0, -1]) cylinder(d = hrod_d + 0.1, h = brg_w + 2); }
+    for (s = [-1, 1]) color("silver") translate([wash_dz, 0, s * hrod_l / 2 - (s < 0 ? 0.5 : 0)]) difference() {
+        cylinder(d = 7, h = 0.5); translate([0, 0, -1]) cylinder(d = 3.2, h = 2); }
 }
 rod_L = 56;                          // M6 threaded rod (55 to 57 mm); its end sits 1.5 mm inside the barrel
 // body coordinates; h = depth of the barrel's centre below the hinge plane
