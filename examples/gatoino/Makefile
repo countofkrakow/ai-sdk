@@ -148,10 +148,10 @@ $(SIM_TARGET): $(SIM_SRCS)
 # Scripted 40 s run of the simulator with no window; prints a summary line.
 web: $(WEB_DIR)/gatoino.js
 
-$(WEB_DIR)/gatoino.js: $(WEB_SRCS) src/web/index.html src/web/catalogue.json
+$(WEB_DIR)/gatoino.js: $(WEB_SRCS) src/web/index.html src/web/catalogue.json src/web/toy-frame.png
 	mkdir -p $(WEB_DIR)
 	$(EMXX) $(WEB_CXXFLAGS) -o $@ $(WEB_SRCS) $(WEB_LDFLAGS)
-	cp -r src/web/index.html src/web/catalogue.json src/web/listing $(WEB_DIR)/
+	cp -r src/web/index.html src/web/catalogue.json src/web/toy-frame.png src/web/listing $(WEB_DIR)/
 
 sim-check: $(SIM_TARGET)
 	./$(SIM_TARGET) --headless --seconds 40 --seed 1

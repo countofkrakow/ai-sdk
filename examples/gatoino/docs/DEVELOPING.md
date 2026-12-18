@@ -382,8 +382,16 @@ person's true box.
 
 The simulator also runs in a web browser: `make web` compiles the same
 control loop, UI and simulated room to WebAssembly with Emscripten. The page
-(`src/web/index.html`) shows the camera view and the toy's screen side by
-side, or stacked on a phone, with on-screen knob and room buttons. It takes
+(`src/web/index.html`) shows the camera view and the toy side by side, or
+stacked on a phone, with on-screen knob and room buttons. The toy is
+`src/web/toy-frame.png`, a low-poly front view of the case model
+(`case/gatoino_case.scad`, from the case pull request), with a hole where the
+screen canvas shows through. The page shows all of it, only its console, or only
+the screen's bezel, whichever is the most that still leaves the screen at
+least 330 px wide (a little over the real 4.0" panel). Over the drawn knob,
+dragging around it turns it (18° a detent, like the EC11), a click presses
+it and holding it 800 ms goes back; the drawn reset button restarts the
+page, as the hat's button reboots the board. It takes
 the same keys as the desktop simulator except `q`, and the same mouse
 controls (click the camera view to aim, drag the cat, the wheel over the
 screen turns the knob). It has every menu and setting the toy has except
@@ -418,9 +426,9 @@ make web                      # OPENCV_WASM=<prefix> if not $HOME/opencv-wasm
 python3 -m http.server -d web-build 8000   # open http://localhost:8000
 ```
 
-`web-build/` holds `index.html`, `gatoino.js`, `gatoino.wasm`, and
-`catalogue.json` with the `listing/` art: the package that is published on
-PlayDrop.
+`web-build/` holds `index.html`, `gatoino.js`, `gatoino.wasm`,
+`toy-frame.png`, and `catalogue.json` with the `listing/` art: the package
+that is published on PlayDrop.
 
 ## Clips
 

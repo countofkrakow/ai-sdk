@@ -360,7 +360,10 @@ unchanged. Only the camera, the NPU and the motors are swapped out.
 - **Windows.** A ready-to-run `gatoino-sim.exe`; see
   [windows/README.md](windows/README.md).
 - **Browser.** The same simulator compiled to WebAssembly, with on-screen
-  knob and room buttons. It has every menu and setting except Record a clip.
+  knob and room buttons. The toy's screen sits in a low-poly model of the
+  toy itself, made from its case, whose knob turns and presses and whose
+  reset button restarts it. It has every menu and setting except Record a
+  clip.
 - **Checks.** Scripted runs without a window play a game, walk the menus and
   run every Hardware check test on a deliberately miswired rig. They print a
   summary that includes how many frames the lit dot touched the cat or a

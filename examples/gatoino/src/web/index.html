@@ -46,6 +46,23 @@
   #camera.grabbing { cursor: grabbing; }
   #screen { cursor: pointer; }
 
+  /* The toy itself, low-poly, around its screen. The frame is a front view of
+     the case with a hole over the screen; layout() picks how much of it shows
+     and places the screen, knob and reset button over it. */
+  #screen-box { background: transparent; box-shadow: none; border-radius: 0; }
+  #screen-box.bezel { border-radius: 12px; }
+  #screen-box > * { position: absolute; }
+  #screen-box #screen { width: auto; height: auto; }
+  #toy-frame { display: block; max-width: none; pointer-events: none; -webkit-user-drag: none; }
+  #toy-knob, #toy-reset { border-radius: 50%; touch-action: none; }
+  #toy-knob { cursor: grab; }
+  #toy-knob.down { cursor: grabbing; box-shadow: 0 0 0 3px rgba(255, 255, 255, .22); }
+  #toy-knob .mark { position: absolute; border-radius: 50%; border: 2px solid rgba(70, 34, 6, .85); }
+  #toy-reset { cursor: pointer; }
+  #toy-reset:hover, #toy-knob:hover { box-shadow: 0 0 0 2px rgba(255, 255, 255, .16); }
+  #toy-reset.down { box-shadow: 0 0 0 3px rgba(255, 90, 78, .6); }
+  #screen-box.bezel #toy-knob, #screen-box.bezel #toy-reset { display: none; }
+
   #controls { display: flex; flex-wrap: wrap; justify-content: center; gap: 8px 18px; padding: 10px; }
   .group { display: flex; gap: 6px; align-items: center; }
   .group .label { color: var(--muted); font-size: 12px; margin-right: 2px; }
@@ -88,8 +105,13 @@
     </figure>
   </div>
   <div class="panel" id="screen-panel">
-    <div class="cap"><b>Toy screen</b> · tap it, or use the knob</div>
-    <figure id="screen-box"><canvas id="screen" width="480" height="320"></canvas></figure>
+    <div class="cap" id="screen-cap"><b>Toy</b> · tap the screen, turn or press the knob</div>
+    <figure id="screen-box">
+      <canvas id="screen" width="480" height="320"></canvas>
+      <img id="toy-frame" src="toy-frame.png" width="1794" height="1902" alt="" draggable="false">
+      <div id="toy-knob" role="button" title="Knob: drag around it or use the wheel to turn, click to press, hold to go back"><div class="mark"></div></div>
+      <div id="toy-reset" role="button" title="Reset button: restarts the toy"></div>
+    </figure>
   </div>
 </main>
 
@@ -119,7 +141,7 @@
     <p>Gatoino is a small robot that plays laser chase with your cat. A camera finds the cat, two servos aim the laser, and it plays on its own. This page runs the toy's real control code against a simulated room.</p>
     <ul>
       <li><b>Camera</b> (left or top) is the live feed: what the toy sees. The boxes mark the cat and any person, and the red dot is the laser. Tap or click anywhere to aim the laser yourself, or drag the cat to move it.</li>
-      <li><b>Toy screen</b> is the toy's touchscreen, with its status and menus. Tap it, or use the knob buttons. The wheel over it turns the knob too.</li>
+      <li><b>Toy</b> is the toy itself, with its touchscreen showing the status and menus. Tap the screen, or use its knob: drag around the knob or use the mouse wheel to turn it, click it to press, and hold it to go back. The knob buttons below do the same. The small button under the knob restarts the toy, as on the real one.</li>
       <li>Turn the knob on the status page, or pick <b>Live view</b>, to see the feed full size. <b>Back</b> returns to the menus. Try <b>Game modes</b> to pick or mix play styles, and <b>Game history</b> to see which modes the cat liked.</li>
       <li><b>Room</b> buttons bring the cat or a person in and out. The toy wakes up when it sees the cat. The laser steers around the cat and people and switches off when it gets close.</li>
     </ul>
@@ -142,9 +164,30 @@
   var contexts = [camera.getContext('2d'), screen.getContext('2d')];
   var ready = false;
 
-  // Fit the views in the window. Normally the camera and the toy's screen sit
-  // side by side or stacked, whichever is bigger; while the toy's live view
-  // is open the camera is the only panel and fills the space.
+  // The low-poly toy (toy-frame.png, a front view of the case model, cropped
+  // to the toy). Positions are in the image's pixels.
+  var TOY = {
+    screen: { x: 295, y: 881, w: 897, h: 597 },      // the 480 x 320 active area
+    knob: { x: 1573.5, y: 1179.5, r: 107.4, mark: 70.5, markR: 11 },
+    reset: { x: 1542, y: 1513.2, r: 64.4 },
+    // How much of the toy shows, most first. The first one whose screen comes
+    // out at least MIN_SCREEN px wide is used; small windows get the bezel.
+    crops: [
+      { name: 'toy', x: 0, y: 0, w: 1794, h: 1902 },
+      { name: 'console', x: 0, y: 700, w: 1794, h: 1202 },
+      { name: 'bezel', x: 226, y: 788, w: 1036, h: 761 }
+    ]
+  };
+  var MIN_SCREEN = 330;   // a little over the real 4.0" panel's 316 CSS px
+  var screenCap = document.getElementById('screen-cap');
+  var toyFrame = document.getElementById('toy-frame');
+  var toyKnob = document.getElementById('toy-knob');
+  var toyMark = toyKnob.firstChild;
+  var toyReset = document.getElementById('toy-reset');
+
+  // Fit the views in the window. Normally the camera and the toy sit side by
+  // side or stacked, whichever is bigger; while the toy's live view is open
+  // the camera is the only panel and fills the space.
   function layout() {
     var header = document.querySelector('header').offsetHeight;
     var controls = document.getElementById('controls').offsetHeight;
@@ -157,19 +200,48 @@
       size(cameraBox, h * 4 / 3, h);
       return;
     }
-    var sideH = Math.min(availH - cap, (availW - gap) / (4 / 3 + 3 / 2));
-    var stackW = Math.min(availW, (availH - gap - 2 * cap) / (3 / 4 + 2 / 3));
-    var sideArea = sideH * sideH * (4 / 3 + 3 / 2);
-    var stackArea = stackW * stackW * (3 / 4 + 2 / 3);
-    if (sideArea >= stackArea) {
-      stage.classList.remove('stacked');
-      size(cameraBox, sideH * 4 / 3, sideH);
-      size(screenBox, sideH * 3 / 2, sideH);
-    } else {
-      stage.classList.add('stacked');
-      size(cameraBox, stackW, stackW * 3 / 4);
-      size(screenBox, stackW, stackW * 2 / 3);
+    var pick = null;
+    for (var i = 0; i < TOY.crops.length; i++) {
+      var fit = arrange(TOY.crops[i], availW, availH, gap, cap);
+      pick = fit;
+      if (fit.toyW * TOY.screen.w / fit.crop.w >= MIN_SCREEN) break;
     }
+    stage.classList.toggle('stacked', pick.stacked);
+    size(cameraBox, pick.camW, pick.camH);
+    size(screenBox, pick.toyW, pick.toyH);
+    placeToy(pick.crop, Math.floor(pick.toyW) / pick.crop.w);
+  }
+  // Camera and toy side by side or stacked, whichever covers more.
+  function arrange(crop, availW, availH, gap, cap) {
+    var a = crop.w / crop.h;
+    var sideH = Math.max(1, Math.min(availH - cap, (availW - gap) / (4 / 3 + a)));
+    var stackW = Math.max(1, Math.min(availW, (availH - gap - 2 * cap) / (3 / 4 + 1 / a)));
+    if (sideH * sideH * (4 / 3 + a) >= stackW * stackW * (3 / 4 + 1 / a)) {
+      return { crop: crop, stacked: false, camW: sideH * 4 / 3, camH: sideH, toyW: sideH * a, toyH: sideH };
+    }
+    return { crop: crop, stacked: true, camW: stackW, camH: stackW * 3 / 4, toyW: stackW, toyH: stackW / a };
+  }
+  function placeToy(crop, k) {
+    function at(el, x, y, w, h) {
+      el.style.left = Math.round((x - crop.x) * k) + 'px';
+      el.style.top = Math.round((y - crop.y) * k) + 'px';
+      el.style.width = Math.round(w * k) + 'px';
+      el.style.height = Math.round(h * k) + 'px';
+    }
+    screenBox.classList.toggle('bezel', crop.name === 'bezel');
+    at(toyFrame, 0, 0, 1794, 1902);
+    var s = TOY.screen;
+    // A hair larger than the hole, so no gap shows at its edges after rounding.
+    at(screen, s.x - 1, s.y - 1, s.w + 2, s.h + 2);
+    var kb = TOY.knob, hit = kb.r * 1.15;
+    at(toyKnob, kb.x - hit, kb.y - hit, 2 * hit, 2 * hit);
+    toyMark.style.left = Math.round((hit - kb.markR) * k - 2) + 'px';
+    toyMark.style.top = Math.round((hit - kb.mark - kb.markR) * k - 2) + 'px';
+    toyMark.style.width = toyMark.style.height = Math.round(2 * kb.markR * k) + 'px';
+    var rs = TOY.reset;
+    at(toyReset, rs.x - rs.r, rs.y - rs.r, 2 * rs.r, 2 * rs.r);
+    screenCap.innerHTML = crop.name === 'bezel' ? '<b>Toy screen</b> · tap it, or use the knob'
+                                                : '<b>Toy</b> · tap the screen, turn or press the knob';
   }
   function size(el, w, h) {
     el.style.width = Math.max(1, Math.floor(w)) + 'px';
@@ -214,16 +286,75 @@
   screen.addEventListener('pointerup', touchEnd);
   screen.addEventListener('pointercancel', touchEnd);
   var wheelAccum = 0;
-  screen.addEventListener('wheel', function (e) {
+  screenBox.addEventListener('wheel', function (e) {
     e.preventDefault();
     wheelAccum += e.deltaY;
     var steps = Math.trunc(wheelAccum / 60);
     if (steps === 0 && Math.abs(e.deltaY) >= 1 && e.deltaMode !== 0) steps = Math.sign(e.deltaY);
     if (steps !== 0) {
       wheelAccum = 0;
-      call('gatoino_knob', 0, Math.max(-3, Math.min(3, steps)));
+      turnKnob(Math.max(-3, Math.min(3, steps)));
     }
   }, { passive: false });
+
+  // The toy's knob: drag around it to turn (20 detents a turn, like the
+  // EC11), click to press, hold to go back (the toy's 800 ms long press).
+  var knobAngle = 0, knobTurn = null;
+  // Every way of turning the knob (drag, wheel, buttons, keys) turns the drawn one.
+  function turnKnob(steps) {
+    knobAngle += steps * 18;
+    toyKnob.style.transform = 'rotate(' + knobAngle + 'deg)';
+    call('gatoino_knob', 0, steps);
+  }
+  function pointerAngle(e) {
+    var r = toyKnob.getBoundingClientRect();
+    return Math.atan2(e.clientY - (r.top + r.height / 2), e.clientX - (r.left + r.width / 2)) * 180 / Math.PI;
+  }
+  toyKnob.addEventListener('pointerdown', function (e) {
+    toyKnob.setPointerCapture(e.pointerId);
+    toyKnob.classList.add('down');
+    knobTurn = { last: pointerAngle(e), sum: 0, turned: false, held: false };
+    knobTurn.timer = setTimeout(function () {
+      if (knobTurn && !knobTurn.turned) { knobTurn.held = true; call('gatoino_knob', 2, 0); }
+    }, 800);
+    e.preventDefault();
+  });
+  toyKnob.addEventListener('pointermove', function (e) {
+    if (!knobTurn || knobTurn.held) return;
+    var a = pointerAngle(e), d = a - knobTurn.last;
+    if (d > 180) d -= 360;
+    if (d < -180) d += 360;
+    knobTurn.last = a;
+    knobTurn.sum += d;
+    var steps = Math.trunc(knobTurn.sum / 18);
+    if (steps !== 0) {
+      knobTurn.sum -= steps * 18;
+      knobTurn.turned = true;
+      turnKnob(Math.max(-3, Math.min(3, steps)));
+    }
+  });
+  function knobEnd(e) {
+    if (!knobTurn) return;
+    clearTimeout(knobTurn.timer);
+    if (e.type === 'pointerup' && !knobTurn.turned && !knobTurn.held) call('gatoino_knob', 1, 0);
+    knobTurn = null;
+    toyKnob.classList.remove('down');
+  }
+  toyKnob.addEventListener('pointerup', knobEnd);
+  toyKnob.addEventListener('pointercancel', knobEnd);
+
+  // The reset button under the knob reboots the real toy; here it restarts
+  // the page, keeping settings and history.
+  toyReset.addEventListener('pointerdown', function (e) { toyReset.classList.add('down'); e.preventDefault(); });
+  toyReset.addEventListener('pointerleave', function () { toyReset.classList.remove('down'); });
+  toyReset.addEventListener('pointerup', function () {
+    if (!toyReset.classList.contains('down')) return;
+    toyReset.classList.remove('down');
+    call('gatoino_persist');
+    status.hidden = false;
+    status.textContent = 'Restarting…';
+    setTimeout(function () { location.reload(); }, 300);
+  });
 
   // Camera: press on the cat to drag it, anywhere else to aim the laser
   // (that opens the live view on the toy's screen, like touching it there).
@@ -263,7 +394,7 @@
 
   // Buttons.
   document.querySelectorAll('[data-turn]').forEach(function (b) {
-    b.addEventListener('click', function () { call('gatoino_knob', 0, Number(b.dataset.turn)); });
+    b.addEventListener('click', function () { turnKnob(Number(b.dataset.turn)); });
   });
   document.querySelector('[data-press]').addEventListener('click', function () { call('gatoino_knob', 1, 0); });
   document.querySelector('[data-back]').addEventListener('click', function () { call('gatoino_knob', 2, 0); });
@@ -289,8 +420,8 @@
     }
     var handled = true;
     switch (e.key) {
-      case 'ArrowLeft': case 'ArrowUp': case 'a': case 'A': call('gatoino_knob', 0, -1); break;
-      case 'ArrowRight': case 'ArrowDown': case 'd': case 'D': call('gatoino_knob', 0, 1); break;
+      case 'ArrowLeft': case 'ArrowUp': case 'a': case 'A': turnKnob(-1); break;
+      case 'ArrowRight': case 'ArrowDown': case 'd': case 'D': turnKnob(1); break;
       case 'Enter': case ' ': call('gatoino_knob', 1, 0); break;
       case 'Escape': case 'Backspace': case 'b': case 'B': call('gatoino_knob', 2, 0); break;
       case 'c': case 'C': call('gatoino_room', 0); break;
