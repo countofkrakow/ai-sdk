@@ -761,7 +761,9 @@ module print_knob(s) translate([0, 0, knob_h]) mirror([0, 0, 1]) knob(s);       
 module print_scanner_frame() mirror([1, 0, 0]) sc_frame();
 module print_rotor_a() translate([0, 0, 11.5 - eps]) rotate([90, 0, 0]) mirror([1, 0, 0]) sc_rotor_a();   // drum down, axle vertical
 module print_rotor_b() translate([0, 0, 30.5 - eps]) rotate([0, -90, 0]) mirror([0, 1, 0]) sc_rotor_b();  // stands on its drum end
-module print_capstan() translate([0, 0, -cap_z0]) sc_capstan();
+// the case uses the scanner mirrored (scanner_place), so the printed capstan is
+// the mirror image too: a left-handed groove, the same part for both servos
+module print_capstan() translate([0, 0, -cap_z0]) mirror([1, 0, 0]) sc_capstan();
 
 if (part == "shell") print_shell();
 else if (part == "console") print_console();

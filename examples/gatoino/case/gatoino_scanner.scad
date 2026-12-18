@@ -19,10 +19,14 @@
 // case and turns about X to aim it up or down.
 //
 // Capstan drives instead of gears: each servo carries a small capstan, and a
-// Dyneema line wrapped three times round it pulls on a drum sector on the
-// mirror rotor. The line is pre-tensioned, so there is no backlash, and the
-// drive ratio (4.65 / 10.65) is close to the old 14:35 gears, so one servo
-// degree still moves the beam about 0.9 degrees.
+// Dyneema line pulls on a drum sector on the mirror rotor. The line is knotted
+// through the drum at one end, wraps the capstan's helical groove about three
+// times, passes straight through the capstan's centre on the way (the lock
+// hole, so it can't creep round the capstan) and is clamped under a tension
+// screw on the drum at the other end. The two runs cross between drum and
+// capstan, one in each of the drum's two grooves. Pre-tensioned, there is no
+// backlash, and the drive ratio (4.65 / 10.65) is close to the old 14:35
+// gears, so one servo degree still moves the beam about 0.9 degrees.
 //
 // Both servos lie on their sides on the base plate, screwed by their tabs to
 // low walls that are part of the plate; the plate is held to the case floor by
@@ -54,12 +58,23 @@ sv_spl  = 4.0;                                   // spline height above the top 
 sv_spd  = 4.7;                                   // bore for the spline (push fit)
 
 // ------------------------------------------------------------------ capstan drive
-cap_r    = 4.5;                      // capstan groove radius (line centre 4.65)
+cap_r    = 4.5;                      // capstan groove root (line centre about 4.65)
+cap_r0   = 4.72;  cap_a = 0.22;      // helical groove: mean radius and half-depth (crests 4.94)
+cap_p    = 1.0;                      // groove pitch: one groove per wrap, right-handed
 cap_fl   = 6;                        // flange radius
 cap_z0   = 0.5;                      // capstan starts this far above the servo's top face
-cap_mid  = 4;                        // groove centre above the top face = the drum's plane
-drum_R   = 11;                       // drum rim; a 0.5 mm groove puts the line at 10.65
+cap_mid  = 8;                        // line plane above the top face: the lock hole sits
+                                     // here, clear above the servo's horn screw head
+cap_lock = 1.2;                      // lock hole, straight through the centre
+drum_R   = 11;                       // drum rim; a 0.5 mm V groove puts the line at about 10.65
+drum_rw  = 5;                        // rim width between the capstan's flanges
 drum_gap = 0.8;                      // drum rim to capstan groove (small mirror)
+// the line climbs one pitch per turn: the run from the knot leaves the drum on
+// one side of the drum's plane, the run to the tension screw on the other.
+// Wrap = tangent-to-tangent angle + 2 full turns (1.2 turns each side of the
+// lock hole), so the offsets are half the climb.
+dA_g     = 1.45;                     // drum A grooves at +/- this
+dB_g     = 1.35;                     // drum B grooves at +/- this
 
 // ------------------------------------------------------------------ frame
 sc_base = 4;                         // base plate thickness
@@ -101,17 +116,15 @@ module sc_drum2d(dir, half, s) {
     sc_sector(drum_R, dir - half, dir + half);
     sc_sector(10, s > 0 ? dir : dir - half - 8, s > 0 ? dir + half + 8 : dir);
 }
-// 3D drum: extruded along +Z from 0 to w, rim narrowed to 4 and grooved in the middle
-module sc_drum(dir, half, s, w) difference() {
+// 3D drum: extruded along +Z from 0 to w; the rim is chamfered down to drum_rw
+// (where the drum is wider) and has two V grooves at w/2 -/+ g: the knot's run
+// below the plane, the tension screw's run above it
+module sc_drum(dir, half, s, w, g) difference() {
     linear_extrude(w) sc_drum2d(dir, half, s);
-    for (z = [-1, w - (w - 4) / 2]) translate([0, 0, z]) difference() {
-        cylinder(r = drum_R + 1, h = (w - 4) / 2 + 1);
-        translate([0, 0, -1]) cylinder(r = 10, h = w + 2);
-    }
-    translate([0, 0, w / 2 - 1.2]) difference() {
-        cylinder(r = drum_R + 1, h = 2.4);
-        translate([0, 0, -1]) cylinder(r = drum_R - 0.5, h = 5);
-    }
+    if (w > drum_rw) for (m = [0, 1]) translate([0, 0, m * w]) mirror([0, 0, m])
+        rotate_extrude($fn = 96) polygon([[9.8 - 1, -1], [drum_R + 2, -1], [drum_R + 2, drum_R + 2 - 9.8]]);
+    for (z = [w / 2 - g, w / 2 + g]) translate([0, 0, z])
+        rotate_extrude($fn = 96) polygon([[drum_R - 0.5, 0], [drum_R + 1, 1.5], [drum_R + 1, -1.5]]);
     // knot hole at the far end of the rim: the line goes through to the other face
     let(a = dir - s * (half - 2)) translate(concat(sc_pol(9.3, a), [-1])) cylinder(d = 1.2, h = w + 2, $fn = 12);
     // tension screw: M3 x 6, square to the lug's end face, 8.2 from the axle
@@ -125,19 +138,37 @@ module sc_drum_screw(dir, half, s, w) let(a = dir + s * (half + 8))
 
 // capstan: pushes onto the servo spline, the servo's own horn screw holds it.
 // Local: on the servo shaft, Z from the servo's top face.
+//   z 0.5 .. 2.7    hub round the spline
+//   cap_mid -3.8    lower flange (45 deg cone under it), then the helical groove,
+//   .. +5           2.9 turns of line, then the top flange on a 45 deg cone
+// The lock hole runs straight through the centre at cap_mid, above the screw
+// head: the line goes in one side and out the other, so it can't creep round
+// the capstan. The slot on the top face shows which way the hole points.
+// The helix is right-handed: the line drops one pitch per turn from the knot's
+// side (top) to the tension screw's side (bottom); a trough meets each mouth of
+// the lock hole a quarter pitch above or below it.
+module sc_capstan_helix(h)
+    // limacon section: its radius goes once round the groove profile per turn;
+    // a negative twist turns it into a right-handed sinusoidal groove
+    linear_extrude(height = h, twist = -360 * h / cap_p, slices = ceil(h / cap_p * 60), convexity = 4)
+        rotate(-360 * (cap_mid - 0.25 - (cap_mid - 2.8)) / cap_p)
+        polygon([for (i = [0:59]) let(a = i * 6) (cap_r0 - cap_a * cos(a)) * [cos(a), sin(a)]]);
 module sc_capstan() {
+    zm = cap_mid;
     difference() {
-        translate([0, 0, cap_z0]) {
-            cylinder(r = cap_fl, h = 1);
-            cylinder(r = cap_r, h = 7.5);
-            translate([0, 0, 5]) cylinder(r1 = cap_r, r2 = cap_fl, h = 1.5);   // 45 deg under the top flange
-            translate([0, 0, 6.5]) cylinder(r = cap_fl, h = 1);
+        union() {
+            translate([0, 0, cap_z0]) cylinder(r = cap_r, h = zm - 5.3 - cap_z0 + eps);
+            translate([0, 0, zm - 5.3]) cylinder(r1 = cap_r, r2 = cap_fl, h = 1.5);       // 45 deg under the lower flange
+            translate([0, 0, zm - 3.8]) cylinder(r = cap_fl, h = 1 + eps);
+            translate([0, 0, zm - 2.8]) sc_capstan_helix(5.4 + eps);
+            translate([0, 0, zm + 2.6]) cylinder(r1 = 4.6, r2 = cap_fl, h = 1.4);         // 45 deg under the top flange
+            translate([0, 0, zm + 4.0 - eps]) cylinder(r = cap_fl, h = 1 + eps);
         }
         translate([0, 0, -eps]) cylinder(d = sv_spd, h = sv_spl + 0.2);
-        cylinder(d = 2.3, h = 20, center = true);
-        translate([0, 0, sv_spl + 1.2]) cylinder(d = 4.6, h = 10);     // horn screw head
-        // chord hole for the line, off the screw, in the middle of the groove
-        translate([-10, 3.4, cap_mid]) rotate([0, 90, 0]) cylinder(d = 1.0, h = 20, $fn = 12);
+        cylinder(d = 2.3, h = 40, center = true);
+        translate([0, 0, sv_spl + 1.2]) cylinder(d = 4.6, h = 20);     // horn screw head, 1 mm floor under it
+        translate([0, 0, zm]) rotate([0, 90, 0]) cylinder(d = cap_lock, h = 20, center = true, $fn = 16);
+        translate([-7, -0.35, zm + 4.6]) cube([14, 0.7, 1]);           // index slot along the lock hole
     }
 }
 
@@ -153,7 +184,7 @@ module sc_rotor_a() {
             translate([sc_axA[0], 5.5 - eps, sc_axA[2]]) rotate([-90, 0, 0]) cylinder(d = hub_d, h = 4.5 + eps);
             translate([sc_axA[0], 1, sc_axA[2]]) rotate([-90, 0, 0]) cylinder(d1 = 4, d2 = hub_d, h = 4.5);
             // drum, y -11.5..-5.5; rotate([90,0,0]) keeps X and turns local Y into Z
-            translate([sc_axA[0], -5.5 + eps, sc_axA[2]]) rotate([90, 0, 0]) sc_drum(dA_dir, dA_half, -1, 6);
+            translate([sc_axA[0], -5.5 + eps, sc_axA[2]]) rotate([90, 0, 0]) sc_drum(dA_dir, dA_half, -1, 6, dA_g);
         }
         translate([sc_axA[0], 0, sc_axA[2]]) rotate([90, 0, 0]) {
             cylinder(d = 4, h = 40, center = true);
@@ -178,7 +209,7 @@ module sc_rotor_b() {
             // drum: rotate([0,-90,0]) sends local Z to -X and local X to Z; the mirror
             // across the diagonal makes the 2D outline read (Y, Z)
             translate([-25.5 + eps, sc_axB[1], sc_axB[2]]) rotate([0, -90, 0]) mirror([1, -1, 0])
-                sc_drum(dB_dir, dB_half, 1, 5);
+                sc_drum(dB_dir, dB_half, 1, 5, dB_g);
         }
         translate([0, sc_axB[1], sc_axB[2]]) rotate([0, 90, 0]) {
             cylinder(d = 4, h = 80, center = true);
@@ -222,8 +253,8 @@ module sc_post(s, y0, y1) {
 module sc_plate2d() {
     rrect(-38.5, -9, 46, 12, 3);                  // front: posts, small mirror, diode
     rrect(-31.5, -9, 46, 15, 3);                  // (corner trimmed for the case's window rail)
-    rrect(-56, -44, -29, -5.5, 3);                // servo B
-    rrect(4, -38, 46, -6, 3);                     // servo A
+    rrect(-56, -44, -29, -5.5, 3);                // servo B (its far end overhangs: the floor's cable lane runs past it)
+    rrect(4, svA_top - sv_H - 1, 46, -6, 3);         // servo A
     rrect(-4, -18, 9, 0, 2);                      // small mirror's back support
 }
 
@@ -243,8 +274,8 @@ module sc_frame() {
             sc_post(1, -8.5, 10);
             sc_post(-1, -6.5, 10);
             translate([postx[1] - eps, -8.5, 0]) cube([44.5 - postx[1], 4.5, 14]);             // +X post to servo A wall
-            translate([40.5, -24, 0]) cube([4, 20, 14]);
-            translate([-42.8, -6.5, 0]) cube([42.8 - postx[1] + eps, 1.5, 14]);              // -X post to servo B wall
+            translate([40.5, svA_top + sv_tz - 3, 0]) cube([4, -4 - (svA_top + sv_tz - 3), 14]);   // ... and on to its wall
+            translate([svB_top + sv_tz - 3, -7.5, 0]) cube([-(svB_top + sv_tz - 3) - postx[1] + eps, 2.5, 14]);   // -X post to servo B wall
             // diode clamp
             translate([sc_diode[0], -5, 0]) cube([sc_diode[1] - sc_diode[0], 10, sc_zA + 7]);
             // servo walls

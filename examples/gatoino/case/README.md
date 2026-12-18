@@ -73,12 +73,16 @@ Built to survive a fall:
   both of its supports. The long mirror's axle is a 74 mm piece of M3 threaded
   rod through both posts, with a nut in a hex pocket on the outside of each
   post, so the rod also ties the two posts together.
-- **Capstan drives, no gears.** Each servo carries a small printed capstan.
-  A braided PE (Dyneema) line, wrapped three times round the capstan, pulls on
-  a drum sector on the mirror rotor; one end is knotted through the drum, the
-  other is clamped under an M3 x 6 screw that sets the tension. A tight line has
-  no backlash and no teeth to strip. The ratio, 4.65 : 10.65, is close to the
-  old 14:35 gears: one servo degree moves the beam about 0.9°.
+- **Capstan drives, no gears.** Each servo carries a small printed capstan
+  with a helical groove, one turn of groove per wrap of line. A braided PE
+  (Dyneema) line pulls on a drum sector on the mirror rotor: knotted through
+  the drum at one end, it winds about three turns down the capstan's groove,
+  passing straight through the capstan's centre on the way (the lock hole, so
+  the line can't creep round the capstan), and is clamped under an M3 x 6 screw
+  on the drum that sets the tension. The two runs cross between drum and
+  capstan, each in its own groove on the drum. A tight line has no backlash
+  and no teeth to strip. The ratio, 4.65 : 10.65, is close to the old 14:35
+  gears: one servo degree moves the beam about 0.9°.
 - **Servos flat on the base.** Both servos lie on their sides on the base
   plate, screwed by their tabs to low walls that are part of the plate. The
   long mirror's posts are A-frames joined to those walls, and six M3 screws
@@ -216,7 +220,7 @@ thick.
 | `stl/gatoino_scanner_frame.stl` | 1 | Flat, as it sits. |
 | `stl/gatoino_rotor_a.stl` | 1 | Small mirror. Drum end down, axle vertical. |
 | `stl/gatoino_rotor_b.stl` | 1 | Long mirror. Stands on its drum end; use a brim. |
-| `stl/gatoino_capstan.stl` | 2 | Flange down. |
+| `stl/gatoino_capstan.stl` | 2 | Servo end down, no support. The same part for both servos. |
 
 All STLs are already in print orientation and need no supports. PETG is the
 better choice for a toy that may be knocked off a shelf; PLA also works. Use
@@ -286,17 +290,29 @@ corners also work.
    tighten until the rod clamps both posts.
 4. **Servos.** Centre both servos (power them once with the app, or any servo
    tester). Lay each one on its side against its wall, tabs on the wall, and
-   screw it on with its own tab screws. Push a capstan onto each spline and fix
-   it with the servo's horn screw.
-5. **Lines.** Set both mirrors at 45°. For each drum: knot one end of a 40 cm
-   line and thread it through the small hole at one end of the drum's rim, so
-   the knot is on the far face. Lay the line along the drum's groove to the
-   capstan, cross over to the capstan's far side and wrap it three times round
-   the capstan, passing it once through the capstan's cross hole on the middle
-   turn. Cross back to the drum (the two runs make an X between drum and
-   capstan), lay it along the groove to the other end of the rim, wrap it once
-   round the M3 x 6 on the lug, pull it tight and tighten the screw. Turn the
-   servo by hand: the mirror should follow without slipping.
+   screw it on with its own tab screws. Push a capstan onto each spline, slot
+   up, turned so the slot runs square to the line from the capstan to the
+   mirror's axle, and screw it down with the servo's horn screw. Do this before
+   the line goes on: the line crosses over the screw head.
+5. **Lines.** Set both mirrors at 45°. For each drive, cut 45 cm of line and
+   stiffen one end with a drop of thin CA glue, cut at a slant like a needle.
+   1. Tie a double overhand knot near the other end. Push the stiff end through
+      the small hole at the end of the drum's rim from the drum's outer face
+      (away from the mirror) and pull until the knot sits against the drum.
+   2. Lay the line over the end of the rim into the drum's groove nearer the
+      mirror, and along it toward the capstan.
+   3. Cross to the capstan's far side and wind toward the servo, in the
+      capstan's groove. After about 1¼ turns you reach the lock hole: push the
+      line straight through the capstan and pull it snug.
+   4. Keep winding the same way, in the groove, about 1¼ turns more, to the
+      flange nearest the servo.
+   5. Cross back to the drum (the two runs make an X), into its other groove,
+      along it to the other end of the rim and over the lug.
+   6. Wrap the line twice clockwise round the M3 x 6 under its head, pull it hard
+      by hand and tighten the screw.
+   7. Sweep the servo end to end: the mirror follows, both runs stay tight and in
+      their grooves. Put a marker dot on the line at the lock hole; if it ever
+      moves away from the hole, the line has slipped.
 6. **Diode.** Push the diode into its clamp, pointing at the small mirror, and
    tighten the M3 x 10.
 7. **Floor.** Screw the scanner to the floor plate with 6 countersunk M3 x 8
@@ -384,6 +400,8 @@ small parts first, test-fit, and change the numbers near the top of the two
   ones only move the beam slightly; the app's closed loop takes care of that.
 - **Servos.** Sized for SG90 / MG90S bodies (`sv_*`). The capstan's bore
   (`sv_spd`) is a push fit on the spline; open it up 0.1 mm if it splits.
+  The lock hole is 7.4 mm above the servo's top face, so the horn screw's head
+  must be no taller than 1.8 mm (SG90 and MG90S horn screws are about 1.3 mm).
 - **Bearings.** The seats are 10.1 mm (`brg_fit`), a light press fit for
   623ZZ. If yours drop in loose, use 10.0.
 - **USB-C plug.** The pocket fits heads up to 14 x 7.5 mm (`usb_head`). Measure
