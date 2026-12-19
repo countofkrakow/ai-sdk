@@ -66,7 +66,14 @@ win_c       = [-13.13, 4.37];        // centre of the active area
 win         = [86, 58];              // visible opening (active area 83.52 x 55.68)
 enc_c       = [64.19, 4.37];         // EC11 shaft
 usbc_c      = [-19.5, 1.6];          // J2 (USB-C power in): y, z centre on the hat's right edge
-a7z         = [3.25, -38.7, 68.25, -8.7];   // Cubie A7Z outline under the hat
+// Cubie A7Z outline under the hat, from Radxa's v1.10 drawing and J1 on the hat:
+// its 40-pin header runs along the +y edge (pin 1 at the low-x end), its
+// microSD slot and power USB-C are at the +x end. Its camera socket (31-pin,
+// 0.3 mm, flip latch) is on its underside at the -x end, the ribbon going in
+// toward +x; its fan socket (3-pin, 0.8 mm) is on top at the same end.
+a7z         = [3.3, -40.44, 68.3, -10.44];
+a7z_csi     = [a7z[0], -25.39, 7.3, 11.5];   // camera socket: x of the mouth, y centre, depth, width
+a7z_fan_y   = a7z[1] + 9.4;                  // fan socket centre, y
 // The A7Z hangs under the hat on a 13.5 mm extended 2x20 female header (J1),
 // so Radxa's heatsink with fan for it (6530B: 65 x 30 x 11.5) fits between
 // the A7Z and the hat with 4.5 mm of air above the fan.
@@ -112,10 +119,10 @@ acr_y     = [y_fi - 2.3, y_fi];     // slot 2.3 deep against the front wall
 beam_win  = [sc_ox - 29, -8, sc_ox + 29, 20];   // opening in the front wall: x0 z0 x1 z1 (beam +/-36 deg)
 
 // ------------------------------------------------------------------ camera: Radxa Camera 4K
-// 32 x 32 mm board, M12 lens holder in the middle, 31-pin FPC to the A7Z.
-// The board slides down into a cradle on the floor; no screws, so the hole
-// pattern doesn't matter.
-cam_c     = [57, 2];                // lens centre X, Z
+// 32 x 32 mm board, M12 lens holder in the middle, its 31-pin ribbon socket on
+// the lens side at the bottom edge. The board slides down into a cradle on the
+// floor; no screws, so the hole pattern doesn't matter.
+cam_c     = [60, 2];                // lens centre X, Z (the ribbon runs straight back from here, clear of the scanner)
 cam_board = 32;
 cam_bt    = 1.6;
 cam_by    = 80;                     // front face of the board (Y); lens front lands near the front wall
@@ -477,14 +484,42 @@ module console() {
 }
 
 // ==================================================================== FLOOR
-// two rests under the A7Z's front edge (the edge away from its header), 0.8 mm
-// below the board: a fall can't swing the A7Z and its heatsink on the long header
-a7z_rest_x = [15, 45];
-module a7z_rests() for (x = a7z_rest_x) let(p = hat2body([x, a7z[3], a7z_top - 1.6])) intersection() {
+// two rests just outside the A7Z's header edge, reaching 0.8 mm under it and
+// stopping 0.8 mm below the board (clear of the header's solder tails): a fall
+// can't pull the A7Z off J1. Kept clear of the camera ribbon.
+a7z_rest_x = [25, 50];
+module a7z_rests() for (x = a7z_rest_x) let(p = hat2body([x, a7z[3] + 1, a7z_top - 1.6])) intersection() {
     translate([x - 2, p[1] - 1.5, z_floor - eps]) cube([4, 3, 30]);
     to_con() translate([-200, -200, a7z_top - 1.6 - 0.8 - 100]) cube([400, 400, 100]);
 }
-module floor_vents() for (x = [8:6:56]) translate([x - 1.25, -40, z_bot - 1]) linear_extrude(floor_t + 2) rrect(0, 0, 2.5, 18, 1.2);
+module floor_vents() for (x = [26:6:56]) translate([x - 1.25, -40, z_bot - 1]) linear_extrude(floor_t + 2) rrect(0, 0, 2.5, 18, 1.2);
+// Camera hatch. The A7Z's camera socket is on its underside, so the ribbon is
+// plugged in through this opening once the floor plate is on. The cover sits
+// flush in a 2 mm seat cut into the floor's underside and takes two M3 x 8
+// countersunk screws into bosses on the floor's top.
+hatch      = [-24, -41.5, 13, -24];          // opening: x0, y0, x1, y1 (clear of the USB groove at y -44.7)
+hatch_lip  = 2;                              // the seat is this much bigger than the opening
+hatch_seat = 2;                              // seat depth, from the underside; leaves a 1.5 mm ledge
+hatch_scr  = [[-28.5, -33.5], [17.5, -33.5]];
+hatch_fit  = 0.2;
+module hatch_seat2d(f = 0) offset(delta = -f) hull() {
+    rrect(hatch[0] - hatch_lip, hatch[1] - hatch_lip, hatch[2] + hatch_lip, hatch[3] + hatch_lip, 2);
+    for (p = hatch_scr) translate(p) circle(d = 9);
+}
+module hatch_hole2d(f = 0) rrect(hatch[0] + f, hatch[1] + f, hatch[2] - f, hatch[3] - f, 1.5);
+module hatch_bosses() for (p = hatch_scr) translate([p[0], p[1], z_floor - eps]) cylinder(d = 6.5, h = 5 + eps);
+module hatch_cut() {
+    translate([0, 0, z_bot - 1]) linear_extrude(1 + hatch_seat) hatch_seat2d();
+    translate([0, 0, z_bot - 1]) linear_extrude(floor_t + 2) hatch_hole2d();
+    for (p = hatch_scr) translate([p[0], p[1], z_bot - 1]) screw_pilot(floor_t + 5 + 2);
+}
+module hatch_cover() difference() {
+    union() {
+        translate([0, 0, z_bot]) linear_extrude(hatch_seat) hatch_seat2d(hatch_fit);
+        translate([0, 0, z_bot]) linear_extrude(floor_t) hatch_hole2d(hatch_fit);
+    }
+    for (p = hatch_scr) countersunk_m3(p);
+}
 module tie_anchor(x, y) translate([x, y, z_floor]) difference() {
     translate([-4, -3, 0]) cube([8, 6, 5]);
     translate([-5, -1.5, 1.2]) cube([10, 3, 2]);
@@ -514,7 +549,7 @@ lane_w   = 9;                       // inside width
 lane_h   = 9;                       // height above the floor
 lane_t   = 1.6;                     // walls
 lane_slot = 3;
-lane_path = concat([[52, 30]], arc([-60, 22], 8, 90, 180), [[-68, -50]]);
+lane_path = concat([[47, 30]], arc([-60, 22], 8, 90, 180), [[-68, -50]]);
 riser    = [-68, y_bi + fit, 0];    // riser: x centre, back face, top (Z)
 // stepped 45 degree lips, so the lane prints without support
 module lane(pts, w, h) {
@@ -537,19 +572,29 @@ module riser_cut() {
     box([riser[0] - lane_slot / 2, riser_y1 - 2, z_floor], [riser[0] + lane_slot / 2, riser_y1 + 1, riser[2] + 1]);   // slot
     box([x0, riser_y1 - 4, z_floor], [x1, riser_y1 + 4, z_floor + lane_h - 2.4]);             // where the lane comes in
 }
-fpc_w    = 12;                      // camera ribbon lane, inside width
-fpc_x    = 62.5;
-fpc_y    = [-16, 64];
-module fpc_lane() translate([0, 0, z_floor - eps]) {
-    for (s = [-1, 1]) translate([fpc_x + s * (fpc_w / 2 + 0.6) - 0.6, fpc_y[0], 0]) cube([1.2, fpc_y[1] - fpc_y[0], 2.8]);
-    for (y = [fpc_y[0] + 2, (fpc_y[0] + fpc_y[1]) / 2, fpc_y[1] - 6]) translate([fpc_x - fpc_w / 2 - 1.2, y, 1.6]) cube([fpc_w + 2.4, 4, 1.2]);
+// Camera ribbon: 200 mm, 31-pin 0.3 mm, contacts on the SAME side at both ends
+// (the camera's own 150 mm one can't reach the A7Z's socket). From the camera it
+// runs straight back along x = cam_c[0], folds at rib_fold[0] to cross under the
+// A7Z, and folds again at rib_fold[1] to run +x up into the A7Z's socket. Two
+// folds keep its contacts facing the board at both ends. Low bridges hold it.
+rib_w    = 10.4;                     // ribbon width
+rib_sock = hat2body([a7z_csi[0], a7z_csi[1], a7z_top - 1.6 - 0.6]);   // mouth of the A7Z's camera socket (body)
+rib_fold = [[cam_c[0], 14], [-17, rib_sock[1]]];
+function rib_head(i) = let(d = i == 0 ? [0, -1] : rib_fold[1] - rib_fold[0]) atan2(d[1], d[0]);
+module rib_bridge(p, a) translate([p[0], p[1], z_floor - eps]) rotate(a) {    // ribbon heading a; it slides in under the top
+    for (s = [-1, 1]) translate([-2, s * (rib_w / 2 + 0.7) - 0.6, 0]) cube([4, 1.2, 2.7]);
+    translate([-2, -rib_w / 2 - 1.3, 1.5]) cube([4, rib_w + 2.6, 1.2]);
+}
+module fpc_guides() {
+    rib_bridge([cam_c[0], 21], rib_head(0));
+    for (t = [0.35, 0.6]) rib_bridge(rib_fold[0] + t * (rib_fold[1] - rib_fold[0]), rib_head(1));
 }
 module cable_lanes() {
     difference() {
         union() { translate([0, 0, z_floor - eps]) lane(lane_path, lane_w, lane_h); riser_solid(); }
         riser_cut();
     }
-    fpc_lane();
+    fpc_guides();
 }
 
 module countersunk_m3(p) translate([p[0], p[1], z_bot - 1]) {
@@ -566,8 +611,10 @@ module floor_plate() {
             usb_ridge();
             cable_lanes();
             a7z_rests();
+            hatch_bosses();
         }
         translate([wheel_c[0], wheel_c[1], z_bot - 1]) cylinder(d = 7, h = 10);
+        hatch_cut();
         for (p = floor_screws) countersunk_m3(p);
         for (p = sc_holes) countersunk_m3(scp(p));      // scanner, M3 x 8 countersunk
         floor_vents();
@@ -733,17 +780,18 @@ module mock_hat() {     // hat coordinates
     color("black") translate([-59.85, win_c[1] - 30.24, 12.6]) cube([93.87, 60.48, glass_top - 12.6]);
     color("dodgerblue") translate([win_c[0] - 41.76, win_c[1] - 27.84, glass_top]) cube([83.52, 55.68, 0.05]);
     color("royalblue") translate([a7z[0], a7z[1], a7z_top - 1.6]) cube([65, 30, 1.6]);
-    color("dimgray") translate([a7z[0] + 3, a7z[1], a7z_top]) cube([51, 5, a7z_gap]);   // 2x20 header and J1
+    color("dimgray") translate([a7z[0] + 7.05, a7z[3] - 5.87, a7z_top]) cube([50.8, 5.08, a7z_gap]);   // 2x20 header and J1
+    color("dimgray") translate([a7z_csi[0], a7z_csi[1] - a7z_csi[3] / 2, a7z_top - 1.6 - 1.2]) cube([a7z_csi[2], a7z_csi[3], 1.2]);   // camera socket
     mock_heatsink();
     color("silver") translate([enc_c[0], enc_c[1], 0]) { translate([-6, -6.7, 0]) cube([12, 13.4, 6.5]); cylinder(d = 7, h = 12); cylinder(d = 6, h = enc_tip); }
-    color("dimgray") for (x = [-64.45, -54.65]) translate([x, -36.3, 2.5]) cube([7.6, 4.5, 15]);
+    color("dimgray") for (x = [-65.71, -55.91]) translate([x, -36.25, 2.5]) cube([7.6, 4.5, 15]);   // extension leads on J3, J4
     color("silver") translate([75.25 - 7.5, usbc_c[0] - 4.5, 0]) cube([7.5, 9, 3.2]);   // J2
     color("black") translate([rst_c[0] - 2.55, rst_c[1] - 2.55, 0]) { cube([5.1, 5.1, 1.1]); translate([1.55, 1.55, 0]) cube([2, 2, 1.5]); }   // SW1
 }
 // Radxa Heatsink 6530B on the A7Z: its outline, less a slot for the header (hat coordinates)
 module mock_heatsink() color("dimgray") difference() {
     translate([a7z[0], a7z[1], a7z_top]) cube(hs_size);
-    translate([a7z[0] + 2.5, a7z[1] - 1, a7z_top - 1]) cube([52, 6.5, hs_size[2] + 2]);
+    translate([a7z[0] + 6, a7z[3] - 6.8, a7z_top - 1]) cube([53, 7.8, hs_size[2] + 2]);
 }
 // 90 degree USB-C plug in J2, cable down (hat coordinates); a typical head
 module mock_usb_plug() translate([75.4, usbc_c[0], usbc_c[1]]) {
@@ -755,13 +803,13 @@ module mock_acrylic() color("lightcyan", 0.35) translate([acr_x0, acr_y[0] + 0.1
 module mock_camera() color("teal") translate([cam_c[0], cam_by, cam_c[1]]) {
     translate([-cam_board / 2, -cam_bt, -cam_board / 2]) cube([cam_board, cam_bt, cam_board]);
     rotate([-90, 0, 0]) { translate([-7, -7, 0]) cube([14, 14, 9]); cylinder(d = 14, h = 19); }   // M12 holder and lens
-    translate([-10, -cam_bt - 3, -cam_board / 2]) cube([20, 3, 5]);                         // FPC connector
+    translate([-7, 0, -cam_board / 2 + 0.5]) cube([14, 1.6, 4.5]);                          // ribbon socket, lens side
 }
 
 module body_assembly(cut = false) {
     if (cut) difference() { shell(); translate([-100, -100, 18.5]) cube([200, 250, 20]); }
     else { shell(); color("dimgray") console(); }
-    color("gainsboro") floor_plate();
+    color("gainsboro") { floor_plate(); hatch_cover(); }
     to_con() mock_hat();
     intersection() { to_con() mock_usb_plug(); box([-100, -100, z_bot], [100, 150, 50]); }
     color("darkorange") to_con() grip_place();
@@ -811,6 +859,7 @@ module print_rotor_b() translate([0, 0, 30.5 - eps]) rotate([0, -90, 0]) mirror(
 module print_capstan() translate([0, 0, -cap_z0]) mirror([1, 0, 0]) sc_capstan();
 module print_tension_pin() sc_tension_pin();
 module print_cable_grip() cable_grip();
+module print_hatch() translate([0, 0, -z_bot]) hatch_cover();     // outer face on the bed
 
 if (part == "shell") print_shell();
 else if (part == "console") print_console();
@@ -825,6 +874,7 @@ else if (part == "rotor_b") print_rotor_b();
 else if (part == "capstan") print_capstan();
 else if (part == "tension_pin") print_tension_pin();
 else if (part == "cable_grip") print_cable_grip();
+else if (part == "hatch") print_hatch();
 else if (part == "scanner") sc_assembly();
 else if (part == "body") body_assembly();
 else if (part == "assembly") assembly();
@@ -847,4 +897,5 @@ else if (part == "parts") {
         for (i = [0, 1]) translate([180, -120 - i * 16, 0]) print_tension_pin();
     }
     color("darkorange") translate([200, -125, 0]) print_cable_grip();
+    color("gainsboro") translate([255, -150, 0]) print_hatch();
 }
