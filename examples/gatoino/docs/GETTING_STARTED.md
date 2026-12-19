@@ -116,15 +116,23 @@ grep VERSION_CODENAME /etc/os-release
 
 ### 2. Install the app
 
-**The easy way: the ready-made package.** Open the
-[gatoino toy (arm64 package)](https://github.com/countofkrakow/ai-sdk/actions/workflows/gatoino-toy-arm64.yml)
-workflow, open its newest green run and download the artifact for your
-Debian (`gatoino-arm64-bullseye` or `gatoino-arm64-trixie`; you need to be
-signed in to GitHub). Unzip it, copy the `.deb` to the board and install it:
+**The easy way: the ready-made package.** On the board, download the
+package for its Debian from the
+[latest release](https://github.com/countofkrakow/ai-sdk/releases/latest)
+and install it. For Debian 13 (trixie):
 
 ```sh
-sudo apt install ./gatoino_*_arm64.deb
+wget https://github.com/countofkrakow/ai-sdk/releases/latest/download/gatoino_arm64_trixie.deb
+sudo apt install ./gatoino_arm64_trixie.deb
 ```
+
+For Debian 11 (bullseye), use `gatoino_arm64_bullseye.deb` in both lines.
+Builds newer than the latest release are on the
+[gatoino toy (arm64 package)](https://github.com/countofkrakow/ai-sdk/actions/workflows/gatoino-toy-arm64.yml)
+workflow: open its newest green run and download the artifact for your
+Debian (`gatoino-arm64-bullseye` or `gatoino-arm64-trixie`; you need to be
+signed in to GitHub, and they're kept for 90 days). Unzip it, copy the
+`.deb` to the board and install it the same way.
 
 apt fetches what it needs (OpenCV, GStreamer and so on). The package
 installs `gatoino` in `/usr/bin`, the recogniser model in
@@ -330,7 +338,7 @@ PC:
 | The camera's picture is upside down or mirrored | Hardware check > Camera picture, then Calibrate aim again. |
 | The reset button does nothing | `systemctl status gatoino-reset-button` and `journalctl -u gatoino-reset-button` say why. It's for the v5 hat's button (header pin 35); a hat without one simply has nothing to press. |
 | `Servo init failed`, `can't open ... line`, or "busy" when running a test by hand | The service is already running the toy. `sudo systemctl stop gatoino` first. |
-| apt says the package needs libraries it can't find | The `.deb` is for the other Debian release. Download the one named after yours (step 1). |
+| apt says the package needs libraries it can't find | The `.deb` is for the other Debian release. Download the one named after yours (step 1 says which you have). |
 | On Debian 11, apt fails with `404  Not Found` for `debian-security` files | Debian 11's support ended in August 2026 and its security updates moved to archive.debian.org. Run `sudo sed -i 's#deb.debian.org/debian-security#archive.debian.org/debian-security#' /etc/apt/sources.list`, then `sudo apt update` and install again. A Radxa image on Debian 13 avoids this. |
 | `Servo init failed` at startup | The servo driver didn't answer. Check that TWI7 is enabled and that `sudo i2cdetect -y 7` shows `40`. |
 | Servos click or buzz but don't move | Usually power. Check for a shared ground between the board, the hat and the servo supply, and measure the voltage at the servo plug while it moves. |

@@ -70,7 +70,19 @@ missing camera and reads a GStreamer test pattern through the camera code,
 the reset button script runs, and both services are valid and enabled,
 then uploads it as the artifact `gatoino-arm64-<release>`. It runs
 on every pull request and push to `main` that touches the app or the NPU
-runtime. A first install enables the service but doesn't start it (the laser
+runtime.
+
+**Releases.** Publishing a GitHub release whose tag is `gatoino-v<version>`
+(for example `gatoino-v1.0.1`, made on the release page with the commit to
+build as its target) runs the same workflow on that commit, with the tag's
+version as the package version, and attaches both packages to the release
+as `gatoino_arm64_trixie.deb` and `gatoino_arm64_bullseye.deb` (about 10
+minutes after publishing). The names stay the same, so
+`https://github.com/countofkrakow/ai-sdk/releases/latest/download/gatoino_arm64_trixie.deb`
+always fetches the newest release marked latest. Other builds are versioned
+`1.0.0+git<date>.<commit>`, which apt counts as newer than 1.0.0; after a
+later release, raise that base in the workflow. Other releases in the repository (the hat's
+files) don't trigger it. A first install enables the service but doesn't start it (the laser
 waits for the next boot or `systemctl start`); an upgrade restarts a running
 toy.
 

@@ -3,6 +3,11 @@
 # service that starts it at boot. One package per Radxa OS release: the
 # Cubie A7Z images are Debian 11 (bullseye) and Debian 13 (trixie). Every
 # run uploads them as artifacts; see examples/gatoino/docs/GETTING_STARTED.md.
+#
+# Publishing a GitHub release whose tag is gatoino-v<version> (say
+# gatoino-v1.0.0) builds that commit and attaches the packages to the
+# release as gatoino_arm64_trixie.deb and gatoino_arm64_bullseye.deb, so
+# releases/latest/download/<name> always fetches the newest.
 name: gatoino toy (arm64 package)
 
 on:
@@ -26,6 +31,8 @@ on:
       - 'machinfo/a733/**'
       - '.github/workflows/gatoino-toy-arm64.yml'
   workflow_dispatch:
+  release:
+    types: [published]
 
 permissions:
   contents: read
@@ -36,6 +43,8 @@ concurrency:
 
 jobs:
   package:
+    # Other releases in the repository (the hat's files, say) aren't ours.
+    if: github.event_name != 'release' || startsWith(github.event.release.tag_name, 'gatoino-v')
     strategy:
       fail-fast: false
       matrix:
@@ -79,8 +88,15 @@ jobs:
         # whichever package provides it there.
         env:
           COMMIT: ${{ github.event.pull_request.head.sha || github.sha }}
+          RELEASE_TAG: ${{ github.event.release.tag_name }}
         run: |
-          export GATOINO_VERSION="1.0+git$(date -u +%Y%m%d).$(echo "$COMMIT" | cut -c1-7)~${{ matrix.debian }}"
+          # A release is its tag's version. Other builds are 1.0.0+git...,
+          # newer than release 1.0.0 (raise it here after a later release).
+          if [ -n "$RELEASE_TAG" ]; then
+            export GATOINO_VERSION="${RELEASE_TAG#gatoino-v}~${{ matrix.debian }}"
+          else
+            export GATOINO_VERSION="1.0.0+git$(date -u +%Y%m%d).$(echo "$COMMIT" | cut -c1-7)~${{ matrix.debian }}"
+          fi
           make AI_SDK_PLATFORM=a733 INSTALL_PREFIX=/ STAGING_DIR=/ OPENCL_LIB= DEB_OUT="$GITHUB_WORKSPACE/out" deb
           dpkg-deb --info "$GITHUB_WORKSPACE"/out/*.deb
           dpkg-deb --contents "$GITHUB_WORKSPACE"/out/*.deb
@@ -136,3 +152,28 @@ jobs:
           name: gatoino-arm64-${{ matrix.debian }}
           path: out/*.deb
           if-no-files-found: error
+
+  # The packages on the release, under names that stay the same from one
+  # version to the next.
+  release:
+    if: github.event_name == 'release' && startsWith(github.event.release.tag_name, 'gatoino-v')
+    needs: package
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v8
+        with:
+          pattern: gatoino-arm64-*
+          path: dist
+      - name: Attach the packages to the release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ github.event.release.tag_name }}
+        run: |
+          mkdir out
+          for debian in bullseye trixie; do
+            cp dist/gatoino-arm64-$debian/*.deb out/gatoino_arm64_$debian.deb
+          done
+          ls -l out
+          gh release upload "$TAG" out/*.deb --clobber --repo "$GITHUB_REPOSITORY"
