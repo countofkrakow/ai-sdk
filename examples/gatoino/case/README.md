@@ -179,9 +179,8 @@ system can't see the button; for that, set `RuntimeWatchdogSec=15s` in
 
 ![The USB-C plug sunk in the right wall, the cable's slot running down into the base](renders/usb_side.png)
 
-Power comes in through a short USB-C extension with a 90° "up/down angle"
-plug; the supply's own cable plugs into the extension's socket outside the case
-(the Raspberry Pi 27W supply's cable is fixed). The angled head plugs into the hat's
+Power comes from any USB-C charger through a USB-C to USB-C cable with a 90°
+"up/down angle" plug on one end. The angled head plugs into the hat's
 USB-C on the right and sinks into a pocket in the right wall, about 2.7 mm below
 its surface, so nothing sticks out to lever on the socket. The right wall sits
 6 mm further out than the left to make room: the pocket and the cable's channel
@@ -282,7 +281,7 @@ always meets brown at every joint.
 | `stl/gatoino_rotor_b.stl` | 1 | Long mirror. Stands on its drum end; use a brim. |
 | `stl/gatoino_capstan.stl` | 2 | Servo end down, no support. The same part for both servos. |
 | `stl/gatoino_tension_pin.stl` | 2 | Flat. Holds a mirror square while its line is tensioned. |
-| `stl/gatoino_cable_grip.stl` | 1 | TPU (95A), 100 % infill. Clips onto the USB-C extension's cable. |
+| `stl/gatoino_cable_grip.stl` | 1 | TPU (95A), 100 % infill. Clips onto the USB-C cable. |
 | `stl/gatoino_hatch.stl` | 1 | Outer face on the bed. Closes the camera hatch in the floor plate. |
 
 All STLs are already in print orientation and need no supports. PETG is the
@@ -309,10 +308,10 @@ $1.27 to the pound. The [assembly manual](#assembly) has the same list.
 
 | | One build | Per build, shared packs |
 |---|---:|---:|
-| Electronics | $204.39 | $168.82 |
+| Electronics | $198.13 | $162.56 |
 | Optics | $22.53 | $1.50 |
 | Mechanical | $124.30 | $28.27 |
-| **Total** | **$351.22** | **$198.59** |
+| **Total** | **$344.96** | **$192.33** |
 
 "One build" buys every pack whole (a 10-pack of bearings, a 1 m rod, a sheet of
 mirror). "Per build" is what one build uses of each pack, for when several
@@ -324,7 +323,7 @@ builds share them.
 |---|---|---|---|---:|---:|
 | Radxa Cubie A7Z | 1 | 2 GB, with the 40-pin header fitted (sold out when checked) | [AmeriDroid](https://ameridroid.com/products/radxa-cubie-a7z) | $53.95 | $53.95 |
 | microSD card | 1 | 32 GB, A1 (SanDisk Ultra or similar) | [Walmart](https://www.walmart.com/ip/724798945) | $13.40 | $13.40 |
-| USB-C power supply, 27 W | 1 | Raspberry Pi 27W USB-C: 5.1 V, up to 3 A to the hat (US plug) | [SparkFun](https://www.sparkfun.com/raspberry-pi-27w-usb-c-pd-power-supply-black.html) | $17.25 | $17.25 |
+| USB-C charger, 20 W or more | 1 | any USB-C wall charger whose label lists 5V 3A, such as Anker's 20 W (A2654); most phone chargers from 20 W up, and laptop chargers, qualify. Skip it if you have one | [Best Buy](https://bestbuy.com/product/anker-20w-wall-charger-white/JJ858R2K65) | $11.99 | $11.99 |
 | Radxa Heatsink 6530B | 1 | the A7Z's own heatsink with PWM fan, 65 x 30 x 11.5 mm; screws and thermal pads in the box (part AE032B) | [Allnet China](https://shop.allnetchina.cn/collections/radxa-cubie) | $10.99 | $10.99 |
 | 4.0 in SPI touchscreen | 1 | ST7796S, 480 x 320, resistive touch, 14-pin (MSP4021) (from; pick the touch version) | [Elecrow](https://www.elecrow.com/4-inch-480-320-spi-tft-lcd-module-with-st7796-driver.html) | $13.50 | $13.50 |
 | Rotary encoder | 1 | EC11 with push switch, 20 mm shaft (incl. $5.58 shipping) | [eBay, 5 pieces](https://www.ebay.com/itm/183788805816) | $7.89 | $1.58 |
@@ -333,7 +332,7 @@ builds share them.
 | Camera | 1 | Radxa Camera 4K (its own 150 mm ribbon is too short: see the next row) (sold out when checked; TinyTronics has it) | [AmeriDroid](https://ameridroid.com/products/radxa-camera-4k) | $31.95 | $31.95 |
 | Camera ribbon, 200 mm | 1 | 31-pin, 0.3 mm pitch FPC, contacts on the SAME side at both ends (often sold as type A or forward) | [AliExpress search](https://www.aliexpress.com/w/wholesale-31pin-0.3mm-fpc-cable-200mm.html) | about $4 | $2.00 |
 | Servo extension leads | 2 + 1 | JR/Futaba 3-pin, brown-red-orange: two 150 mm (servos to J3, J4), one 300 mm (cut for the laser) (packs of 10) | [Amazon search](https://www.amazon.com/s?k=servo+extension+lead+150mm+300mm) | about $12 | $2.40 |
-| USB-C extension, 90 degree | 1 | about 30 cm, up/down-angle USB-C male to straight USB-C female, rated 3 A; angled head up to 14 x 7.5 mm, cable 3.5 to 4.5 mm thick. The supply's fixed cable plugs into its socket | [Amazon search](https://www.amazon.com/s?k=usb+c+extension+up+down+angle+male+to+female) | about $9 | $9.00 |
+| USB-C cable, 90 degree | 1 | USB-C to USB-C, 1 m (3 ft), rated 3 A (60 W) or more, one end an up/down-angle plug: head up to 14 x 7.5 mm, cable 3.5 to 4.5 mm thick. For 2 m, pick a 5 A (100 W) one: its wires are thicker | [Amazon search](https://www.amazon.com/s?k=usb+c+to+usb+c+cable+90+degree+up+down+angle) | about $8 | $8.00 |
 | Capacitor (optional C1) | 1 | electrolytic, 470 to 1000 uF, 10 V or more, radial: 10 mm across, 5 mm lead spacing, no taller than 13 mm (optional; pack) | [Amazon search](https://www.amazon.com/s?k=470uf+16v+electrolytic+capacitor+10x12.5) | about $6 | $0.60 |
 | Extended female header 2 x 20 | 1 | 2.54 mm, 13.5 mm tall, for J1: holds the A7Z 16 mm under the hat, clear of the fan | [SparkFun 16764](https://www.sparkfun.com/extended-gpio-female-header-2x20-pin-13-5mm-9-80mm.html) | $3.25 | $3.25 |
 | Female header strip 1 x 36 | 1 pack | 2.54 mm; cut a 1 x 14 for J8 (the screen) | [Adafruit 598 (5 pack)](https://www.adafruit.com/products/598) | $2.95 | $0.59 |
@@ -366,13 +365,16 @@ builds share them.
 | Suction cups | 4 | 40 mm, M4 stud, thumb nut (optional) | [Walmart](https://www.walmart.com/ip/40Mm-Thumb-Screw-Clear-Suction-Cups-Nut-Rubber-Suckers-M4-Plastic-Suction-Cup/3695911459) | about $10 | $10.00 |
 | Glue, tape, thread-locker, heat-shrink |  | thin CA glue, thin double-sided tape, blue (medium) thread-locker, 3 mm heat-shrink tube | [Hardware store](https://www.zoro.com/search?q=loctite%20243) | about $15 | $1.00 |
 
-- **Power.** Use a 27 W USB-C supply such as the Raspberry Pi 27W. It gives
-  the hat 5.1 V at up to 3 A, enough for the A7Z, the screen and both servos
-  moving at once. A phone charger that only gives 5 V at 2 A or less can reset
-  the A7Z when both servos move. The Raspberry Pi supply has a fixed 1.2 m
-  cable, so the angled plug that sits in the case comes from a short 90 degree
-  USB-C extension: its angled end goes in the hat, and the supply's own plug
-  goes in its socket.
+- **Power.** The hat's USB-C port is a plain 5 V input with 5.1 kΩ resistors
+  on CC, so any USB-C charger gives it 5 V, and it takes up to 3 A: enough for
+  the A7Z, the screen and both servos moving at once. Use any USB-C charger of
+  20 W or more whose label lists 5V⎓3A (most phone chargers from 20 W up, and
+  laptop chargers, do; a charger you already have will do). One that only
+  gives 5 V at 2 A or less can reset the A7Z when both servos move. The
+  charger and the 90 degree cable together cost about $20, against about $26
+  for the Raspberry Pi 27W supply, whose fixed cable needed an extension to
+  reach the angled plug; the separate cable also lets you pick its length and
+  replace it.
 - **C1.** The capacitor is optional. It steadies the 5 V when both servos start
   at once; fit it if the A7Z ever resets as the servos move. It has to be 10 mm
   across and no taller than 13 mm to clear the console above it.
@@ -486,7 +488,7 @@ USB-A adapter, and a small USB hub if you want a mouse too.
       through the USB-C to USB-A adapter, into the middle port: the USB-C 3.1
       between the micro HDMI and the other USB-C. For a mouse as well, put a
       small USB hub on the adapter. Power the stack through the hat's USB-C
-      (J2) with the 27 W supply.
+      (J2) with the USB-C charger and the 90° cable.
    2. Log in as `radxa` / `radxa`. Open a terminal with Ctrl+Alt+T (or Konsole
       from the app menu); when `sudo` asks for a password, type `radxa`
       (nothing shows as you type). Join your Wi-Fi (network icon, or
@@ -512,7 +514,7 @@ USB-A adapter, and a small USB hub if you want a mouse too.
       Run `sudo gatoino /etc/npu/gatoino/model/yolov5.nb --test --analog`:
       three circles, then both servos stop at centre. Unplug them without
       turning the splines, `sudo poweroff`, and unplug the power and the bench
-      ribbon. Keep the hat stack, supply, monitor and keyboard handy: the line
+      ribbon. Keep the hat stack, charger, cable, monitor and keyboard handy: the line
       checks in step 12 run the servo test again.
 8. **Scanner rotors.** Press two 623ZZ bearings into each rotor, one in each
    end, until they sit on their lips. Find each mirror's mirror side: touch a
@@ -641,14 +643,13 @@ USB-A adapter, and a small USB hub if you want a mouse too.
 23. **Knob.** Line up the knob's flat with the EC11 shaft's flat and push it
     on until it stops. If the shaft is knurled (fine ribs, no flat), use
     `gatoino_knob_knurled.stl` instead.
-24. **Power.** Clip the TPU grip onto the USB-C extension's cable, slit first,
+24. **Power.** Clip the TPU grip onto the USB-C cable, slit first,
     2 mm under the angled plug. Plug the angled plug into the hat through the
     pocket in the right wall, cable down, press the head into its pocket, the grip into the round
     pocket below it until it clicks, and the cable into the channel. Leave the
     cable going straight down for the right exit, or tilt the body up and press
     it into the groove under the floor for the back or left exit. Plug the
-    27 W supply (see [Parts to buy](#parts-to-buy)) into the extension's
-    socket.
+    cable's other end into the USB-C charger (see [Parts to buy](#parts-to-buy)).
 
 Keep the cat out of the room and plug in the power: the toy starts by itself.
 Press the knob in (it clicks), open **Hardware check** and run its tests in order (Screen,
