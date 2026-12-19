@@ -375,7 +375,7 @@ builds share them.
   goes in its socket.
 - **C1.** The capacitor is optional. It steadies the 5 V when both servos start
   at once; fit it if the A7Z ever resets as the servos move. It has to be 10 mm
-  across and no taller than 13 mm to clear the screen above it.
+  across and no taller than 13 mm to clear the console above it.
 - **Heatsink.** Radxa's own Heatsink 6530B, with its PWM fan, goes on the A7Z
   with the screws and thermal pads in its box; the fan plugs into the A7Z's fan
   socket. J1 is a 13.5 mm tall extended header, which holds the A7Z 16 mm under
