@@ -57,7 +57,7 @@ It is functionally the same as the original gimbal and takes the same optics
 and servos:
 
 - the bare 6 mm, 5 V laser diode,
-- the 10 x 10 mm and 50 x 10 mm mirrors (1 mm thick assumed),
+- the 10 x 10 mm and 50 x 10 mm glass mosaic mirror tiles (1 to 3 mm thick),
 - the two 9 g servos (SG90 or MG90S size).
 
 How it steers: the diode shines sideways onto the small mirror, which folds
@@ -309,9 +309,9 @@ $1.27 to the pound. The [assembly manual](#assembly) has the same list.
 | | One build | Per build, shared packs |
 |---|---:|---:|
 | Electronics | $198.13 | $162.56 |
-| Optics | $22.53 | $1.50 |
+| Optics | $8.88 | $1.60 |
 | Mechanical | $124.30 | $28.27 |
-| **Total** | **$344.96** | **$192.33** |
+| **Total** | **$331.31** | **$192.43** |
 
 "One build" buys every pack whole (a 10-pack of bearings, a 1 m rod, a sheet of
 mirror). "Per build" is what one build uses of each pack, for when several
@@ -343,8 +343,9 @@ builds share them.
 
 | Part | Qty | What to get | Where | Pack price | Per build |
 |---|---|---|---|---:|---:|
-| Front-surface mirror glass | 1 sheet | 6 x 8 in, 1/16 in; cut one 10 x 10 and one 50 x 10 mm | [Stained Glass Express](https://www.stainedglassexpress.com/products/front-surface-mirror-glass) | $12.53 | $0.50 |
-| Clear acrylic | 1 sheet | 2 mm; cut the 84 x 42 mm window | [eBay, A4 2-pack](https://www.ebay.com/itm/203465493249) | about $10 | $1.00 |
+| Mirror tiles, 10 x 10 mm | 1 pack | 100 glass mosaic mirror tiles, the original kit's small mirror; pick the 10 mm option and use one | [AliExpress](https://www.aliexpress.us/item/3256809413568592.html) | $2.59 | $0.03 |
+| Mirror strips, 50 x 10 mm | 1 pack | 50 glass mosaic mirror strips, 5 x 1 cm, the original kit's long mirror; use one | [AliExpress](https://www.aliexpress.us/item/3256805302189968.html) | $3.29 | $0.07 |
+| Clear acrylic | 1 sheet | 2 mm; pick the 100 x 100 x 2 mm option and cut the 84 x 42 mm window from it | [AliExpress](https://www.aliexpress.us/item/3256809681084141.html) | about $3 | $1.50 |
 
 **Mechanical**
 
@@ -385,6 +386,13 @@ builds share them.
   doesn't leave room for it.
 - **Laser.** The usual 5 mW, 650 nm 6 mm module is Class 3R. Never look into
   the beam and never point it at eyes, the cat's included.
+- **Mirrors.** These are the original kit's mirrors: glass mosaic tiles,
+  10 x 10 and 50 x 10 mm, so nothing needs cutting. They are mirrored on the
+  back, so a faint second dot can show beside the main one. For a single sharp
+  dot, cut front-surface mirror glass to size instead
+  ([Stained Glass Express](https://www.stainedglassexpress.com/products/front-surface-mirror-glass),
+  $12.53 for a 6 x 8 in sheet; you also need a glass cutter and running
+  pliers).
 - **Original kit.** If you have the original Gatoino kit, its mirrors, servos,
   diode and acrylic window fit; skip those rows.
 - **Stock.** The A7Z and the camera were sold out at AmeriDroid when checked;
@@ -438,21 +446,16 @@ it upside down.
 Tools: 2.5 mm and 2 mm hex keys, 5.5 mm and 10 mm spanners, a small Phillips
 screwdriver, a soldering iron with solder and wire strippers, 3 mm heat-shrink
 and a lighter or heat gun, side cutters, scissors, tweezers, a toothpick, a
-glass cutter with running pliers, a steel ruler and craft knife, safety
-glasses, a small hacksaw, a metal file and a vise or clamp, 400-grit
-wet-and-dry paper, thin CA glue, blue thread-locker, thin double-sided tape,
+steel ruler and craft knife, safety glasses, a small hacksaw, a metal file and
+a vise or clamp, thin CA glue, blue thread-locker, thin double-sided tape,
 masking tape, a fine marker, and a computer with a microSD reader. For the
 software step: a monitor with a micro HDMI cable, a USB keyboard, a USB-C to
 USB-A adapter, and a small USB hub if you want a mouse too.
 
-1. **Cut.** Find the mirror side (the pen test in step 8) and lay the sheet
-   mirror side down on a clean cloth, film on. With safety glasses on, score the
-   glass side once against a steel
-   ruler, 10 mm from the edge; snap the strip off with running pliers. Score it
-   across at 50 and 60 mm and snap again: one 50 x 10 mm and one 10 x 10 mm
-   mirror. Take the sharp edges off with wet 400-grit wet-and-dry paper. Score
-   the acrylic (film on) six times along each line of an 84 x 42 mm window and
-   snap it over a table edge. Run a nut onto each rod, mark it, clamp it and saw
+1. **Cut.** The mirrors need no cutting: they are mosaic tiles, already
+   10 x 10 and 50 x 10 mm. With safety glasses on, mark an 84 x 42 mm window in
+   a corner of the acrylic sheet (film on), score each line six times with a
+   craft knife against a steel ruler and snap it over a table edge. Run a nut onto each rod, mark it, clamp it and saw
    on the waste side of the mark: the M6 rod to 56 mm, the M3 rod to 80 mm. File
    the ends and unscrew the nuts to clean the threads.
 2. **Solder the hat.** J1 (the 2 x 20 socket, 13.5 mm tall) goes in from the
@@ -517,12 +520,12 @@ USB-A adapter, and a small USB hub if you want a mouse too.
       ribbon. Keep the hat stack, charger, cable, monitor and keyboard handy: the line
       checks in step 12 run the servo test again.
 8. **Scanner rotors.** Press two 623ZZ bearings into each rotor, one in each
-   end, until they sit on their lips. Find each mirror's mirror side: touch a
-   pen tip to the glass. On the mirror side the tip touches its own
-   reflection; on the back there is a gap of about 1.5 mm. Peel off any film.
-   Holding the mirrors by their edges, put thin double-sided tape on their
-   backs and press the small mirror into its seat on rotor A and the long one
-   into rotor B, mirror side out.
+   end, until they sit on their lips. Each mirror tile has a shiny glass face
+   and a grey painted back. Peel off any film and, holding the tiles by their
+   edges, put thin double-sided tape on their grey backs. Press the small
+   mirror into its seat on rotor A and the long one into rotor B, shiny glass
+   face out. (Front-surface mirrors cut from a sheet instead? Their mirror face
+   is the one where a pen tip touches its own reflection; that face goes out.)
 9. **Small mirror.** Set rotor A between its two supports and screw the
    M3 x 30 in from the back with the 2.5 mm hex key: it cuts its own thread in
    the first support, passes through both bearings and threads into the second
@@ -703,8 +706,12 @@ small parts first, test-fit, and change the numbers near the top of the two
 - **A7Z camera socket.** Placed from Radxa's v1.10 drawing: on the underside,
   at the end away from the microSD (`a7z_csi`). The ribbon's route is 192 mm,
   so a 200 mm ribbon has 8 mm to spare.
-- **Mirrors.** The seats assume 1 mm thick mirrors (`sc_tmir`). Thicker
-  ones only move the beam slightly; the app's closed loop takes care of that.
+- **Mirrors.** The seats are drawn for 1 mm mirrors (`sc_tmir`). Mosaic tiles
+  are usually 2 to 3 mm thick and stand that much proud of the seat: at 2 and
+  3 mm, both rotors were checked at all four corners of their travel against
+  the frame, the capstans, the servos, the diode and the shell, with no
+  contact. The thicker glass only moves the beam slightly; the app's closed
+  loop takes care of that.
 - **Servos.** Sized for SG90 / MG90S bodies (`sv_*`). The capstan's bore
   (`sv_spd`) is a push fit on the spline; open it up 0.1 mm if it splits.
   The lock hole is 7.4 mm above the servo's top face, so the horn screw's head
