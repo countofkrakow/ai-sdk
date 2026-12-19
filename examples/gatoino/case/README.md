@@ -206,6 +206,18 @@ head, and snaps into a round pocket in the channel there. Its three inner ribs
 bite on the cable, so a yank stops at the grip and never reaches the plug. (A
 ratchet cable tie doesn't print reliably in TPU; a split collar does.)
 
+**microSD card.** The A7Z's card slot is on its underside at the end by the
+plug, and the card comes out along the board toward the right wall. The plug's
+block sits 5 mm past the card's end, so a hatch in the floor couldn't get it
+out; instead a 2.5 mm slot runs from the bottom of the plug's pocket through
+the block, as wide as the card. With the USB-C cable and its grip pulled out,
+press the card's end with a toothpick (if the slot is push-to-release, it
+springs out), grip it with tweezers and pull it straight out through the
+pocket. A new card goes in label down, contacts up, and is pushed home with the
+toothpick.
+
+![The microSD card coming out through the slot under the USB-C pocket](renders/microsd.png)
+
 ## Cable routing
 
 ![The floor plate: lanes for the leads and the camera ribbon](renders/floor.png)
@@ -376,6 +388,19 @@ builds share them.
   away from the microSD. The camera's own 150 mm ribbon can't reach it; a
   200 mm one with its contacts on the same side at both ends can, folded twice.
 
+### The hat PCB
+
+The hat is a custom board, made and partly assembled by JLCPCB. Upload the
+Gerber zip (`gatoino_a7z_hat_v5_gerbers.zip`), keep the defaults (2 layers,
+1.6 mm), switch on PCB Assembly for the top side and upload the bill of
+materials (`gatoino_v5_BOM_JLC.csv`) and placement file
+(`gatoino_v5_CPL_JLC.csv`). JLCPCB fits the surface-mount parts: U1
+(PCA9685), J2 (USB-C), Q1 to Q3, SW1 and the resistors and capacitors. The
+minimum is 5 boards, 2 of them assembled; the price is shown at checkout and
+isn't in the totals above. The through-hole parts (J1, J3, J4, J5, J8, the
+EC11 and the optional C1) are on the list above and soldered in step 2. The
+hat's files are kept with the kit, not in this repository.
+
 ## Assembly
 
 A picture-by-picture version of these steps, with cutaways of every joint and
@@ -384,48 +409,94 @@ the line, is in the assembly manual that goes with this case.
 The manual also has the hat's connector map and a diagram of every lead from
 end to end.
 
-1. **Solder the hat.** J1 (the 2 x 20 socket, 13.5 mm tall) goes in from the
+Tools: 2.5 mm and 2 mm hex keys, a small Phillips screwdriver, a soldering iron
+with solder and wire strippers, 3 mm heat-shrink and a lighter or heat gun,
+side cutters, tweezers, a glass cutter with running pliers, a steel ruler and
+craft knife, safety glasses, a small hacksaw and a metal file, thin CA glue,
+blue thread-locker, thin double-sided tape, masking tape, a fine marker, and a
+computer with a microSD reader. For the software step: a monitor with a micro
+HDMI cable, a USB keyboard and mouse, and a USB-C to USB-A adapter.
+
+1. **Cut.** Lay the front-surface mirror sheet face down on a clean cloth, film
+   on, and with safety glasses on score the glass side once against a steel
+   ruler, 10 mm from the edge; snap the strip off with running pliers. Score it
+   across at 50 and 60 mm and snap again: one 50 x 10 mm and one 10 x 10 mm
+   mirror. Take the sharp edges off with fine wet sandpaper. Score the acrylic
+   (film on) six times along each line of an 84 x 42 mm window and snap it over
+   a table edge. Cut the M6 rod to 56 mm and the M3 rod to 80 mm with a hacksaw,
+   with a nut run on first; file the ends and unscrew the nuts to clean the
+   threads.
+2. **Solder the hat.** J1 (the 2 x 20 socket, 13.5 mm tall) goes in from the
    side printed *Cubie A7Z mounts on this side* and is soldered on top. From
    the top, soldered underneath: J8 (a 1 x 14 socket cut from the strip), J3
    and J4 (two 1 x 3 pin headers), the EC11 (three legs toward the screen) and,
    if you fit it, C1 (470 to 1000 µF, long leg in the square pad).
-2. **Laser lead.** Cut the 300 mm servo extension 9 cm from its male end and
+3. **Laser lead.** Cut the 300 mm servo extension 9 cm from its male end and
    cut its orange wire short at both new ends. Solder the 9 cm piece into J5
    from below: red in the pad printed +, brown in −. Solder the long piece to
    the laser's wires, red to red, brown to black (or blue), with heat-shrink.
-3. **A7Z.** Flash the microSD card and push it into the slot on the A7Z's
-   underside. Fit the Radxa 6530B fan heatsink to the top face with its thermal
-   pads and four M2 x 4 screws from below, and plug its fan into the fan
-   socket on the top face, at the end away from the microSD.
-4. **Screen.** Screw the four standoffs into the hat's screen slots with nylon
+4. **A7Z.** On your computer, download Radxa's Debian 13 image for microSD
+   (`radxa-a733_trixie_kde_r9.output_512.img.xz`, from
+   [radxa-build/radxa-a733 releases](https://github.com/radxa-build/radxa-a733/releases)),
+   unzip it and write it to the card with balenaEtcher. Push the card into the
+   slot on the A7Z's underside, label away from the board. Fit the Radxa 6530B
+   fan heatsink to the top face with its thermal pads and four M2 x 4 screws
+   from below, and plug its fan into the fan socket on the top face, at the
+   end away from the microSD.
+5. **Screen.** Screw the four standoffs into the hat's screen slots with nylon
    screws, press the screen's pins into J8 with its VCC pin on the square pad
    (printed TFT 1=VCC), and screw it to the standoffs.
-5. **A7Z and servo leads onto the hat.** Plug the A7Z into J1 from below,
+6. **A7Z and servo leads onto the hat.** Plug the A7Z into J1 from below,
    heatsink toward the hat, its ports along the hat's back edge (the edge
    printed PAN, TILT, LASER). Push a 150 mm extension lead onto J3 and another
    onto J4: orange on S, red on +, brown on −. Bend them over the back edge and
    tag their ends J3 and J4.
-6. **Scanner rotors.** Press two 623ZZ bearings into each rotor, one in each
+7. **Software, on the bench.** Do this now: once the hat is in the case, the
+   A7Z's ports can't be reached.
+   1. Plug the camera in with its own 150 mm ribbon (gold contacts toward each
+      board), a monitor into the A7Z's micro HDMI, and a keyboard and mouse
+      into its data USB-C port (the 3.1 OTG one) through an adapter. Power the
+      stack through the hat's USB-C with the 27 W supply.
+   2. Log in as `radxa` / `radxa` and join your Wi-Fi (network icon, or
+      `sudo nmtui`). `hostname -I` gives the address for SSH later.
+   3. `sudo rsetup` → Overlays → Manage overlays: switch on **TWI7**, **Enable
+      spidev on SPI1** and **Enable Radxa Camera 4K**, then reboot. Check that
+      `sudo i2cdetect -y 7` shows 40, `/dev/spidev1.0` exists and
+      `ls /dev/video*` lists the camera (if not, try `sudo modprobe vin_v4l2`;
+      if rsetup lists one camera option per port, try the other).
+   4. Install the app: download `gatoino-arm64-trixie` from the newest green
+      run of the [gatoino toy (arm64 package)](https://github.com/countofkrakow/ai-sdk/actions/workflows/gatoino-toy-arm64.yml)
+      workflow (signed in to GitHub), copy the `.deb` to the board and run
+      `sudo apt install ./gatoino_*_arm64.deb`. It installs the service that
+      starts the toy at boot.
+   5. The MG90S are analog servos:
+      `echo 'GATOINO_ARGS="--analog"' | sudo tee /etc/default/gatoino`.
+   6. Plug the small-mirror servo into the J3 lead and the long-mirror servo
+      into the J4 lead (laser still unplugged) and run `sudo gatoino
+      /etc/npu/gatoino/model/yolov5.nb --test --analog`: three circles, then
+      both servos stop at centre. Unplug them without turning the splines, `sudo
+      poweroff`, and unplug the power and the bench ribbon.
+8. **Scanner rotors.** Press two 623ZZ bearings into each rotor, one in each
    end, until they sit on their lips. Stick the small mirror on rotor A and the
    long mirror on rotor B, shiny side out.
-7. **Small mirror.** Fit rotor A between its two supports and push the
+9. **Small mirror.** Fit rotor A between its two supports and push the
    M3 x 30 through from the back; it threads into both supports.
-8. **Long mirror.** Drop an M3 nut into the hex pocket on the outside of the
-   right-hand post. Fit rotor B between the two posts, push the 80 mm M3 rod in
-   from the left through post, both bearings and post, and turn it into the nut
-   until its end is flush with the nut. Put a drop of thread-locker where the
-   rod meets the nut and give it 20 minutes. Then put a washer and the nyloc
-   nut (nylon ring outward) on the left end and tighten until the rotor has no
-   end play but still spins freely.
-9. **Servos.** Centre both servos (power them once with the app, or any servo
-   tester). Lay each one on its side against its wall, tabs on the wall, and
-   screw it on with its own tab screws. Push a capstan onto each spline, slot
-   up, turned so the slot runs square to the line from the capstan to the
-   mirror's axle, and screw it down with the servo's horn screw (head no taller
-   than 1.8 mm: it sits under the lock hole). Do this before the line goes on:
-   the line crosses over the screw head. Don't turn the splines by hand after
-   this.
-10. **Lines.** With the servos still centred, push pin A in from the back,
+10. **Long mirror.** Drop an M3 nut into the hex pocket on the outside of the
+    right-hand post. Fit rotor B between the two posts, push the 80 mm M3 rod in
+    from the left through post, both bearings and post, and turn it into the nut
+    until its end is flush with the nut. Put a drop of thread-locker where the
+    rod meets the nut and give it 20 minutes. Then put a washer and the nyloc
+    nut (nylon ring outward) on the left end and tighten until the rotor has no
+    end play but still spins freely.
+11. **Servos.** The servos are centred from step 7 (or centre them with a servo
+    tester). Lay each one on its side against its wall, tabs on the wall, and
+    screw it on with its own tab screws. Push a capstan onto each spline, slot
+    up, turned so the slot runs square to the line from the capstan to the
+    mirror's axle, and screw it down with the servo's horn screw (head no taller
+    than 1.8 mm: it sits under the lock hole). Do this before the line goes on:
+    the line crosses over the screw head. Don't turn the splines by hand after
+    this.
+12. **Lines.** With the servos still centred, push pin A in from the back,
     through the tower on the small mirror's back support into the hole in its
     drum's ear, and pin B in from the right, through the post into the long
     mirror's drum. Rock a mirror a hair if its pin won't drop in. The pins hold
@@ -445,67 +516,71 @@ end to end.
        flange nearest the servo.
     5. Cross back to the drum (the two runs make an X), into its other groove,
        along it to the other end of the rim and over the lug.
-    6. Wrap the line twice clockwise round the M3 x 6 under its head, pull it hard
-       by hand and tighten the screw. Cut the spare to 5 mm.
-    7. Pull that mirror's pin. Sweep the servo end to end: the mirror follows,
-       both runs stay tight and in their grooves. Put a marker dot on the line at
-       the lock hole; if it ever moves away from the hole, the line has slipped:
-       centre the servo, push the pin back in, loosen the M3 x 6, pull the line
-       tight, tighten and pull the pin again.
-11. **Diode.** Push the diode into its clamp, pointing at the small mirror, and
+    6. Wrap the line twice clockwise round the M3 x 6 under its head, pull it
+       hard by hand and tighten the screw. Cut the spare to 5 mm.
+    7. Pull that mirror's pin. Plug the servo into its lead on the hat and run
+       the servo test from step 7 again: the mirror follows the circles, both
+       runs stay tight and in their grooves, and it stops square at centre. Put
+       a marker dot on the line at the lock hole; if it ever moves away from the
+       hole, the line has slipped: centre the servo (run the servo test), push
+       the pin back in, loosen the M3 x 6, pull the line tight, tighten and pull
+       the pin again.
+13. **Diode.** Push the diode into its clamp, pointing at the small mirror, and
     tighten the M3 x 10.
-12. **Floor.** Screw the scanner to the floor plate with 6 countersunk M3 x 8
+14. **Floor.** Screw the scanner to the floor plate with 6 countersunk M3 x 8
     from below. Plug the 200 mm ribbon into the camera's socket (lens side,
     bottom edge), gold contacts toward the board, and close its latch. Slide
-    the camera board down into the cradle's grooves, lens forward. Bend the
+    the camera board down into the cradle's grooves, lens forward, and tape its
+    top edge to both uprights with masking tape so it stays put when the floor
+    plate goes in upside down (leave the tape on). Bend the
     ribbon back under the board, lay it straight back under the first bridge,
     fold it flat just past it so it heads for the hatch, and slide it under the
     next two bridges; leave its end loose over the hatch. Tag the servo leads A
     (small mirror) and B (long mirror), push them and the laser lead into the
     slotted lane behind the scanner, along the left wall and up the riser in the
     back-left corner, and leave the plugs loose at the top.
-13. **Base.** Push each suction cup's stud up through a corner hole and tighten
+15. **Base.** Push each suction cup's stud up through a corner hole and tighten
     its nut in the round pocket from above. Drop the barrel nut into the square
     hole on the left, near the front, and slide it back under the slot. Push the
-    two M3 x 50 into the holes in the base's front face, through the channel, and
-    screw them into the plastic behind it. Screw the M6 rod down through the slot
-    into the barrel nut with a drop of thread-locker, until its end is 1.5 mm
-    short of coming out of the barrel.
-14. **Shell and console.** Set the console on the shell. Turn both over
+    two M3 x 50 into the holes in the base's front face, through the channel,
+    and screw them into the plastic behind it. Screw the M6 rod down through the
+    slot into the barrel nut with a drop of thread-locker, until its end is 1.5
+    mm short of coming out of the barrel.
+16. **Shell and console.** Set the console on the shell. Turn both over
     together and drive two M3 x 10 through the bay top into the console's far
     wall. Slide the acrylic window down into its rails behind the front wall.
-15. **Thumbwheel.** Press the M6 nut into the wheel. With the shell upside
+17. **Thumbwheel.** Press the M6 nut into the wheel. With the shell upside
     down, put a washer on the end of the wheel's column, then the wheel, nut
     side toward the column, so the rim pokes out through the left wall, then the
     second washer. Keep the shell upside down.
-16. **Hat.** Lower the hat stack into the upside-down shell, screen first, A7Z
+18. **Hat.** Lower the hat stack into the upside-down shell, screen first, A7Z
     facing up, the hat's back edge at the shell's back wall, the leads hanging
     over it. Screw it on with 4 M3 x 8 from the A7Z side: the two holes on the
     back edge into the shell's corner columns, the two by the screen into the
     console.
-17. **Join the leads.** Stand the floor plate on its back edge behind the shell.
+19. **Join the leads.** Stand the floor plate on its back edge behind the shell.
     Servo A onto the lead tagged J3, servo B onto J4, the laser's plug onto the
     short lead from J5, brown to brown each time. Lay the joints flat on the
     floor plate in front of the riser.
-18. **Floor in.** Push the ribbon's end through the hatch opening so it sticks
-    out underneath. Lower the floor plate into the shell, the camera lens into
-    the front hole and the ring onto the lower washer, and screw it on with 4
-    countersunk M3 x 12. Two small posts on the floor stop just under the A7Z,
-    so a drop can't shake it off J1.
-19. **Ribbon and hatch.** Through the hatch, flip open the latch of the A7Z's
+20. **Floor in.** Push the ribbon's end through the hatch opening so it sticks
+    out underneath. Turn the floor plate over and lower it into the shell, the
+    camera lens into the front hole and the ring onto the lower washer, and
+    screw it on with 4 countersunk M3 x 12. Two small posts on the floor stop
+    just under the A7Z, so a drop can't shake it off J1.
+21. **Ribbon and hatch.** Through the hatch, flip open the latch of the A7Z's
     camera socket (the white one nearest the middle of the case). Fold the
     ribbon's end flat so it points into the socket, push it fully in, gold
     contacts toward the A7Z, and close the latch. Screw the hatch cover on, flat
     face out, with 2 countersunk M3 x 8.
-20. **Hinge and tilt.** Press two 688ZZ bearings into each body lug, one from
+22. **Hinge and tilt.** Press two 688ZZ bearings into each body lug, one from
     each face, flush with the faces. Lower the body onto the base so the lugs
     drop into their pockets between the cheeks and the tilt rod enters the hole
     under the wheel; turn the wheel to catch the thread. Push the 8 mm rod in
     from one side through all four cheeks and both pairs of bearings until it
     is flush at both ends, then fit an M3 x 8 with a washer below each end so
     the washer laps over the rod.
-21. **Knob.** Push the knob onto the EC11 shaft.
-22. **Power.** Clip the TPU grip onto the cable, slit first, 2 mm under the
+23. **Knob.** Push the knob onto the EC11 shaft.
+24. **Power.** Clip the TPU grip onto the cable, slit first, 2 mm under the
     plug's head. Plug the USB-C into the hat through the pocket in the right
     wall, cable down, press the head into its pocket, the grip into the round
     pocket below it until it clicks, and the cable into the channel. Leave the
@@ -513,11 +588,13 @@ end to end.
     it into the groove under the floor for the back or left exit. Plug in a
     27 W USB-C supply (see [Parts to buy](#parts-to-buy)).
 
-Then run the Hardware check in the app: it fixes the screen and touch
-orientation, the knob direction, and which way each servo turns. The original
-kit's 9 g servos are usually analog (SG90 style); if so, start the app with
-`--analog` (see the getting-started guide). Install the reset button service as
-described under [Reset button](#reset-button).
+Keep the cat out of the room and plug in the power: the toy starts by itself.
+Click the knob, open **Hardware check** and run its tests in order (Screen,
+Knob, Servos, Laser & camera, Calibrate aim, Touch): they set the screen and
+touch orientation, the knob direction and which way each servo turns. Check
+the reset button's service over SSH with `systemctl status
+gatoino-reset-button`; if it isn't there, install it as described under
+[Reset button](#reset-button).
 
 ## Camera software
 
@@ -526,7 +603,9 @@ with `rsetup` → Overlays → Manage overlays → "Enable Radxa Camera 4K", the
 reboot. Radxa's guide lists `/dev/video0` as the 1080p stream, which is what
 the app opens by default.
 
-Two things to check on a real A7Z before the kit ships with this camera:
+Step 7 of the assembly checks the camera on the bench, with its own 150 mm
+ribbon, before the A7Z goes into the case. Two things to check on a real A7Z
+before the kit ships with this camera:
 
 - Radxa's guide shows the camera through GStreamer with Allwinner ISP options
   (`v4l2src device=/dev/video0 en-awisp=1 en-largemode=0`). The app opens the

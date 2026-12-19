@@ -73,6 +73,7 @@ usbc_c      = [-19.5, 1.6];          // J2 (USB-C power in): y, z centre on the 
 // toward +x; its fan socket (3-pin, 0.8 mm) is on top at the same end.
 a7z         = [3.3, -40.44, 68.3, -10.44];
 a7z_csi     = [a7z[0], -25.39, 7.3, 11.5];   // camera socket: x of the mouth, y centre, depth, width
+a7z_sd      = [a7z[2] - 13.5, a7z_csi[1], 15.5, 11, 0.9];   // microSD card in its slot (underside, +x end): inner end x, y centre, length, width, thickness
 a7z_fan_y   = a7z[1] + 9.4;                  // fan socket centre, y
 // The A7Z hangs under the hat on a 13.5 mm extended 2x20 female header (J1),
 // so Radxa's heatsink with fan for it (6530B: 65 x 30 x 11.5) fits between
@@ -317,6 +318,10 @@ module usb_cut() to_con() {
     // cable channel down to the bottom, with its snap-in slot to the outside
     translate([76.4, usbc_c[0] - usb_cab / 2, -80]) cube([usb_cab, usb_cab, 80 + usbc_c[1] - 20]);
     translate([76.4 + usb_cab - eps, usbc_c[0] - usb_mouth / 2, -80]) cube([20, usb_mouth, 80 + usbc_c[1] - 20]);
+    // microSD slot: with the power plug out, the A7Z's card slides out along +x
+    // through the plug's pocket (the pocket alone is 4.5 mm too narrow for it)
+    translate([75.4 - 1, a7z_sd[1] - a7z_sd[3] / 2 - 0.6, a7z_top - 1.6 - 0.5 - a7z_sd[4] - 0.8])
+        cube([20 + 1, a7z_sd[3] + 1.2, a7z_sd[4] + 1.6]);
     // pocket for the TPU cable grip and its mouth
     translate([grip_x, usbc_c[0], grip_z[0]]) cylinder(d = grip_d, h = grip_z[1] - grip_z[0]);
     translate([grip_x, usbc_c[0] - grip_mouth / 2, grip_z[0]]) cube([20, grip_mouth, grip_z[1] - grip_z[0]]);
