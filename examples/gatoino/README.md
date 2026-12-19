@@ -62,6 +62,10 @@ SoC `pwmchip10`, rails on gpiochip0 lines 32/33, laser on line 35). Support for
 the v4 hat (PCA9685 servos, rails on header pins 7/11, SPI display, EC11
 encoder) is the next phase.
 
+Hat v5 adds a reset switch (SW1) on header pin 35 / PB6. `system/` holds a
+small service that reads it: press to reboot, hold 4 s to power off. See
+`case/README.md` for how to install it.
+
 ## Known limitations
 
 - Laser-dot CV thresholds are hard-coded in `tracking_utils.cpp`.
