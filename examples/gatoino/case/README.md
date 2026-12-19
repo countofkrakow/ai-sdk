@@ -179,7 +179,9 @@ system can't see the button; for that, set `RuntimeWatchdogSec=15s` in
 
 ![The USB-C plug sunk in the right wall, the cable's slot running down into the base](renders/usb_side.png)
 
-Use a USB-C cable with a 90° "up/down angle" plug. Its head plugs into the hat's
+Power comes in through a short USB-C extension with a 90° "up/down angle"
+plug; the supply's own cable plugs into the extension's socket outside the case
+(the Raspberry Pi 27W supply's cable is fixed). The angled head plugs into the hat's
 USB-C on the right and sinks into a pocket in the right wall, about 2.7 mm below
 its surface, so nothing sticks out to lever on the socket. The right wall sits
 6 mm further out than the left to make room: the pocket and the cable's channel
@@ -216,7 +218,11 @@ the block, as wide as the card. With the USB-C cable and its grip pulled out,
 press the card's end with a toothpick (if the slot is push-to-release, it
 springs out), grip it with tweezers and pull it straight out through the
 pocket. A new card goes in label down, contacts up, and is pushed home with the
-toothpick.
+toothpick. Settings and Hardware check results live on the card. A freshly
+written card needs step 7's software setup again, which needs the A7Z's ports,
+so the hat has to come out (undo steps 24 back to 18; the knob and the hinge
+bearings can stay). To avoid that, once the toy runs, copy the working card
+onto a spare with balenaEtcher (Clone drive) and keep it.
 
 ![The microSD card coming out through the slot under the USB-C pocket](renders/microsd.png)
 
@@ -276,7 +282,7 @@ always meets brown at every joint.
 | `stl/gatoino_rotor_b.stl` | 1 | Long mirror. Stands on its drum end; use a brim. |
 | `stl/gatoino_capstan.stl` | 2 | Servo end down, no support. The same part for both servos. |
 | `stl/gatoino_tension_pin.stl` | 2 | Flat. Holds a mirror square while its line is tensioned. |
-| `stl/gatoino_cable_grip.stl` | 1 | TPU (95A), 100 % infill. Clips onto the USB-C cable. |
+| `stl/gatoino_cable_grip.stl` | 1 | TPU (95A), 100 % infill. Clips onto the USB-C extension's cable. |
 | `stl/gatoino_hatch.stl` | 1 | Outer face on the bed. Closes the camera hatch in the floor plate. |
 
 All STLs are already in print orientation and need no supports. PETG is the
@@ -303,10 +309,10 @@ $1.27 to the pound. The [assembly manual](#assembly) has the same list.
 
 | | One build | Per build, shared packs |
 |---|---:|---:|
-| Electronics | $197.39 | $167.22 |
+| Electronics | $204.39 | $168.82 |
 | Optics | $22.53 | $1.50 |
 | Mechanical | $124.30 | $28.27 |
-| **Total** | **$344.22** | **$196.99** |
+| **Total** | **$351.22** | **$198.59** |
 
 "One build" buys every pack whole (a 10-pack of bearings, a 1 m rod, a sheet of
 mirror). "Per build" is what one build uses of each pack, for when several
@@ -327,7 +333,8 @@ builds share them.
 | Camera | 1 | Radxa Camera 4K (its own 150 mm ribbon is too short: see the next row) (sold out when checked; TinyTronics has it) | [AmeriDroid](https://ameridroid.com/products/radxa-camera-4k) | $31.95 | $31.95 |
 | Camera ribbon, 200 mm | 1 | 31-pin, 0.3 mm pitch FPC, contacts on the SAME side at both ends (often sold as type A or forward) | [AliExpress search](https://www.aliexpress.com/w/wholesale-31pin-0.3mm-fpc-cable-200mm.html) | about $4 | $2.00 |
 | Servo extension leads | 2 + 1 | JR/Futaba 3-pin, brown-red-orange: two 150 mm (servos to J3, J4), one 300 mm (cut for the laser) (packs of 10) | [Amazon search](https://www.amazon.com/s?k=servo+extension+lead+150mm+300mm) | about $12 | $2.40 |
-| USB-C cable | 1 | 90 degree up/down-angle plug, head up to 14 x 7.5 mm | [Amazon search](https://www.amazon.com/s?k=usb+c+up+down+angle+cable) | about $8 | $8.00 |
+| USB-C extension, 90 degree | 1 | about 30 cm, up/down-angle USB-C male to straight USB-C female, rated 3 A; angled head up to 14 x 7.5 mm, cable 3.5 to 4.5 mm thick. The supply's fixed cable plugs into its socket | [Amazon search](https://www.amazon.com/s?k=usb+c+extension+up+down+angle+male+to+female) | about $9 | $9.00 |
+| Capacitor (optional C1) | 1 | electrolytic, 470 to 1000 uF, 10 V or more, radial: 10 mm across, 5 mm lead spacing, no taller than 13 mm (optional; pack) | [Amazon search](https://www.amazon.com/s?k=470uf+16v+electrolytic+capacitor+10x12.5) | about $6 | $0.60 |
 | Extended female header 2 x 20 | 1 | 2.54 mm, 13.5 mm tall, for J1: holds the A7Z 16 mm under the hat, clear of the fan | [SparkFun 16764](https://www.sparkfun.com/extended-gpio-female-header-2x20-pin-13-5mm-9-80mm.html) | $3.25 | $3.25 |
 | Female header strip 1 x 36 | 1 pack | 2.54 mm; cut a 1 x 14 for J8 (the screen) | [Adafruit 598 (5 pack)](https://www.adafruit.com/products/598) | $2.95 | $0.59 |
 | Male header strip 1 x 40 | 1 | 2.54 mm; break off two 1 x 3 for J3, J4 (servos) | [Pololu 965](https://www.pololu.com/product/965) | about $1 | $0.10 |
@@ -350,7 +357,7 @@ builds share them.
 | M3 threaded rod | 80 mm | long mirror axle, with an M3 nut and a washer from the kit | [Zoro search](https://www.zoro.com/search?q=m3%20threaded%20rod) | about $4 | $0.50 |
 | M3 nyloc nut | 1 | nylon-insert lock nut, DIN 985: clamps the long mirror axle | [Zoro search](https://www.zoro.com/search?q=m3%20nylon%20insert%20lock%20nut) | about $5 | $0.10 |
 | M6 threaded rod | 56 mm | tilt rod | [Zoro, 1 m](https://www.zoro.com/zoro-select-fully-threaded-rod-m6-1mm-1-m-steel-class-48-zinc-plated-finish-m203800601000/i/G2276970/) | about $6 | $0.40 |
-| M6 nut and washers | 1 + 2 | DIN 934 nut, DIN 125 washers 6.4 x 12 x 1.6 | [Hardware store](https://www.zoro.com/search?q=m6%20hex%20nut) | about $1 | $0.50 |
+| M6 nuts and washers | 2 + 2 | DIN 934 nuts (one for the thumbwheel, one to help turn the tilt rod in), DIN 125 washers 6.4 x 12 x 1.6 | [Hardware store](https://www.zoro.com/search?q=m6%20hex%20nut) | about $1 | $0.50 |
 | Barrel nut | 1 | M6 cross dowel, 10 mm across, 16 mm long (GBP 4.26) | [B&Q, 5 pack (UK)](https://www.diy.com/departments/cross-dowel-zinc-plated-6x16-5pc/3663602744962_BQ.prd) | about $5 | $1.08 |
 | M3 socket head screw kit | 1 kit | covers 2 x M3x6, 6 x M3x8, 3 x M3x10, 1 x M3x30, nuts, washers | [Zoro, M3 to M6 assortment](https://www.zoro.com/zoro-select-screw-assortment-m3-to-m6-stainless-steel-plain-jbdl24bsr25wln/i/G3761368) | about $15 | $1.50 |
 | M3 x 50 socket head | 2 | tilt channel rails | [Zoro, 50 pack](https://www.zoro.com/zoro-select-m3-050-socket-head-cap-screw-socket-plain-316-stainless-steel-50-mm-length-50-pk-m550500300050/i/G9905625) | $12.25 | $0.50 |
@@ -362,7 +369,13 @@ builds share them.
 - **Power.** Use a 27 W USB-C supply such as the Raspberry Pi 27W. It gives
   the hat 5.1 V at up to 3 A, enough for the A7Z, the screen and both servos
   moving at once. A phone charger that only gives 5 V at 2 A or less can reset
-  the A7Z when both servos move.
+  the A7Z when both servos move. The Raspberry Pi supply has a fixed 1.2 m
+  cable, so the angled plug that sits in the case comes from a short 90 degree
+  USB-C extension: its angled end goes in the hat, and the supply's own plug
+  goes in its socket.
+- **C1.** The capacitor is optional. It steadies the 5 V when both servos start
+  at once; fit it if the A7Z ever resets as the servos move. It has to be 10 mm
+  across and no taller than 13 mm to clear the screen above it.
 - **Heatsink.** Radxa's own Heatsink 6530B, with its PWM fan, goes on the A7Z
   with the screws and thermal pads in its box; the fan plugs into the A7Z's fan
   socket. J1 is a 13.5 mm tall extended header, which holds the A7Z 16 mm under
@@ -399,9 +412,13 @@ materials (`gatoino_v5_BOM_JLC.csv`) and placement file
 (`gatoino_v5_CPL_JLC.csv`). JLCPCB fits the surface-mount parts: U1
 (PCA9685), J2 (USB-C), Q1 to Q3, SW1 and the resistors and capacitors. The
 minimum is 5 boards, 2 of them assembled; the price is shown at checkout and
-isn't in the totals above. The through-hole parts (J1, J3, J4, J5, J8, the
-EC11 and the optional C1) are on the list above and soldered in step 2. The
-hat's files are kept with the kit, not in this repository.
+isn't in the totals above. The through-hole parts (J1, J3, J4, J8, the EC11
+and the optional C1) are on the list above and soldered in step 2. J5 takes no
+part: the laser's lead is soldered straight into its holes.
+
+The three files are on the
+[gatoino-hat-v5 release](https://github.com/countofkrakow/ai-sdk/releases/tag/gatoino-hat-v5)
+of this repository, under Assets.
 
 ## Assembly
 
@@ -411,23 +428,31 @@ the line, is in the assembly manual that goes with this case.
 The manual also has the hat's connector map and a diagram of every lead from
 end to end.
 
-Tools: 2.5 mm and 2 mm hex keys, a small Phillips screwdriver, a soldering iron
-with solder and wire strippers, 3 mm heat-shrink and a lighter or heat gun,
-side cutters, tweezers, a glass cutter with running pliers, a steel ruler and
-craft knife, safety glasses, a small hacksaw and a metal file, thin CA glue,
-blue thread-locker, thin double-sided tape, masking tape, a fine marker, and a
-computer with a microSD reader. For the software step: a monitor with a micro
-HDMI cable, a USB keyboard and mouse, and a USB-C to USB-A adapter.
+Directions: the front is the side with the laser window and the camera, which
+faces the cat; the back has the screen and knob, where you sit. Left and right
+are as seen from your seat with the case the right way up, even when a step has
+it upside down.
 
-1. **Cut.** Lay the front-surface mirror sheet face down on a clean cloth, film
-   on, and with safety glasses on score the glass side once against a steel
+Tools: 2.5 mm and 2 mm hex keys, 5.5 mm and 10 mm spanners, a small Phillips
+screwdriver, a soldering iron with solder and wire strippers, 3 mm heat-shrink
+and a lighter or heat gun, side cutters, scissors, tweezers, a toothpick, a
+glass cutter with running pliers, a steel ruler and craft knife, safety
+glasses, a small hacksaw, a metal file and a vise or clamp, 400-grit
+wet-and-dry paper, thin CA glue, blue thread-locker, thin double-sided tape,
+masking tape, a fine marker, and a computer with a microSD reader. For the
+software step: a monitor with a micro HDMI cable, a USB keyboard, a USB-C to
+USB-A adapter, and a small USB hub if you want a mouse too.
+
+1. **Cut.** Find the mirror side (the pen test in step 8) and lay the sheet
+   mirror side down on a clean cloth, film on. With safety glasses on, score the
+   glass side once against a steel
    ruler, 10 mm from the edge; snap the strip off with running pliers. Score it
    across at 50 and 60 mm and snap again: one 50 x 10 mm and one 10 x 10 mm
-   mirror. Take the sharp edges off with fine wet sandpaper. Score the acrylic
-   (film on) six times along each line of an 84 x 42 mm window and snap it over
-   a table edge. Cut the M6 rod to 56 mm and the M3 rod to 80 mm with a hacksaw,
-   with a nut run on first; file the ends and unscrew the nuts to clean the
-   threads.
+   mirror. Take the sharp edges off with wet 400-grit wet-and-dry paper. Score
+   the acrylic (film on) six times along each line of an 84 x 42 mm window and
+   snap it over a table edge. Run a nut onto each rod, mark it, clamp it and saw
+   on the waste side of the mark: the M6 rod to 56 mm, the M3 rod to 80 mm. File
+   the ends and unscrew the nuts to clean the threads.
 2. **Solder the hat.** J1 (the 2 x 20 socket, 13.5 mm tall) goes in from the
    side printed *Cubie A7Z mounts on this side* and is soldered on top. From
    the top, soldered underneath: J8 (a 1 x 14 socket cut from the strip), J3
@@ -440,7 +465,8 @@ HDMI cable, a USB keyboard and mouse, and a USB-C to USB-A adapter.
 4. **A7Z.** On your computer, download Radxa's Debian 13 image for microSD
    (`radxa-a733_trixie_kde_r9.output_512.img.xz`, from
    [radxa-build/radxa-a733 releases](https://github.com/radxa-build/radxa-a733/releases)),
-   unzip it and write it to the card with balenaEtcher. Push the card into the
+   and write it to the card with balenaEtcher, which takes the `.xz` as it is.
+   Push the card into the
    slot on the A7Z's underside, label away from the board. Fit the Radxa 6530B
    fan heatsink to the top face with its thermal pads and four M2 x 4 screws
    from below, and plug its fan into the fan socket on the top face, at the
@@ -456,48 +482,64 @@ HDMI cable, a USB keyboard and mouse, and a USB-C to USB-A adapter.
 7. **Software, on the bench.** Do this now: once the hat is in the case, the
    A7Z's ports can't be reached.
    1. Plug the camera in with its own 150 mm ribbon (gold contacts toward each
-      board), a monitor into the A7Z's micro HDMI, and a keyboard and mouse
-      into its data USB-C port (the 3.1 OTG one) through an adapter. Power the
-      stack through the hat's USB-C with the 27 W supply.
-   2. Log in as `radxa` / `radxa` and join your Wi-Fi (network icon, or
+      board) and a monitor into the A7Z's micro HDMI. Plug the keyboard,
+      through the USB-C to USB-A adapter, into the middle port: the USB-C 3.1
+      between the micro HDMI and the other USB-C. For a mouse as well, put a
+      small USB hub on the adapter. Power the stack through the hat's USB-C
+      (J2) with the 27 W supply.
+   2. Log in as `radxa` / `radxa`. Open a terminal with Ctrl+Alt+T (or Konsole
+      from the app menu); when `sudo` asks for a password, type `radxa`
+      (nothing shows as you type). Join your Wi-Fi (network icon, or
       `sudo nmtui`). `hostname -I` gives the address for SSH later.
    3. `sudo rsetup` → Overlays → Manage overlays: switch on **TWI7**, **Enable
       spidev on SPI1** and **Enable Radxa Camera 4K**, then reboot. Check that
       `sudo i2cdetect -y 7` shows 40, `/dev/spidev1.0` exists and
       `ls /dev/video*` lists the camera (if not, try `sudo modprobe vin_v4l2`;
       if rsetup lists one camera option per port, try the other).
-   4. Install the app: download `gatoino-arm64-trixie` from the newest green
-      run of the [gatoino toy (arm64 package)](https://github.com/countofkrakow/ai-sdk/actions/workflows/gatoino-toy-arm64.yml)
-      workflow (signed in to GitHub), copy the `.deb` to the board and run
-      `sudo apt install ./gatoino_*_arm64.deb`. It installs the services that
-      start the toy and watch the reset button at boot, and sets `--analog`
-      for the MG90S servos in `/etc/default/gatoino`.
+   4. Install the app from this repository's latest release:
+      `wget https://github.com/countofkrakow/ai-sdk/releases/latest/download/gatoino_arm64_trixie.deb`,
+      then, in the same folder, `sudo apt install ./gatoino_arm64_trixie.deb`.
+      It installs the services that start the toy and watch the reset button
+      at every boot, and sets `--analog` for the MG90S servos in
+      `/etc/default/gatoino`.
    5. Check the camera with `sudo gatoino /etc/npu/gatoino/model/yolov5.nb
       --camera-test`: it prints the frame rate (about 30 fps) and saves what
-      the toy sees to `/tmp/gatoino-camera.jpg`. If it's upside down or
+      the toy sees to `/tmp/gatoino-camera.jpg` (open it from the file
+      manager). If it's upside down or
       mirrored, that's set in the Hardware check at the end.
-   6. Plug the small-mirror servo into the J3 lead and the long-mirror servo
-      into the J4 lead (laser still unplugged) and run `sudo gatoino
-      /etc/npu/gatoino/model/yolov5.nb --test --analog`: three circles, then
-      both servos stop at centre. Unplug them without turning the splines, `sudo
-      poweroff`, and unplug the power and the bench ribbon.
+   6. Plug one servo into each lead, brown to brown; the two servos are the
+      same, so which goes where doesn't matter yet. Keep the laser unplugged.
+      Run `sudo gatoino /etc/npu/gatoino/model/yolov5.nb --test --analog`:
+      three circles, then both servos stop at centre. Unplug them without
+      turning the splines, `sudo poweroff`, and unplug the power and the bench
+      ribbon. Keep the hat stack, supply, monitor and keyboard handy: the line
+      checks in step 12 run the servo test again.
 8. **Scanner rotors.** Press two 623ZZ bearings into each rotor, one in each
-   end, until they sit on their lips. Stick the small mirror on rotor A and the
-   long mirror on rotor B, shiny side out.
-9. **Small mirror.** Fit rotor A between its two supports and push the
-   M3 x 30 through from the back; it threads into both supports.
+   end, until they sit on their lips. Find each mirror's mirror side: touch a
+   pen tip to the glass. On the mirror side the tip touches its own
+   reflection; on the back there is a gap of about 1.5 mm. Peel off any film.
+   Holding the mirrors by their edges, put thin double-sided tape on their
+   backs and press the small mirror into its seat on rotor A and the long one
+   into rotor B, mirror side out.
+9. **Small mirror.** Set rotor A between its two supports and screw the
+   M3 x 30 in from the back with the 2.5 mm hex key: it cuts its own thread in
+   the first support, passes through both bearings and threads into the second
+   support. Stop when the head touches. The rotor spins freely and doesn't
+   slide end to end.
 10. **Long mirror.** Drop an M3 nut into the hex pocket on the outside of the
     right-hand post. Fit rotor B between the two posts, push the 80 mm M3 rod in
     from the left through post, both bearings and post, and turn it into the nut
     until its end is flush with the nut. Put a drop of thread-locker where the
     rod meets the nut and give it 20 minutes. Then put a washer and the nyloc
-    nut (nylon ring outward) on the left end and tighten until the rotor has no
-    end play but still spins freely.
-11. **Servos.** The servos are centred from step 7 (or centre them with a servo
-    tester). Lay each one on its side against its wall, tabs on the wall, and
-    screw it on with its own tab screws. Push a capstan onto each spline, slot
-    up, turned so the slot runs square to the line from the capstan to the
-    mirror's axle, and screw it down with the servo's horn screw (head no taller
+    nut (nylon ring outward) on the left end and tighten it with the 5.5 mm
+    spanner until the rotor has no end play but still spins freely.
+11. **Servos.** The servos are centred from step 7, and they are the same, so
+    either can go on either wall. Lay each one on its side against its wall,
+    tabs on the wall, and screw it on with its own tab screws. Push a capstan
+    onto each spline, slot up. If the slot isn't at 90° to the line from the
+    capstan's centre to the mirror's axle, lift the capstan off, turn it a tooth
+    or two and push it back on; never twist it while it's on the spline, as that
+    turns the servo. Screw it down with the servo's horn screw (head no taller
     than 1.8 mm: it sits under the lock hole). Do this before the line goes on:
     the line crosses over the screw head. Don't turn the splines by hand after
     this.
@@ -523,13 +565,17 @@ HDMI cable, a USB keyboard and mouse, and a USB-C to USB-A adapter.
        along it to the other end of the rim and over the lug.
     6. Wrap the line twice clockwise round the M3 x 6 under its head, pull it
        hard by hand and tighten the screw. Cut the spare to 5 mm.
-    7. Pull that mirror's pin. Plug the servo into its lead on the hat and run
-       the servo test from step 7 again: the mirror follows the circles, both
-       runs stay tight and in their grooves, and it stops square at centre. Put
-       a marker dot on the line at the lock hole; if it ever moves away from the
-       hole, the line has slipped: centre the servo (run the servo test), push
-       the pin back in, loosen the M3 x 6, pull the line tight, tighten and pull
-       the pin again.
+    7. Pull that mirror's pin. Plug the servo into its lead on the hat, power
+       the hat stack and log in as in step 7, stop the toy with `sudo systemctl
+       stop gatoino`, and run the servo test from step 7 again: the mirror
+       follows the circles, both runs stay tight and in their grooves, and it
+       stops at centre, where the pin slides back in without moving the
+       mirror. Put a marker dot on the line at the lock hole; if it ever moves
+       away from the hole, the line has slipped: centre the servo (run the
+       servo test), push the pin back in, loosen the M3 x 6, pull the line
+       tight, tighten and pull the pin again. If the pin won't slide back in
+       with the servo centred, the mirror isn't square: rock it until the pin
+       goes in, then do the same.
 13. **Diode.** Push the diode into its clamp, pointing at the small mirror, and
     tighten the M3 x 10.
 14. **Floor.** Screw the scanner to the floor plate with 6 countersunk M3 x 8
@@ -548,16 +594,22 @@ HDMI cable, a USB keyboard and mouse, and a USB-C to USB-A adapter.
     its nut in the round pocket from above. Drop the barrel nut into the square
     hole on the left, near the front, and slide it back under the slot. Push the
     two M3 x 50 into the holes in the base's front face, through the channel,
-    and screw them into the plastic behind it. Screw the M6 rod down through the
-    slot into the barrel nut with a drop of thread-locker, until its end is 1.5
-    mm short of coming out of the barrel.
-16. **Shell and console.** Set the console on the shell. Turn both over
-    together and drive two M3 x 10 through the bay top into the console's far
-    wall. Slide the acrylic window down into its rails behind the front wall.
-17. **Thumbwheel.** Press the M6 nut into the wheel. With the shell upside
+    and screw them into the plastic behind it. Put a drop of thread-locker on
+    one end of the M6 rod and screw that end down through the slot into the
+    barrel nut by hand. Count from the moment it bites: give it 8½ turns and
+    stop. Its end then sits 1.5 mm short of the barrel's bottom. If it gets
+    stiff, run both M6 nuts onto its top end, tighten them against each other
+    and turn the upper one with a 10 mm spanner; then take them off.
+16. **Shell and console.** Set the console into the opening in the shell's
+    top. Turn both over together and, from inside the shell, drive two M3 x 10
+    up through the two holes at the front edge of that opening, into the
+    console. Peel the protective film off both faces of the acrylic window and
+    slide it down into its rails behind the front wall.
+17. **Thumbwheel.** Press an M6 nut into the wheel's hex. With the shell upside
     down, put a washer on the end of the wheel's column, then the wheel, nut
-    side toward the column, so the rim pokes out through the left wall, then the
-    second washer. Keep the shell upside down.
+    side toward the column, so the rim pokes out through the slot in the left
+    wall beside it, then the second washer. The floor plate's ring holds this
+    stack in place in step 20. Keep the shell upside down.
 18. **Hat.** Lower the hat stack into the upside-down shell, screen first, A7Z
     facing up, the hat's back edge at the shell's back wall, the leads hanging
     over it. Screw it on with 4 M3 x 8 from the A7Z side: the two holes on the
@@ -569,7 +621,8 @@ HDMI cable, a USB keyboard and mouse, and a USB-C to USB-A adapter.
     floor plate in front of the riser.
 20. **Floor in.** Push the ribbon's end through the hatch opening so it sticks
     out underneath. Turn the floor plate over and lower it into the shell, the
-    camera lens into the front hole and the ring onto the lower washer, and
+    camera lens into the front hole and the ring on the floor plate onto the
+    washer you put on last in step 17, and
     screw it on with 4 countersunk M3 x 12. Two small posts on the floor stop
     just under the A7Z, so a drop can't shake it off J1.
 21. **Ribbon and hatch.** Through the hatch, flip open the latch of the A7Z's
@@ -577,29 +630,46 @@ HDMI cable, a USB keyboard and mouse, and a USB-C to USB-A adapter.
     ribbon's end flat so it points into the socket, push it fully in, gold
     contacts toward the A7Z, and close the latch. Screw the hatch cover on, flat
     face out, with 2 countersunk M3 x 8.
-22. **Hinge and tilt.** Press two 688ZZ bearings into each body lug, one from
+22. **Hinge and tilt.** Turn the body the right way up: screen and knob on
+    top. Press two 688ZZ bearings into each body lug, one from
     each face, flush with the faces. Lower the body onto the base so the lugs
     drop into their pockets between the cheeks and the tilt rod enters the hole
     under the wheel; turn the wheel to catch the thread. Push the 8 mm rod in
     from one side through all four cheeks and both pairs of bearings until it
     is flush at both ends, then fit an M3 x 8 with a washer below each end so
     the washer laps over the rod.
-23. **Knob.** Push the knob onto the EC11 shaft.
-24. **Power.** Clip the TPU grip onto the cable, slit first, 2 mm under the
-    plug's head. Plug the USB-C into the hat through the pocket in the right
-    wall, cable down, press the head into its pocket, the grip into the round
+23. **Knob.** Line up the knob's flat with the EC11 shaft's flat and push it
+    on until it stops. If the shaft is knurled (fine ribs, no flat), use
+    `gatoino_knob_knurled.stl` instead.
+24. **Power.** Clip the TPU grip onto the USB-C extension's cable, slit first,
+    2 mm under the angled plug. Plug the angled plug into the hat through the
+    pocket in the right wall, cable down, press the head into its pocket, the grip into the round
     pocket below it until it clicks, and the cable into the channel. Leave the
     cable going straight down for the right exit, or tilt the body up and press
-    it into the groove under the floor for the back or left exit. Plug in a
-    27 W USB-C supply (see [Parts to buy](#parts-to-buy)).
+    it into the groove under the floor for the back or left exit. Plug the
+    27 W supply (see [Parts to buy](#parts-to-buy)) into the extension's
+    socket.
 
 Keep the cat out of the room and plug in the power: the toy starts by itself.
-Click the knob, open **Hardware check** and run its tests in order (Screen,
+Press the knob in (it clicks), open **Hardware check** and run its tests in order (Screen,
 Knob, Servos, Laser & camera, Calibrate aim, Touch): they set the screen and
 touch orientation, the knob direction and which way each servo turns. If the
 picture in Laser & camera is upside down or mirrored, set **Camera picture**
-(further down the list) before Calibrate aim. Check the reset button's service
-over SSH: `systemctl status gatoino-reset-button` should say active.
+(further down the list) before Calibrate aim. Then check the reset button:
+from your computer, on the same Wi-Fi, run `ssh radxa@ADDRESS` with the address
+from step 7 (password `radxa`). `systemctl status gatoino-reset-button` should
+say **active (running)**. Press the pad below the knob: the toy restarts.
+
+**Re-tightening a line.** If a marker dot has left its lock hole, that line has
+slipped, and the scanner is inside the case. Unplug the power, take the hinge
+rod out and lift the body off the base. Turn the body upside down, unplug the
+ribbon through the hatch and take out the floor plate's four screws. Stand the
+floor plate beside the shell as in step 19, leads still joined, and plug the
+power back in. Over SSH, stop the toy with `sudo systemctl stop gatoino` and
+run the servo test from step 7: it ends with both servos at centre. Push that
+mirror's pin in, loosen its M3 x 6, pull the line tight, tighten and pull the
+pin (a new line goes on as in step 12). Put everything back in reverse order:
+floor plate, ribbon and hatch cover, body onto the base, hinge rod.
 
 ## Camera software
 
