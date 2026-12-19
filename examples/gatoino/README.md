@@ -33,9 +33,11 @@ The toy repeats the same three steps about 30 times a second.
 Two rules hold over everything else. The dot never goes onto a cat or a
 person, and the laser is off whenever the toy isn't sure it should be on.
 
-The toy starts by itself when it's plugged in, and starts again if it ever
-stops with an error (no camera yet, say). Shutting the board down turns the
-laser off before anything else.
+The toy starts by itself when it's plugged in, with or without its camera,
+and starts again if it ever stops with an error (a camera that hung, say).
+Shutting the board down turns the laser off before anything else. On the v5
+hat, the button below the knob restarts the board, and holding it for 4
+seconds powers it off.
 
 ## Moods: from waiting to playing and back
 
@@ -175,7 +177,9 @@ When the laser can be on at all:
 - Never while waiting, cooling down, sleeping or resting.
 - If the camera stops delivering frames for 2 s, a **deadman** switch centres
   the motors, cuts their power and turns the laser off until the frames come
-  back.
+  back. With no camera at all, it stays that way. If a camera that was
+  working hangs for good, the toy shuts down cleanly and starts again by
+  itself, which usually brings it back.
 
 There is one limit. The camera and the recogniser see a cat or person a
 frame or two late. A cat pouncing faster than the dot can move, or someone
@@ -309,14 +313,24 @@ room while you run the tests.
 | Screen | Colour bars named for their colours. If they don't match, or the writing is upside down, turn the knob until it's right and click to save. The fix applies to touches too, so taps still land on what they show. |
 | Knob | Counts turns each way and clicks. A marker should follow the knob. Holding the knob leaves the test, which also tests the long press. |
 | Servos | Turn the knob to move pan, click for tilt, click again to sweep both. Touching the square points both at once. Laser off. |
-| Laser & camera | Click turns the laser on and off, and turning the knob pans. Shows how often the camera sees the dot with the laser on, and how often it "sees" one with the laser off. |
+| Laser & camera | Shows the camera's picture. Click turns the laser on and off, and turning the knob pans. Shows how often the camera sees the dot with the laser on, and how often it "sees" one with the laser off. |
 | Calibrate aim | Lights the dot at 9 spots and finds each one with the camera, after checking that nothing red shows with the laser off. From where the spots land it works out whether each motor turns the right way, whether the two are plugged into each other's sockets, and how far the dot moves per degree. Click saves. |
 | Touch | Tap 5 crosses. If the taps land off the crosses, or line up better with the panel turned or mirrored, the test works out a fix and click applies it; tap again to check. |
 
 Below the tests are the fixes they set, which you can also change by hand:
-Reverse pan, Reverse tilt, Swap pan & tilt, Screen fix, Touch orientation
-and Reverse knob. Calibrate aim fixes reversed or swapped motors, so you never need to
-rewire them.
+Reverse pan, Reverse tilt, Swap pan & tilt, Screen fix, Touch orientation,
+Camera picture and Reverse knob. Calibrate aim fixes reversed or swapped
+motors, so you never need to rewire them. Camera picture is the one to set
+by eye: if the camera is mounted upside down, or looks out through a
+mirror, pick Turned 180, Mirror L-R or Mirror U-D so its picture shows the
+room the right way round, then run Calibrate aim again.
+
+The toy doesn't need its camera to start, which helps while building it.
+Without one the screen says **No camera** and the laser stays off, but the
+menus work, and so do the Screen, Knob, Servos and Touch tests: the Servos
+test is the way to centre and check the motors before the camera is in.
+The toy picks the camera up by itself once it's plugged in (the Radxa
+Camera 4K on the board's camera socket, or a USB camera).
 
 ## Clips: tuning the dot finder on your own floor
 

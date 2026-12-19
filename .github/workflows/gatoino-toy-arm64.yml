@@ -85,27 +85,49 @@ jobs:
           dpkg-deb --info "$GITHUB_WORKSPACE"/out/*.deb
           dpkg-deb --contents "$GITHUB_WORKSPACE"/out/*.deb
 
-      # No camera, NPU or hat here: check it installs with its dependencies,
-      # every library resolves, the app starts, and the service file is valid.
+      # No camera, NPU or hat here: check it installs with its dependencies
+      # (and the GStreamer plugins it recommends), every library resolves, the
+      # app starts, the camera code reads a test pipeline, the reset button
+      # script runs, and the service files are valid.
       - name: Install and smoke test
+        env:
+          MODEL: /etc/npu/gatoino/model/yolov5.nb
         run: |
-          DEBIAN_FRONTEND=noninteractive apt-get install -y "$GITHUB_WORKSPACE"/out/*.deb
+          DEBIAN_FRONTEND=noninteractive apt-get install -y --install-recommends "$GITHUB_WORKSPACE"/out/*.deb
           if ldd /usr/bin/gatoino | grep 'not found'; then exit 1; fi
           set +e
           gatoino > usage.txt 2>&1
           cat usage.txt
           grep -q 'Usage:' usage.txt || exit 1
-          gatoino /etc/npu/gatoino/model/yolov5.nb --screen-test > screen.txt 2>&1
+          gatoino "$MODEL" --screen-test > screen.txt 2>&1
           cat screen.txt
           grep -q "Screen: can't open /dev/spidev1.0" screen.txt || exit 1
+          # No camera: says so and keeps trying, then the test gives up.
+          gatoino "$MODEL" --camera-test > nocam.txt 2>&1
+          cat nocam.txt
+          grep -q "there's no such device yet" nocam.txt || exit 1
+          grep -q 'Camera test: no frames' nocam.txt || exit 1
+          # A GStreamer test pattern through the same code as the CSI camera.
+          GATOINO_CAMERA_PIPELINE='videotestsrc num-buffers=300 ! video/x-raw,width=640,height=480,framerate=30/1 ! videoconvert ! video/x-raw,format=BGR ! appsink drop=true max-buffers=1' \
+            gatoino "$MODEL" --camera-test > cam.txt 2>&1
+          cat cam.txt
+          grep -q 'Camera test: saved /tmp/gatoino-camera.jpg' cam.txt || exit 1
+          # The reset button script loads, and says so when there's no GPIO.
+          python3 /usr/lib/gatoino/gatoino-reset-button.py --dry-run --chip /dev/nope > reset.txt 2>&1
+          echo "exit $?" >> reset.txt
+          cat reset.txt
+          grep -q 'cannot open /dev/nope' reset.txt || exit 1
+          grep -q 'exit 1' reset.txt || exit 1
           # verify can also complain about the container itself (no systemd
-          # running); only a problem in our own unit fails the job.
-          systemd-analyze verify /lib/systemd/system/gatoino.service > verify.txt 2>&1
+          # running); only a problem in our own units fails the job.
+          systemd-analyze verify /lib/systemd/system/gatoino.service \
+            /lib/systemd/system/gatoino-reset-button.service > verify.txt 2>&1
           cat verify.txt
           if grep -q 'gatoino' verify.txt; then exit 1; fi
           set -e
-          # Enabled, so it starts at boot.
+          # Enabled, so they start at boot.
           test -L /etc/systemd/system/multi-user.target.wants/gatoino.service
+          test -L /etc/systemd/system/multi-user.target.wants/gatoino-reset-button.service
           test -f /etc/default/gatoino
           test -f /etc/npu/gatoino/model/yolov5.nb
 

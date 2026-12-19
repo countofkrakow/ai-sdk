@@ -1,7 +1,7 @@
 #!/bin/sh
 # Packs a finished device build into gatoino_<version>_<arch>.deb: the app,
-# its NPU libraries, the model and the systemd service that starts the toy at
-# boot. `make AI_SDK_PLATFORM=a733 INSTALL_PREFIX=/ STAGING_DIR=/ deb` builds
+# its NPU libraries, the model, the systemd service that starts the toy at
+# boot and the reset button's service. `make AI_SDK_PLATFORM=a733 INSTALL_PREFIX=/ STAGING_DIR=/ deb` builds
 # the app for it (with NPU_RPATH=/usr/lib/gatoino, so the app finds the NPU
 # libraries where the package puts them) and then runs this.
 # Usage: packaging/build-deb.sh [OUT_DIR]. GATOINO_VERSION sets the version
@@ -35,18 +35,13 @@ install -D -m 0644 "$model" "$pkg/etc/npu/gatoino/model/yolov5.nb"
 install -D -m 0644 system/gatoino.service "$pkg/lib/systemd/system/gatoino.service"
 install -D -m 0644 system/gatoino.default "$pkg/etc/default/gatoino"
 install -d "$pkg/etc/gatoino" "$pkg/var/lib/gatoino/clips"
-services="gatoino.service"
-extra_depends=""
-
-# The v5 hat's reset button (system/gatoino-reset-button.*), when this tree has it.
-if [ -f system/gatoino-reset-button.py ] && [ -f system/gatoino-reset-button.service ]; then
-    install -D -m 0755 system/gatoino-reset-button.py "$pkg/usr/lib/gatoino/gatoino-reset-button.py"
-    sed 's#/usr/local/bin/gatoino-reset-button.py#/usr/lib/gatoino/gatoino-reset-button.py#' \
-        system/gatoino-reset-button.service > "$work/reset.service"
-    install -D -m 0644 "$work/reset.service" "$pkg/lib/systemd/system/gatoino-reset-button.service"
-    services="$services gatoino-reset-button.service"
-    extra_depends=", python3, python3-libgpiod"
-fi
+# The v5 hat's reset button (SW1: press to reboot, hold to power off). On a
+# hat without it the line just reads "not pressed".
+install -D -m 0755 system/gatoino-reset-button.py "$pkg/usr/lib/gatoino/gatoino-reset-button.py"
+sed 's#/usr/local/bin/gatoino-reset-button.py#/usr/lib/gatoino/gatoino-reset-button.py#' \
+    system/gatoino-reset-button.service > "$work/reset.service"
+install -D -m 0644 "$work/reset.service" "$pkg/lib/systemd/system/gatoino-reset-button.service"
+services="gatoino.service gatoino-reset-button.service"
 
 # Library dependencies, as Debian names them on this release. The NPU
 # libraries ship inside the package, so they have no package of their own.
@@ -57,6 +52,9 @@ shlibs=$(cd "$work/src" && dpkg-shlibdeps -O --ignore-missing-info -l"$pkg/usr/l
 [ -n "$shlibs" ] || { echo "build-deb: dpkg-shlibdeps found no dependencies" >&2; exit 1; }
 
 size_kb=$(du -sk "$pkg" | cut -f1)
+# Recommends: what the CSI camera's GStreamer pipeline uses (v4l2src and
+# videocrop are in -good; videoscale, videoconvert and appsink in -base).
+# Radxa's images ship their own builds of both, with the camera ISP in v4l2src.
 mkdir -p "$pkg/DEBIAN"
 cat > "$pkg/DEBIAN/control" <<CONTROL
 Package: gatoino
@@ -64,7 +62,8 @@ Version: $version
 Architecture: $arch
 Maintainer: Gatoino <noreply@users.noreply.github.com>
 Installed-Size: $size_kb
-Depends: $shlibs$extra_depends
+Depends: $shlibs, python3, python3-libgpiod
+Recommends: gstreamer1.0-plugins-good, gstreamer1.0-plugins-base
 Section: misc
 Priority: optional
 Homepage: https://github.com/countofkrakow/ai-sdk/tree/main/examples/gatoino

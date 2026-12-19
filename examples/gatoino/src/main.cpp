@@ -32,6 +32,7 @@
 #include "app/hw_check.h"
 #include "app/ports.h"
 #include "config.h"
+#include "hw/camera.h"
 #include "hw/encoder.h"
 #include "hw/hat_screen.h"
 #include "hw/rig.h"
@@ -46,15 +47,6 @@ static void handle_sigint(int signum) {
     (void)signum;
     g_sigint_received = 1;
 }
-
-class CameraSource : public FrameSource {
-public:
-    explicit CameraSource(cv::VideoCapture &camera) : camera_(camera) {}
-    bool read(cv::Mat &frame) override { return camera_.read(frame); }
-
-private:
-    cv::VideoCapture &camera_;
-};
 
 class RigActuators : public Actuators {
 public:
@@ -191,18 +183,15 @@ int main(int argc, char **argv) {
     if (config.screen_test_mode) {
         return hat_screen_test(&config.hardware, &g_sigint_received) == 0 ? 0 : -1;
     }
-
-    cv::VideoCapture camera(config.hardware.camera_device, cv::CAP_V4L2);
-    if (!camera.isOpened()) {
-        fprintf(stderr, "Failed to open webcam device: %s\n", config.hardware.camera_device);
-        return -1;
+    // Likewise the camera, before the NPU and the hat.
+    if (config.camera_test_mode) {
+        return camera_test(&config.hardware, &g_sigint_received) == 0 ? 0 : -1;
     }
 
     awnn_init();
     Awnn_Context_t *context = awnn_create(config.model_path);
     if (context == NULL) {
         fprintf(stderr, "Failed to create NPU context with nbg: %s\n", config.model_path);
-        camera.release();
         awnn_uninit();
         return -1;
     }
@@ -211,7 +200,6 @@ int main(int argc, char **argv) {
     if (rig_open(&rig, &config.hardware, config_servo_frequency_hz(&config)) < 0) {
         awnn_destroy(context);
         awnn_uninit();
-        camera.release();
         return -1;
     }
     usleep(150000);
@@ -219,6 +207,7 @@ int main(int argc, char **argv) {
     rig_probe_signs_of_life(&rig);
 
     int rc = 0;
+    bool camera_hung = false;
     if (config.servo_test_mode) {
         rig_run_servo_test(&rig);
     } else {
@@ -233,7 +222,10 @@ int main(int argc, char **argv) {
             fprintf(stderr, "Failed to start inference thread.\n");
             rc = -1;
         } else {
-            CameraSource frames(camera);
+            // A missing camera isn't fatal either: the toy waits for it,
+            // with its screen, knob and Hardware check working (laser off).
+            CameraSource frames(&config.hardware);
+            frames.start();
             RigActuators actuators(&rig);
             // Like the knob, the screen is not needed to play.
             HatScreen hat;
@@ -248,6 +240,12 @@ int main(int argc, char **argv) {
             rc = run_control_loop(&config, frames, &worker, actuators, frontend, &g_sigint_received,
                                   config.clips_dir != NULL ? &recorder : NULL);
             inference_worker_stop(&worker);
+            // A camera that hung for good: exit with an error so systemd
+            // starts the toy again.
+            if (frames.wedged()) {
+                rc = 1;
+                camera_hung = true;
+            }
         }
         encoder_close(&encoder);
     }
@@ -257,7 +255,12 @@ int main(int argc, char **argv) {
     awnn_destroy(context);
     awnn_uninit();
     rig_close(&rig);
-    camera.release();
+    if (camera_hung) {
+        // The camera's thread is still stuck inside the driver; a normal
+        // exit could wait on it in library teardown, so leave right away.
+        fflush(NULL);
+        _exit(1);
+    }
     if (has_desktop()) cv::destroyAllWindows();
     return rc;
 }

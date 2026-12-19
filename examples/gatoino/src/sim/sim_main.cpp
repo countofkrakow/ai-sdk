@@ -426,12 +426,16 @@ static void print_usage(const char *argv0) {
             "Usage: %s [--headless] [--seconds N] [--snapshots DIR] [--snapshot-every S] [--config FILE|none]\n"
             "          [--history FILE|none] [--analog] [--seed N] [--brightness P]\n"
             "          [--miswire pan,tilt,swap] [--hw-check [--touch-turned N] [--touch-skew]]\n"
+            "          [--camera-turned N] [--camera-flip N] [--no-camera]\n"
             "          [--clips DIR|none] [--record] [--replay CLIP_DIR [--tune-dot]]\n"
             "  --miswire: pretend the servos turn the wrong way (pan, tilt) or are plugged into\n"
             "             each other's sockets (swap), for Hardware check > Calibrate aim.\n"
             "  --hw-check: headless only; run every Hardware check test instead of the play script.\n"
             "  --touch-turned: how that run's pretend touch panel is turned (0-7, as Touch orientation).\n"
             "  --touch-skew: and it reads a little stretched and shifted, as a real resistive panel does.\n"
+            "  --camera-turned: pretend the camera is mounted turned (0-3, as Camera picture).\n"
+            "  --camera-flip: set Hardware check > Camera picture (0-3) for this run.\n"
+            "  --no-camera: no camera at all, as on the bench before it is plugged in.\n"
             "  --clips: where Record a clip saves (default gatoino-sim-clips; headless: none).\n"
             "  --record: start recording a clip right away.\n"
             "  --replay: play a clip recorded on the toy (a clip-... folder) and score the Dot finder\n"
@@ -555,6 +559,9 @@ int main(int argc, char **argv) {
     bool seconds_given = false;
     int touch_turned = 0;
     bool touch_skew = false;
+    int camera_turned = 0;
+    int camera_flip_arg = -1;
+    bool no_camera = false;
     const char *clips_arg = NULL;
     bool record = false;
     const char *replay_dir = NULL;
@@ -584,6 +591,12 @@ int main(int argc, char **argv) {
             replay_dir = argv[++i];
         } else if (strcmp(arg, "--tune-dot") == 0) {
             tune_dot = true;
+        } else if (strcmp(arg, "--camera-turned") == 0 && i + 1 < argc) {
+            camera_turned = atoi(argv[++i]) % CAMERA_FLIP_COUNT;
+        } else if (strcmp(arg, "--camera-flip") == 0 && i + 1 < argc) {
+            camera_flip_arg = atoi(argv[++i]) % CAMERA_FLIP_COUNT;
+        } else if (strcmp(arg, "--no-camera") == 0) {
+            no_camera = true;
         } else if (strcmp(arg, "--touch-skew") == 0) {
             touch_skew = true;
         } else if (strcmp(arg, "--touch-turned") == 0 && i + 1 < argc) {
@@ -623,6 +636,7 @@ int main(int argc, char **argv) {
     // CLI flags win over the settings file.
     if (brightness_arg >= 0) config.laser.brightness_percent = (unsigned int)brightness_arg;
     if (analog_arg) config.servo.analog_mode = true;
+    if (camera_flip_arg >= 0) config.hardware.camera_flip = camera_flip_arg;
     // Clips go next to the binary; headless runs only record when asked.
     config.clips_dir = (headless && !record) ? NULL : "gatoino-sim-clips";
     if (clips_arg != NULL) config.clips_dir = strcmp(clips_arg, "none") == 0 ? NULL : clips_arg;
@@ -642,6 +656,10 @@ int main(int argc, char **argv) {
     world.set_miswired(strstr(miswire, "pan") != NULL, strstr(miswire, "tilt") != NULL,
                        strstr(miswire, "swap") != NULL);
     if (miswire[0]) fprintf(stderr, "Gatoino sim: servos miswired (%s)\n", miswire);
+    world.set_camera_turned(camera_turned);
+    if (camera_turned) fprintf(stderr, "Gatoino sim: camera mounted turned (%d)\n", camera_turned);
+    // No camera at all: as on the bench before it is plugged in.
+    if (no_camera) world.set_camera_stalled(true);
     if (hw_check && !seconds_given) seconds = 43.0;
 
     InferenceWorker worker;
@@ -671,11 +689,12 @@ int main(int argc, char **argv) {
     if (headless && hw_check) {
         fprintf(stderr,
                 "HW CHECK RESULT reverse_pan=%d reverse_tilt=%d swap_axes=%d calibration=(%.5f, %.5f, %.3f, %.3f) "
-                "touch_orientation=%d touch_fix=(x*%.3f%+.1f, y*%.3f%+.1f) screen_fix=%d\n",
+                "touch_orientation=%d touch_fix=(x*%.3f%+.1f, y*%.3f%+.1f) screen_fix=%d camera_flip=%d\n",
                 config.servo.reverse_pan, config.servo.reverse_tilt, config.servo.swap_axes,
                 config.calibration.x_per_deg, config.calibration.y_per_deg, config.calibration.center_x,
                 config.calibration.center_y, config.ui.touch_orientation, config.ui.touch_scale_x,
-                config.ui.touch_offset_x, config.ui.touch_scale_y, config.ui.touch_offset_y, config.ui.screen_fix);
+                config.ui.touch_offset_x, config.ui.touch_scale_y, config.ui.touch_offset_y, config.ui.screen_fix,
+                config.hardware.camera_flip);
     }
 
     const SimStats s = world.stats();
@@ -686,5 +705,8 @@ int main(int argc, char **argv) {
             s.frames, 100.0 * s.laser_on_frames / denom, 100.0 * s.laser_near_cat_frames / denom,
             100.0 * s.chase_frames / denom, s.pounces, s.catches, s.laser_on_cat_frames,
             s.laser_on_person_frames);
+    if (no_camera) {
+        fprintf(stderr, "NO CAMERA servo_moves=%lu laser_on=%lu\n", s.servo_moves_no_camera, s.laser_on_no_camera);
+    }
     return rc;
 }

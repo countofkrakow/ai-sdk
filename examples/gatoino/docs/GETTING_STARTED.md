@@ -78,9 +78,11 @@ Settings and history are kept between runs, in `gatoino-sim.conf` and
 - The Gatoino v4 hat. It carries the PCA9685 servo driver, the switches for
   the laser and the servo power, the EC11 knob and the 4.0" touchscreen
   (480 x 320).
-- Two servos, one for pan and one for tilt. Digital servos are the default,
-  and analog ones work too.
-- A laser module, a USB camera, and a power supply for the servos.
+- Two servos, one for pan and one for tilt. The kit's MG90S are analog
+  servos, and the package is set up for them; digital servos work too.
+- A laser module and a power supply for the servos.
+- A camera: the Radxa Camera 4K on the board's camera (CSI) socket, as in
+  the kit's case, or a USB camera.
 
 Mount the camera and the laser close together, both looking at the same
 patch of floor. The dot has to land inside the camera's picture for the toy
@@ -88,16 +90,22 @@ to see it.
 
 ### 1. Prepare the board
 
-Turn on the servo driver's I2C bus and the screen's SPI bus. Run
-`sudo rsetup`, go to Overlays, enable **TWI7** (header pins 3 and 5) and
-**Enable spidev on SPI1** (header pins 19, 21, 23 and 24), and reboot. Then
-check that the servo driver answers and the screen's bus is there:
+Turn on the servo driver's I2C bus, the screen's SPI bus and the camera.
+Run `sudo rsetup`, go to Overlays > Manage overlays, enable **TWI7** (header
+pins 3 and 5), **Enable spidev on SPI1** (header pins 19, 21, 23 and 24) and,
+for the Radxa Camera 4K, **Enable Radxa Camera 4K**, and reboot. Then check
+that the servo driver answers and the screen's bus and the camera are there:
 
 ```sh
 sudo apt install i2c-tools
 sudo i2cdetect -y 7        # should show 40
 ls /dev/spidev1.0          # should exist
+ls /dev/video0             # the camera (USB or Camera 4K)
 ```
+
+A USB camera needs no overlay. The app tells the two kinds apart by
+itself, and reads the Camera 4K through GStreamer with the board's image
+processor (ISP), at 1080p cut to the middle 4:3.
 
 Check which Debian the board runs (Radxa's Cubie A7Z images are Debian 11
 "bullseye" or Debian 13 "trixie"):
@@ -118,16 +126,17 @@ signed in to GitHub). Unzip it, copy the `.deb` to the board and install it:
 sudo apt install ./gatoino_*_arm64.deb
 ```
 
-apt fetches what it needs (OpenCV and so on). The package installs `gatoino`
-in `/usr/bin`, the recogniser model in `/etc/npu/gatoino/model/`, and a
-service that starts the toy at every boot (from the next boot on, so nothing
-moves while you finish setting up). To update later, install a newer `.deb`
-the same way.
+apt fetches what it needs (OpenCV, GStreamer and so on). The package
+installs `gatoino` in `/usr/bin`, the recogniser model in
+`/etc/npu/gatoino/model/`, a service that starts the toy at every boot (from
+the next boot on, so nothing moves while you finish setting up), and the
+service for the v5 hat's reset button (press to reboot, hold 4 s to power
+off). To update later, install a newer `.deb` the same way.
 
 **Or build it on the board.** Install the build tools and libraries:
 
 ```sh
-sudo apt install build-essential git cmake pkg-config libopencv-dev libjpeg-dev
+sudo apt install build-essential git cmake pkg-config libopencv-dev libjpeg-dev python3-libgpiod
 ```
 
 The app also needs [c-periphery](https://github.com/vsergeev/c-periphery) for
@@ -144,7 +153,8 @@ sudo install -m 0644 periphery.a /usr/local/lib/libperiphery.a
 cd ..
 ```
 
-Then build and install the app, and the service that starts it at boot:
+Then build and install the app, the service that starts it at boot and the
+reset button's service:
 
 ```sh
 git clone https://github.com/countofkrakow/ai-sdk.git
@@ -161,15 +171,17 @@ sudo make install-service
 - `make AI_SDK_PLATFORM=a733 INSTALL_PREFIX=/ STAGING_DIR=/ deb` makes the
   same `.deb` as the download, for other boards on the same Debian.
 
-### 3. Test the motors and the screen
+### 3. Test the motors, the screen and the camera
 
 ```sh
-sudo gatoino /etc/npu/gatoino/model/yolov5.nb --test
+sudo gatoino /etc/npu/gatoino/model/yolov5.nb --test --analog
 ```
 
-The laser should trace three smooth circles and the app then exits. The log
-ends with `Servo test mode complete.` For analog servos, add `--analog` here
-and every time you start the app.
+The laser should trace three smooth circles and the app then exits, with
+both servos at their centre. The log ends with `Servo test mode complete.`
+Leave out `--analog` for digital servos (here, and in `/etc/default/gatoino`;
+see step 4). No camera is needed for this, so it also centres the servos
+before they go into a case.
 
 ```sh
 sudo gatoino /etc/npu/gatoino/model/yolov5.nb --screen-test
@@ -181,6 +193,15 @@ and each touch is printed. Ctrl-C ends the test. Don't worry if the colours
 are wrong, the picture is upside down or the cross is off your finger; the
 hardware check (step 5) fixes all three.
 
+```sh
+sudo gatoino /etc/npu/gatoino/model/yolov5.nb --camera-test
+```
+
+This reads the camera on its own for 5 seconds, prints how it was opened
+and its frame rate (about 30 fps), and saves the picture the toy sees to
+`/tmp/gatoino-camera.jpg`. If it's upside down or mirrored, set **Camera
+picture** in the hardware check (step 5).
+
 ### 4. Start it
 
 ```sh
@@ -190,9 +211,15 @@ sudo systemctl start gatoino
 The toy's screen shows the status page, and from now on the toy starts by
 itself whenever the board boots. `sudo systemctl stop gatoino` stops it
 (laser off, servos powered down), and `journalctl -u gatoino -f` shows its
-log. If the camera isn't `/dev/video0`, or the servos are analog, put that in
-`/etc/default/gatoino` (for example `GATOINO_ARGS="/dev/video2 --analog"`)
-and `sudo systemctl restart gatoino`.
+log. Options for the service are in `/etc/default/gatoino`: it comes with
+`GATOINO_ARGS="--analog"` for the kit's analog servos (take `--analog` out
+for digital ones), and a camera at another node goes there too (for example
+`GATOINO_ARGS="/dev/video2 --analog"`). Then `sudo systemctl restart gatoino`.
+
+The toy starts without a camera too, and picks it up when it appears. Until
+then the screen says **No camera**, the laser stays off and the toy doesn't
+play, but the menus and the hardware check's Screen, Knob, Servos and Touch
+tests all work.
 
 To run it in a terminal instead, for example to watch its log as it goes,
 stop the service first (only one copy can drive the hat at a time):
@@ -229,9 +256,11 @@ tests in this order:
 3. **Servos.** Turning should move the dot left and right, and a click
    switches to up and down. Don't worry if a direction is wrong; the next
    steps fix it.
-4. **Laser & camera.** Click to turn the laser on. The screen shows how
-   often the camera finds the dot. It should be close to 100 % with the
-   laser on and close to 0 % with it off.
+4. **Laser & camera.** Click to turn the laser on. The screen shows the
+   camera's picture and how often it finds the dot. It should be close to
+   100 % with the laser on and close to 0 % with it off. If the picture is
+   upside down or mirrored, set **Camera picture** further down the list
+   first (Normal, Turned 180, Mirror L-R or Mirror U-D).
 5. **Calibrate aim.** Make sure no cat or person is in the camera's view,
    and clear away anything red. The dot visits
    9 spots, and the toy works out which way each motor turns, whether
@@ -293,7 +322,13 @@ PC:
 | Problem | What to do |
 |---|---|
 | `error while loading shared libraries: libNBGlinker.so` (or `libVIPhal.so`) | With a build of your own: rebuild with `make clean`, then the `make` line from step 2, keeping `AI_SDK_PLATFORM=a733`, and check the `ai-sdk` folder hasn't been moved. Or install the package instead. |
-| The toy doesn't start at boot | `systemctl status gatoino` and `journalctl -u gatoino -b` say why. It retries every 10 s, so a camera plugged in late is picked up. |
+| The toy doesn't start at boot | `systemctl status gatoino` and `journalctl -u gatoino -b` say why. If it stops with an error, systemd starts it again after 10 s. |
+| The screen says **No camera** | The log's `Camera:` lines say what was tried. Check `ls /dev/video*`; for the Camera 4K, that its overlay is on (step 1) and its ribbon is in the right way round at both ends. The toy opens the camera by itself once it's there, every 3 s. `--camera-test` (step 3) tries it on its own. |
+| `--camera-test` says `this OpenCV was built without GStreamer`, or the Camera 4K's pipeline won't start | The Camera 4K needs OpenCV with GStreamer (Debian's has it) and Radxa's GStreamer plugins, which know `en-awisp`. Check with `gst-launch-1.0 v4l2src device=/dev/video0 en-awisp=1 en-largemode=0 ! fakesink` (from `sudo apt install gstreamer1.0-tools`). |
+| The camera is taken for the wrong kind | Add `--camera csi` or `--camera usb` to `GATOINO_ARGS` in `/etc/default/gatoino`. |
+| The log says `Camera: stopped answering` and the toy restarts | The camera hung (the Camera 4K's driver can). The toy exits so systemd starts it again, which usually brings the camera back. If it keeps happening, reboot. |
+| The camera's picture is upside down or mirrored | Hardware check > Camera picture, then Calibrate aim again. |
+| The reset button does nothing | `systemctl status gatoino-reset-button` and `journalctl -u gatoino-reset-button` say why. It's for the v5 hat's button (header pin 35); a hat without one simply has nothing to press. |
 | `Servo init failed`, `can't open ... line`, or "busy" when running a test by hand | The service is already running the toy. `sudo systemctl stop gatoino` first. |
 | apt says the package needs libraries it can't find | The `.deb` is for the other Debian release. Download the one named after yours (step 1). |
 | On Debian 11, apt fails with `404  Not Found` for `debian-security` files | Debian 11's support ended in August 2026 and its security updates moved to archive.debian.org. Run `sudo sed -i 's#deb.debian.org/debian-security#archive.debian.org/debian-security#' /etc/apt/sources.list`, then `sudo apt update` and install again. A Radxa image on Debian 13 avoids this. |
@@ -302,7 +337,7 @@ PC:
 | The dot moves the wrong way, or the axes are swapped | Run Hardware check > Calibrate aim. |
 | `Screen: can't open /dev/spidev1.0` | Enable **Enable spidev on SPI1** in `sudo rsetup` > Overlays and reboot. |
 | The screen stays dark or white | Run the screen test (step 3) and read its `Screen:` lines: each pin is listed with the GPIO line it opened. Compare them with `sudo gpioinfo` (from `sudo apt install gpiod`), and check the hat's screen socket. If the picture shows noise, lower the screen's SPI clock (`lcd_spi_hz` in `src/config.cpp`). |
-| Wrong colours, or the picture is upside down | Hardware check > Screen. |
+| Wrong colours, or the screen's picture is upside down | Hardware check > Screen. |
 | Touches land off where you tap | Hardware check > Touch. |
 | No windows open on the desktop | Start the app from a terminal on the board's desktop, and keep the `-E` in `sudo -E`. The toy works without them. |
 | The laser never comes on | The status screen says why. It could be Play is off, Resting, Outside play hours, Done for today, or Waiting for a cat. Also check Laser brightness isn't 0 %. |

@@ -14,6 +14,10 @@
  * edits *config live. Returns when *stop_requested is set or the frontend
  * asks to quit. clips, if given, offers Main menu > Record a clip.
  */
+// Turns a camera picture by a CameraFlip (Hardware check > Camera picture).
+// Each one undoes itself.
+void camera_flip(int flip, cv::Mat &frame);
+
 int run_control_loop(GatoinoConfig *config,
                      FrameSource &frames,
                      InferenceWorker *worker,

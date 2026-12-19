@@ -8,12 +8,11 @@ Type=simple
 # Extra arguments (camera device, --analog, ...) go in /etc/default/gatoino.
 Environment=GATOINO_MODEL=/etc/npu/gatoino/model/yolov5.nb
 EnvironmentFile=-/etc/default/gatoino
-# Give a USB camera up to 30 s to show up after boot ($$ is a literal $ for
-# systemd). If it's still missing the app exits and systemd tries again.
-ExecStartPre=/bin/sh -c 'for i in $$(seq 30); do ls /dev/video* >/dev/null 2>&1 && exit 0; sleep 1; done; exit 0'
 ExecStart=/usr/bin/gatoino ${GATOINO_MODEL} $GATOINO_ARGS
 # SIGTERM shuts down cleanly: laser off, servo pulses off, servo power off.
 TimeoutStopSec=10
+# The app starts without a camera and opens it when it shows up. It exits
+# with an error if a working camera hangs; systemd starts it again.
 Restart=on-failure
 RestartSec=10
 

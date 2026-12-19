@@ -34,6 +34,8 @@ struct SimStats {
     unsigned long chase_frames;           // cat actively chasing the dot
     unsigned long pounces;
     unsigned long catches;                // cat got its paws on the dot
+    unsigned long servo_moves_no_camera;  // steps the servos moved while the camera was off
+    unsigned long laser_on_no_camera;     // steps the laser was on while the camera was off (should stay 0)
 };
 
 enum SimCatMode {
@@ -69,6 +71,8 @@ public:
     // A rig built wrong, for trying Hardware check > Calibrate aim: servos
     // turning the other way, or plugged into each other's sockets.
     void set_miswired(bool reverse_pan, bool reverse_tilt, bool swap);
+    // A camera mounted turned (a CameraFlip): its pictures come out that way.
+    void set_camera_turned(int flip);
     void drag_cat_to(float x, float y);
     void release_cat();
     bool cat_visible();
@@ -114,6 +118,7 @@ private:
     bool person_visible_;
 
     bool camera_stalled_;
+    int camera_turned_;
     bool miswire_reverse_pan_;
     bool miswire_reverse_tilt_;
     bool miswire_swap_;

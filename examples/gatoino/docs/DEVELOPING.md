@@ -54,35 +54,42 @@ sets the version and `DEB_OUT` the folder). It holds:
 | `/usr/lib/gatoino/` | The NPU runtime (`libNBGlinker.so`, `libVIPhal.so`); the app's `RPATH` points here |
 | `/etc/npu/gatoino/model/yolov5.nb` | The model |
 | `/lib/systemd/system/gatoino.service` | The service, enabled on install |
-| `/etc/default/gatoino` | Service options (kept across upgrades) |
+| `/usr/lib/gatoino/gatoino-reset-button.py`, `/lib/systemd/system/gatoino-reset-button.service` | The v5 hat's reset button (press to reboot, hold 4 s to power off), enabled on install |
+| `/etc/default/gatoino` | Service options, `--analog` for the kit's MG90S servos (kept across upgrades) |
 | `/etc/gatoino/`, `/var/lib/gatoino/clips/` | Settings, history and clips |
 
 Its dependencies (the OpenCV and libjpeg packages) come from
 `dpkg-shlibdeps`, so a package only installs on the Debian release it was
-built on. The workflow `.github/workflows/gatoino-toy-arm64.yml` builds one
+built on; it also depends on `python3-libgpiod` for the reset button and
+recommends the GStreamer plugins the Camera 4K's pipeline uses (Radxa's
+images ship their own, with the ISP in `v4l2src`). The workflow `.github/workflows/gatoino-toy-arm64.yml` builds one
 for each Radxa OS release the Cubie A7Z has (Debian 11 bullseye and Debian 13
 trixie) on GitHub's arm64 runners, installs it in a clean container, checks
-that every library resolves, the app starts, and the service is valid and
-enabled, then uploads it as the artifact `gatoino-arm64-<release>`. It runs
+that every library resolves, the app starts, `--camera-test` reports a
+missing camera and reads a GStreamer test pattern through the camera code,
+the reset button script runs, and both services are valid and enabled,
+then uploads it as the artifact `gatoino-arm64-<release>`. It runs
 on every pull request and push to `main` that touches the app or the NPU
 runtime. A first install enables the service but doesn't start it (the laser
 waits for the next boot or `systemctl start`); an upgrade restarts a running
-toy. If the tree has the v5 hat's reset button service
-(`system/gatoino-reset-button.*`), the package installs and enables it too.
+toy.
 
 **From a build on the board.** `sudo make install` then
-`sudo make install-service` copies `system/gatoino.service` to
-`/etc/systemd/system`, `system/gatoino.default` to `/etc/default/gatoino`
-(if there isn't one), and enables it.
+`sudo make install-service` copies `system/gatoino.service` and
+`system/gatoino-reset-button.service` to `/etc/systemd/system`,
+`system/gatoino-reset-button.py` to `/usr/local/bin`,
+`system/gatoino.default` to `/etc/default/gatoino` (if there isn't one), and
+enables both services. The reset button needs `python3-libgpiod`.
 
 The service:
 
 - runs `gatoino /etc/npu/gatoino/model/yolov5.nb $GATOINO_ARGS` as root
   (it needs I2C, SPI and GPIO), with `GATOINO_ARGS` from
-  `/etc/default/gatoino` (camera device, `--analog` and so on);
-- waits up to 30 s at boot for a camera to appear;
-- restarts the app 10 s after it exits with an error (no camera yet, a hat
-  that didn't answer), and leaves it stopped after a clean exit;
+  `/etc/default/gatoino` (camera device, `--analog` and so on; the file can
+  also set `GATOINO_CAMERA_PIPELINE`);
+- starts at once, camera or not (the app opens the camera when it appears);
+- restarts the app 10 s after it exits with an error (a hat that didn't
+  answer, a camera that hung), and leaves it stopped after a clean exit;
 - stops it with SIGTERM, which the app handles like Ctrl-C: laser off,
   servo pulses off, servo power off, then exit (10 s before systemd kills it).
 
@@ -94,20 +101,23 @@ the hat.
 
 ```shell
 gatoino <model.nb> [camera_device] [laser_brightness_percent] [--analog] [--test] [--screen-test]
-        [--config FILE] [--history FILE] [--clips DIR]
+        [--camera-test] [--camera auto|usb|csi] [--config FILE] [--history FILE] [--clips DIR]
 ```
 
 | Argument | Default | Meaning |
 |---|---|---|
 | `model.nb` | | YOLOv5 model for the NPU, e.g. `/etc/npu/gatoino/model/yolov5.nb` |
-| `camera_device` | `/dev/video0` | V4L2 camera |
+| `camera_device` | `/dev/video0` | The camera's node, or a GStreamer pipeline ending in `appsink` (see [Camera](#camera)) |
+| `--camera` | `auto` | `usb` (V4L2), `csi` (the Radxa Camera 4K through GStreamer and the ISP), or `auto` to tell from the node's driver |
 | `laser_brightness_percent` | 100 | 0 to 100, overrides the saved setting |
 | `--analog` | digital | 50 Hz servo PWM for analog servos (333 Hz for digital) |
 | `--test` | | Trace 3 smooth circles with the servos and exit |
 | `--screen-test` | | Colour bars on the hat's screen, touches printed, until Ctrl-C (no camera or NPU needed) |
+| `--camera-test` | | Read the camera alone for 5 s, print the frame rate, save `/tmp/gatoino-camera.jpg` (with Camera picture applied); no NPU or hat needed |
 | `--config FILE` | `/etc/gatoino/settings.conf` | Settings file; `none` keeps settings in memory only |
 | `--history FILE` | `/var/lib/gatoino/history.csv` | Game history; `none` keeps it in memory only |
 | `--clips DIR` | `/var/lib/gatoino/clips` | Where Record a clip saves; `none` turns recording off |
+| `GATOINO_CAMERA_PIPELINE` (environment) | | A GStreamer pipeline ending in `appsink`, used instead of `camera_device` |
 
 The UI shows on the hat's screen (see [Screen driver](#screen-driver)).
 When the board has a desktop (`DISPLAY` or `WAYLAND_DISPLAY` set, so start
@@ -161,6 +171,8 @@ Success ends with `Servo test mode complete.` in the log.
 | Screen backlight (LCD_LED) | 32 | PM5 | `PM5` |
 | Touch chip select (TOUCH_CS) | 26 | PD14 | `PD14` |
 | Touch interrupt (TOUCH_IRQ) | 28 | PD16 | `PD16` |
+| Reset button (v5 hat SW1, to ground) | 35 | PB6 | gpiochip0 line 38, read by `gatoino-reset-button.py` |
+| Camera (Radxa Camera 4K) | CSI socket | | `/dev/video0` (1080p), `/dev/video1` (4K) |
 
 gpiochip0 line = 32 x bank + index (PA = 0, PB = 1, ...). The screen's pins
 are looked up by name on every gpiochip; if the kernel doesn't name its lines,
@@ -187,6 +199,47 @@ First power-up: run `gatoino <model.nb> --screen-test`, then Main menu >
 Hardware check > Screen, Knob, Servos, Laser & camera, Calibrate aim and
 Touch. Calibrate aim fixes reversed or swapped servos, so there is no need to
 rewire them or change channels in `config.cpp`.
+
+### Camera
+
+`src/hw/camera.{h,cpp}` reads the camera on a thread of its own, so the
+control loop never waits on it: `read()` hands over the newest frame,
+waiting up to 200 ms for one while the camera is open and not at all while
+there's none. Two kinds of camera are told apart by the node's driver in
+sysfs (`/sys/class/video4linux/videoN/device/driver` and `name`), without
+opening it:
+
+- **USB (`uvcvideo`)**: OpenCV's V4L2 backend, one buffer, so the newest
+  frame wins.
+- **The Radxa Camera 4K (IMX415 on the CSI socket, Allwinner's `vin`
+  driver)**: OpenCV's GStreamer backend with Radxa's ISP, as Radxa's own
+  camera page runs it:
+  `v4l2src device=/dev/video0 en-awisp=1 en-largemode=0 ! video/x-raw,format=NV12,width=1920,height=1080,framerate=30/1`,
+  then cut to the middle 1440 x 1080 (4:3, like the USB cameras the toy was
+  tuned with), scaled to 640 x 480 and turned into BGR for an `appsink`
+  that keeps only the newest frame. The 4K node (`/dev/video1`,
+  `en-largemode=1`) runs an HDR stitch that tears continuous capture, so
+  it isn't used.
+
+`--camera usb|csi` overrides the guess, and a pipeline of your own can
+replace both (`GATOINO_CAMERA_PIPELINE`, or a camera argument containing
+`!`). With OpenCV 4.7 or newer a GStreamer read gives up after 5 s instead
+of blocking.
+
+Cameras come and go: a missing camera is tried again every 3 s (logged
+once), and 15 failed reads in a row close it and start over. The app
+doesn't need a camera to start: until one works the screen says **No
+camera**, the laser stays off, the deadman keeps the servos unpowered and
+centred, and the Hardware check's Screen, Knob, Servos and Touch tests work
+(the Servos test powers the rails while it runs). Radxa's forum has reports
+of the CSI driver hanging; if a camera that was working stops answering for
+20 s the app shuts down cleanly and exits with an error, and systemd starts
+it again. One that never gave a picture is left alone.
+
+Hardware check > **Camera picture** (Normal, Turned 180, Mirror L-R, Mirror
+U-D) flips each frame before anything looks at it, for a camera mounted
+upside down or one that looks through a mirror. Calibrate aim again after
+changing it.
 
 ### Screen driver
 
@@ -255,19 +308,22 @@ defaults keeps all of these.
 
 ## Runtime pipeline
 
-1. **Control loop (main thread, single writer to servos and laser)**: grab a
-   frame, hand it to the inference worker (every frame while playing, every
-   3rd/6th while idle), read back the latest detections, update presence,
-   step the supervisor, pick a target from the active behaviour, step the
-   servos toward it using the observed laser dot, set the laser.
-2. **Inference worker**: letterbox the newest frame, run the NPU, decode cats
+1. **Camera thread**: reads frames and keeps the newest (see [Camera](#camera)).
+2. **Control loop (main thread, single writer to servos and laser)**: take
+   the newest frame, flip it as Camera picture says, hand it to the
+   inference worker (every frame while playing, every 3rd/6th while idle),
+   read back the latest detections, update presence, step the supervisor,
+   pick a target from the active behaviour, step the servos toward it using
+   the observed laser dot, set the laser.
+3. **Inference worker**: letterbox the newest frame, run the NPU, decode cats
    and people, publish them under a mutex.
 
 Safety: the laser is only on in `PLAY` (chase, bait or the final catch)
 with a cat or person in the room, play on and inside play time, or while
 someone aims by touch, and never while the dot is inside a keep-out zone
 (`src/behavior/keep_out.cpp`). If the camera stalls for more than 2 s the
-deadman centres the servos and cuts the rails and laser until frames return.
+deadman centres the servos and cuts the rails and laser until frames return,
+and with no camera at all the toy waits the same way (see [Camera](#camera)).
 
 The supervisor (`src/behavior/supervisor.cpp`) moves between `IDLE`,
 `DETECT`, `WAKE`, `PLAY` (chase or bait), `DISENGAGE_TIMEOUT` and `SLEEP`.
@@ -278,7 +334,8 @@ each in behavioural terms, and their timings are in `SupervisorConfig`.
 
 | Path | What it does |
 |---|---|
-| `src/main.cpp` | Device startup/shutdown: camera, NPU, rig, knob wired into the control loop |
+| `src/main.cpp` | Device startup/shutdown: NPU, rig, camera, knob wired into the control loop; `--test`, `--screen-test`, `--camera-test` |
+| `src/hw/camera.{h,cpp}` | Camera thread: USB (V4L2) or the Camera 4K (GStreamer with the ISP), retries, hang watchdog; `--camera-test` |
 | `src/app/control_loop.{h,cpp}` | The ~30 ms control loop (frame, perception, supervisor, behaviour, actuation, deadman) |
 | `src/app/ports.h` | `FrameSource`, `Actuators`, `Frontend` (and the optional `ClipSink`): the loop's only links to the outside world |
 | `src/app/hw_check.{h,cpp}` | Hardware check tests: screen, aim calibration, servo jog, laser and camera, touch, knob; the touch and screen fixes |
@@ -329,6 +386,8 @@ make sim
 ./gatoino-sim                 # interactive window
 make sim-check                # 40 s scripted run, no window, prints a summary
 make sim-hwcheck              # every Hardware check test on a miswired rig
+make sim-camflip              # the same with the camera upside down and Camera picture set
+make sim-nocamera             # the Hardware check with no camera at all
 ./gatoino-sim --replay CLIP   # play a clip recorded on the toy (see Clips)
 ```
 
@@ -368,8 +427,12 @@ simulated servos turn the wrong way or swaps their channels, and
 script (the room starts empty, then the cat and a person walk through
 mid-calibration and the laser waits for each; `--touch-turned N` turns the
 pretend touch panel and `--touch-skew` stretches and shifts it a little, as
-a real resistive panel reads) and ends with a `HW CHECK RESULT` line of the
-fixes it saved, the touch and screen fixes included. `--record` starts recording a clip at once (into `gatoino-sim-clips`,
+a real resistive panel reads; `--camera-turned N` mounts the pretend camera
+as Camera picture's choice N would undo, `--camera-flip N` sets Camera
+picture, and `--no-camera` leaves the camera out) and ends with a
+`HW CHECK RESULT` line of the fixes it saved, the touch and screen fixes
+and Camera picture included (and, with `--no-camera`, a `NO CAMERA` line
+counting servo moves and laser-on frames). `--record` starts recording a clip at once (into `gatoino-sim-clips`,
 or `--clips DIR`), which makes clips for trying `--replay` and `--tune-dot`
 without a toy. The play run prints a `Game over:` line for every game
 and ends with a `SIM SUMMARY` line: laser-on time, time the dot was near the
@@ -482,6 +545,13 @@ These runs back up the behaviour the README describes.
 - **Miswired rig.** With the pan servo reversed and the channels swapped,
   the dot was on the cat for 21 frames and on the person for 4 in a 40 s
   run; after Calibrate aim, 0 and 0, the same as a correctly wired rig.
+- **Camera upside down.** With the camera turned 180° and Camera picture
+  left at Normal, Calibrate aim got both motor directions wrong; with Camera picture at Turned 180 it found the same
+  calibration as a camera mounted the right way up, and play was normal
+  (dot on the person 0 frames).
+- **No camera.** The Hardware check ran with no camera: Screen and Touch
+  were fixed, the Servos test moved the servos (68 moves) and the laser
+  stayed off throughout; Calibrate aim couldn't run, as it needs the camera.
 - **Play time.** With `play.game_minutes = 0.5` and `play.rest_minutes = 1`,
   the game ended at 0:30 of play, the dot settled beside the cat, the cat
   turned and got it a second later, and the game ended "Caught the dot". The

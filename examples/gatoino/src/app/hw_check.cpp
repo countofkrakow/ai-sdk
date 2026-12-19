@@ -124,6 +124,7 @@ void screen_apply_fix(int fix, cv::Mat &screen) {
 HwCheck::HwCheck(const GatoinoConfig *config)
     : config_(config),
       test_(HW_TEST_NONE),
+      camera_ok_(true),
       blocked_(false),
       now_sec_(0.0),
       cal_phase_(CAL_READY),

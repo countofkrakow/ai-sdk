@@ -78,6 +78,21 @@ static const float kDodgeSpeedFactor = 1.4f;
 static const float kEscapeSpeedFactor = 1.5f;
 static const float kMaxGainFactor = 1.75f;
 
+// Hardware check > Camera picture: undoes a camera mounted upside down or
+// seen through a mirror, in place.
+void camera_flip(int flip, cv::Mat &frame) {
+    int code;
+    switch (flip) {
+        case CAMERA_FLIP_TURN_180: code = -1; break;
+        case CAMERA_FLIP_MIRROR_X: code = 1; break;
+        case CAMERA_FLIP_MIRROR_Y: code = 0; break;
+        default: return;
+    }
+    cv::Mat turned;
+    cv::flip(frame, turned, code);
+    frame = turned;
+}
+
 // The control code works in camera terms (+pan moves the dot right, +tilt
 // moves it down); the wiring fixes from Hardware check map that onto the
 // servo channels as they are mounted.
@@ -148,6 +163,7 @@ int run_control_loop(GatoinoConfig *config,
     ui.set_clips(clips);
     bool was_checking = false;
     cv::Mat last_debug_view(480, 640, CV_8UC3, cv::Scalar(0, 0, 0));
+    cv::Mat no_camera_view;   // shown by a Hardware check run without the camera
 
     ServoState servo_state = {0.0f, 0.0f};
     // Which modes this cat engages with: survives resets and games, and
@@ -192,6 +208,56 @@ int run_control_loop(GatoinoConfig *config,
                     record_game(finished_game, &history, config, &ui, monotonic_time_sec(), &play_clock);
                 }
             }
+            // Hardware check without a camera (on the bench, before it is
+            // plugged in, so the deadman is on): the screen, touch, knob and
+            // servo tests still work. The laser stays off, since with no
+            // picture nobody can be ruled out of its way; the servos get
+            // power only in the Servos test. (A frame that is merely late
+            // doesn't come here.)
+            if (deadman_active && (hw_check.active() || ui.in_hardware_check())) {
+                const double now_sec = monotonic_time_sec();
+                if (!was_checking) {
+                    was_checking = true;
+                    if (games.finish(GAME_END_PLAY_OFF, &finished_game)) {
+                        record_game(finished_game, &history, config, &ui, now_sec, &play_clock);
+                    }
+                }
+                hw_check.set_camera(false);
+                const bool servos = hw_check.test() == HW_TEST_SERVOS;
+                if (servos != (servo_rails_powered != 0)) {
+                    if (!servos) actuators.set_angles(0.0f, 0.0f);
+                    actuators.set_rails(servos);
+                    servo_rails_powered = servos ? 1 : 0;
+                }
+                LaserDotObservation no_dot;
+                no_dot.detected = 0;
+                no_dot.center = cv::Point2f(0.0f, 0.0f);
+                no_dot.area = 0.0f;
+                const HwOutput out = hw_check.tick(now_sec, cv::Size(last_debug_view.cols, last_debug_view.rows),
+                                                   no_dot, true);
+                if (servos) {
+                    if (out.raw) actuators.set_angles(out.pan_deg, out.tilt_deg);
+                    else send_angles(actuators, config, out.pan_deg, out.tilt_deg);
+                }
+                actuators.set_laser(false);
+                if (no_camera_view.empty()) {
+                    no_camera_view = cv::Mat(last_debug_view.size(), CV_8UC3, cv::Scalar(40, 40, 40));
+                    cv::putText(no_camera_view, "No camera", cv::Point(no_camera_view.cols / 2 - 120, no_camera_view.rows / 2),
+                                cv::FONT_HERSHEY_SIMPLEX, 1.4, cv::Scalar(200, 200, 200), 2, cv::LINE_AA);
+                }
+                UiStatus status = {"CHECK", "hw_check", 0, 0, false, true, config->play.mode == PLAY_MODE_AUTO, NULL};
+                if (!update_frontend(frontend, ui, status, no_camera_view, now_sec)) {
+                    break;
+                }
+                usleep(loop->loop_sleep_us);
+                continue;
+            }
+            if (deadman_active && servo_rails_powered) {
+                // Out of a camera-less Servos test: power back off.
+                actuators.set_angles(0.0f, 0.0f);
+                actuators.set_rails(false);
+                servo_rails_powered = 0;
+            }
             // Keep the screen and knob alive while the camera is gone.
             UiStatus stalled = {supervisor_state_name(supervisor.state), "idle", 0, 0, false,
                                 deadman_active != 0, config->play.mode == PLAY_MODE_AUTO, NULL};
@@ -202,8 +268,10 @@ int run_control_loop(GatoinoConfig *config,
             continue;
         }
 
-        if (deadman_active && !servo_rails_powered) {
-            if (actuators.set_rails(true) < 0) {
+        if (deadman_active) {
+            // (The rails may already be on, from a Servos test run without
+            // the camera.)
+            if (!servo_rails_powered && actuators.set_rails(true) < 0) {
                 fprintf(stderr, "Deadman recovery failed: unable to re-enable servo rails.\n");
                 usleep(100000);
                 continue;
@@ -219,6 +287,10 @@ int run_control_loop(GatoinoConfig *config,
         if (frame.channels() == 4) cv::cvtColor(frame, frame, cv::COLOR_BGRA2BGR);
         else if (frame.channels() == 1) cv::cvtColor(frame, frame, cv::COLOR_GRAY2BGR);
         if (frame.channels() != 3) continue;
+        // Hardware check > Camera picture: turn the picture back before
+        // anything looks at it.
+        camera_flip(config->hardware.camera_flip, frame);
+        hw_check.set_camera(true);
 
         last_frame_time = time(NULL);
 

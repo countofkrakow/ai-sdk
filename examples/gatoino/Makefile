@@ -44,6 +44,7 @@ CLIP_SRCS = \
 # Device only: camera, NPU, v4 hat.
 DEVICE_SRCS = \
 	src/main.cpp \
+	src/hw/camera.cpp \
 	src/hw/servo_control.cpp \
 	src/hw/pca9685.cpp \
 	src/hw/encoder.cpp \
@@ -122,16 +123,19 @@ install: $(TARGET)
 	-@mkdir -p $(INSTALL_PREFIX_NORM)/etc/npu/gatoino/model
 	@cp -f $(MODEL_DIR)/$(NPU_VERSION)/* $(INSTALL_PREFIX_NORM)/etc/npu/gatoino/model
 
-# Start the toy at boot (systemd), after `make install`. Options go in
-# /etc/default/gatoino.
+# Start the toy at boot (systemd), after `make install`, with the v5 hat's
+# reset button (needs python3-libgpiod). Options go in /etc/default/gatoino.
 install-service:
 	install -D -m 0644 system/gatoino.service /etc/systemd/system/gatoino.service
 	[ -e /etc/default/gatoino ] || install -D -m 0644 system/gatoino.default /etc/default/gatoino
+	install -D -m 0755 system/gatoino-reset-button.py /usr/local/bin/gatoino-reset-button.py
+	install -D -m 0644 system/gatoino-reset-button.service /etc/systemd/system/gatoino-reset-button.service
 	systemctl daemon-reload
-	systemctl enable gatoino.service
-	@echo "Gatoino starts at the next boot, or now with: sudo systemctl start gatoino"
+	systemctl enable gatoino.service gatoino-reset-button.service
+	@python3 -c 'import gpiod' 2>/dev/null || echo "The reset button needs: sudo apt install python3-libgpiod"
+	@echo "Gatoino starts at the next boot, or now with: sudo systemctl start gatoino gatoino-reset-button"
 
-# A Debian package of the device build (app, NPU libraries, model, service),
+# A Debian package of the device build (app, NPU libraries, model, services),
 # for installing on boards without building there. Run on the board or an
 # arm64 Debian of the same release; CI builds it for each release.
 # GATOINO_VERSION sets its version, DEB_OUT where it goes.
@@ -161,6 +165,18 @@ sim-check: $(SIM_TARGET)
 sim-hwcheck: $(SIM_TARGET)
 	./$(SIM_TARGET) --headless --hw-check --seed 1 --miswire pan,swap --touch-turned 1 --touch-skew
 
+# The same with the camera mounted upside down and Camera picture set to
+# match: the results should not change.
+sim-camflip: $(SIM_TARGET)
+	./$(SIM_TARGET) --headless --hw-check --seed 1 --miswire pan,swap --touch-turned 1 --touch-skew \
+		--camera-turned 1 --camera-flip 1
+
+# Hardware check with no camera at all (the bench, before it is plugged in):
+# the screen, touch, knob and servo tests still work, and the laser never
+# lights.
+sim-nocamera: $(SIM_TARGET)
+	./$(SIM_TARGET) --headless --hw-check --seed 1 --touch-turned 1 --no-camera
+
 # The hat screen's protocol code against a pretend display (no hardware).
 hat-screen-test: tests/hat_screen_test.cpp src/hw/hat_screen_proto.cpp src/hw/hat_screen_proto.h
 	$(HOST_CXX) -std=gnu++17 -O1 -Wall -Wextra -Wno-unused-parameter -Isrc -o hat-screen-test \
@@ -170,4 +186,4 @@ hat-screen-test: tests/hat_screen_test.cpp src/hw/hat_screen_proto.cpp src/hw/ha
 clean:
 	rm -rf $(TARGET) $(SIM_TARGET) hat-screen-test $(WEB_DIR) gatoino_*.deb *.o *~
 
-.PHONY: all install install-service deb clean sim sim-check sim-hwcheck hat-screen-test web
+.PHONY: all install install-service deb clean sim sim-check sim-hwcheck sim-camflip sim-nocamera hat-screen-test web

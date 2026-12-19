@@ -10,10 +10,30 @@
  * the settings file, then CLI flags.
  */
 
+// Which kind of camera HardwareConfig::camera_device is (hw/camera.h).
+enum CameraType {
+    CAMERA_AUTO = 0,     // by the V4L2 node's driver
+    CAMERA_V4L2 = 1,     // a USB (UVC) camera, read through V4L2
+    CAMERA_CSI = 2,      // the Radxa Camera 4K on the CSI port, through GStreamer and the ISP
+};
+
+// How the camera's picture is turned before anything looks at it, for a
+// camera mounted upside down or seen in a mirror (Hardware check > Camera
+// picture). Applied in every build.
+enum CameraFlip {
+    CAMERA_FLIP_NONE = 0,
+    CAMERA_FLIP_TURN_180 = 1,
+    CAMERA_FLIP_MIRROR_X = 2,   // left-right
+    CAMERA_FLIP_MIRROR_Y = 3,   // up-down
+    CAMERA_FLIP_COUNT = 4,
+};
+
 // Pin map for the Gatoino v4 hat on a Radxa Cubie A7Z. gpiochip0 line
 // numbers are 32 * bank + index (PA = 0, PB = 1, ...).
 struct HardwareConfig {
-    const char *camera_device;
+    const char *camera_device;            // V4L2 node, or a GStreamer pipeline (contains '!')
+    int camera_type;                      // CameraType
+    int camera_flip;                      // CameraFlip
 
     // Servos: PCA9685 on header pins 3/5 (PJ23/PJ22, TWI7).
     const char *i2c_device;
@@ -241,6 +261,7 @@ struct GatoinoConfig {
     const char *model_path;
     bool servo_test_mode;
     bool screen_test_mode;                // --screen-test: check the hat's screen and touch, then exit
+    bool camera_test_mode;                // --camera-test: check the camera alone, then exit
     const char *settings_path;            // NULL: do not load or save settings
     const char *history_path;             // game history CSV; NULL: keep history in memory only
     const char *clips_dir;                // recorded clips; NULL: recording is not offered

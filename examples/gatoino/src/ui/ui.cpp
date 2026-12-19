@@ -395,7 +395,8 @@ void Ui::rebuild_hw_menu() {
         {HW_TEST_CALIBRATE, "Calibrate aim",
          "Lights the laser at 9 spots and finds the dot with the camera. Fixes servo directions and learns the aim."},
         {HW_TEST_SERVOS, "Servos", "Move each servo with the knob or by touch, or sweep both. The laser stays off."},
-        {HW_TEST_LASER, "Laser & camera", "Laser on and off, and how often the camera finds the dot."},
+        {HW_TEST_LASER, "Laser & camera",
+         "Laser on and off, and how often the camera finds the dot. If the picture is upside down, set Camera picture below."},
         {HW_TEST_TOUCH, "Touch", "Tap 5 crosses to line the touchscreen up with the picture."},
         {HW_TEST_KNOB, "Knob", "Turn both ways and click to check the knob."},
     };
@@ -1548,7 +1549,9 @@ void Ui::draw_check(cv::Mat &screen, const cv::Mat &live_view) {
     if (hw_->laser_blocked()) {
         const cv::Rect r(0, kTitleH, kWidth, 26);
         cv::rectangle(screen, r, kBad, cv::FILLED);
-        text_center(screen, "Laser off: a cat or person may be in view", kWidth / 2, r.y + 18, 0.5, kText, 1);
+        text_center(screen, hw_->camera_ok() ? "Laser off: a cat or person may be in view"
+                                             : "No camera: the laser stays off",
+                    kWidth / 2, r.y + 18, 0.5, kText, 1);
     }
 }
 

@@ -5,6 +5,7 @@
 
 #include <opencv2/imgproc.hpp>
 
+#include "app/control_loop.h"
 #include "util/common.h"
 #include "util/platform.h"
 
@@ -65,6 +66,7 @@ SimWorld::SimWorld(int width, int height, unsigned int seed)
       pounce_goal_(0.0f, 0.0f),
       person_visible_(false),
       camera_stalled_(false),
+      camera_turned_(CAMERA_FLIP_NONE),
       miswire_reverse_pan_(false),
       miswire_reverse_tilt_(false),
       miswire_swap_(false) {
@@ -110,9 +112,12 @@ void SimWorld::step(double dt) {
 
     if (rails_powered_) {
         const float max_step = kServoSlewDegPerSec * (float)dt;
+        const float was_pan = pan_deg_, was_tilt = tilt_deg_;
         pan_deg_ = approach(pan_deg_, cmd_pan_deg_, max_step);
         tilt_deg_ = approach(tilt_deg_, cmd_tilt_deg_, max_step);
+        if (camera_stalled_ && (pan_deg_ != was_pan || tilt_deg_ != was_tilt)) stats_.servo_moves_no_camera++;
     }
+    if (camera_stalled_ && laser_on_) stats_.laser_on_no_camera++;
 
     const cv::Point2f dot = laser_point();
     const bool dot_visible = laser_on_ && rails_powered_ &&
@@ -286,6 +291,7 @@ bool SimWorld::read(cv::Mat &frame) {
         return false;
     }
     render(frame);
+    camera_flip(camera_turned_, frame);
     return true;
 }
 
@@ -299,6 +305,11 @@ int SimWorld::set_angles(float pan_deg, float tilt_deg) {
     cmd_pan_deg_ = clampf(pan, -45.0f, 45.0f);
     cmd_tilt_deg_ = clampf(tilt, -45.0f, 45.0f);
     return 0;
+}
+
+void SimWorld::set_camera_turned(int flip) {
+    Lock lock(&mutex_);
+    camera_turned_ = flip;
 }
 
 void SimWorld::set_miswired(bool reverse_pan, bool reverse_tilt, bool swap) {

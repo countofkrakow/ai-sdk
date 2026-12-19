@@ -130,6 +130,10 @@ public:
     // ---- for the screens
     // The laser is held off because a cat or person is in view.
     bool laser_blocked() const { return blocked_; }
+    // Whether the camera is delivering pictures (the control loop says).
+    // Without it the laser tests wait, and the screen says why.
+    void set_camera(bool ok) { camera_ok_ = ok; }
+    bool camera_ok() const { return camera_ok_; }
 
     // Calibrate aim.
     enum CalPhase { CAL_READY, CAL_DARK, CAL_MOVE, CAL_MEASURE, CAL_DONE };
@@ -180,6 +184,7 @@ private:
 
     const GatoinoConfig *config_;
     HwTest test_;
+    bool camera_ok_;
     bool blocked_;
     double now_sec_;
 

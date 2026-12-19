@@ -25,6 +25,9 @@ const char *const kTouchOrientations[] = {
     "Swap, turned 180", NULL,
 };
 
+// Indexed by CameraFlip.
+const char *const kCameraFlips[] = {"Normal", "Turned 180", "Mirror L-R", "Mirror U-D", NULL};
+
 // Indexed by ScreenFix bits.
 const char *const kScreenFixes[] = {
     "Normal", "Turned 180", "Inverted", "Turned, inverted", "Red/blue swapped", "Turned, R/B swapped",
@@ -92,7 +95,7 @@ const SettingDef kSettings[] = {
      "Fastest sweep while the toy looks around for a cat after waking."},
     {"servo.analog_mode", "Motion", "Analog servos", SETTING_BOOL, CFG(servo.analog_mode),
      0, 1, 1, 0, "", kOnOff, true,
-     "Drive 50 Hz analog servos instead of 333 Hz digital ones. Takes effect after a restart."},
+     "Drive 50 Hz analog servos (like the kit's MG90S) instead of 333 Hz digital ones. Takes effect after a restart. The package turns it on with --analog in /etc/default/gatoino, which wins over this."},
 
     {"supervisor.bait_window_sec", "Timing", "Bait window", SETTING_DOUBLE, CFG(supervisor.bait_window_sec),
      0, 600, 5, 0, "s", NULL, false,
@@ -189,6 +192,9 @@ const SettingDef kSettings[] = {
     {"ui.touch_orientation", "Hardware check", "Touch orientation", SETTING_CHOICE, CFG(ui.touch_orientation),
      0, TOUCH_ORIENTATION_COUNT - 1, 1, 0, "", kTouchOrientations, false,
      "How touches are turned to line up with the screen. The Touch test finds the right one."},
+    {"camera.flip", "Hardware check", "Camera picture", SETTING_CHOICE, CFG(hardware.camera_flip),
+     0, CAMERA_FLIP_COUNT - 1, 1, 0, "", kCameraFlips, false,
+     "For a camera mounted upside down or seen in a mirror: Laser & camera shows the picture. Calibrate aim again after a change."},
 
     // Written by Calibrate aim; not in any menu.
     {"calibration.x_per_deg", "Calibration", "Pan scale", SETTING_FLOAT, CFG(calibration.x_per_deg),

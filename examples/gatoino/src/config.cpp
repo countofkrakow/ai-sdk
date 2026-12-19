@@ -11,12 +11,15 @@ void config_set_defaults(GatoinoConfig *config) {
     config->model_path = NULL;
     config->servo_test_mode = false;
     config->screen_test_mode = false;
+    config->camera_test_mode = false;
     config->settings_path = "/etc/gatoino/settings.conf";
     config->history_path = "/var/lib/gatoino/history.csv";
     config->clips_dir = "/var/lib/gatoino/clips";
 
     HardwareConfig *hw = &config->hardware;
     hw->camera_device = "/dev/video0";
+    hw->camera_type = CAMERA_AUTO;
+    hw->camera_flip = CAMERA_FLIP_NONE;
     hw->i2c_device = "/dev/i2c-7";
     hw->pca9685_address = 0x40;     // A0..A5 tied to GND
     hw->pca9685_osc_hz = 25000000;  // nominal internal oscillator
@@ -170,16 +173,22 @@ static int parse_brightness_percent(const char *arg, unsigned int *brightness_pe
 static void print_usage(const char *argv0) {
     fprintf(stderr,
             "Usage: %s <nbg> [camera_device] [laser_brightness_percent] [--analog] [--test] [--screen-test]\n"
-            "       [--config FILE] [--history FILE] [--clips DIR]\n"
+            "       [--camera-test] [--camera auto|usb|csi] [--config FILE] [--history FILE] [--clips DIR]\n"
             "  nbg: path to YOLOv5 .nb model\n"
-            "  camera_device: optional V4L2 node (default: /dev/video0)\n"
+            "  camera_device: optional V4L2 node (default: /dev/video0), or a GStreamer pipeline ending in appsink\n"
+            "  --camera: a USB camera (V4L2) or the Radxa Camera 4K on the CSI port (GStreamer with the ISP);\n"
+            "            auto (default) tells them apart by the node's driver\n"
             "  laser_brightness_percent: optional integer 0..100 (default: 100)\n"
             "  --analog: use 50 Hz PWM timing for analog servos (default: 333 Hz for digital servos)\n"
             "  --test: run a 3-cycle smooth circular servo test and exit\n"
             "  --screen-test: show colour bars on the hat's screen and print touches until Ctrl+C\n"
+            "  --camera-test: read the camera alone for 5 s, print its frame rate and save a picture to\n"
+            "                 /tmp/gatoino-camera.jpg\n"
             "  --config FILE: settings file (default /etc/gatoino/settings.conf; 'none' disables)\n"
             "  --history FILE: game history CSV (default /var/lib/gatoino/history.csv; 'none' disables)\n"
-            "  --clips DIR: where Record a clip saves (default /var/lib/gatoino/clips; 'none' disables)\n",
+            "  --clips DIR: where Record a clip saves (default /var/lib/gatoino/clips; 'none' disables)\n"
+            "  GATOINO_CAMERA_PIPELINE (environment): a GStreamer pipeline ending in appsink, used instead\n"
+            "                 of camera_device\n",
             argv0);
 }
 
@@ -202,8 +211,27 @@ int config_parse_args(GatoinoConfig *config, int argc, char **argv) {
             config->screen_test_mode = true;
             continue;
         }
+        if (strcmp(arg, "--camera-test") == 0) {
+            config->camera_test_mode = true;
+            continue;
+        }
         if (strcmp(arg, "--analog") == 0) {
             config->servo.analog_mode = true;
+            continue;
+        }
+        if (strcmp(arg, "--camera") == 0) {
+            if (i + 1 >= argc) {
+                print_usage(argv[0]);
+                return -1;
+            }
+            const char *kind = argv[++i];
+            if (strcmp(kind, "auto") == 0) config->hardware.camera_type = CAMERA_AUTO;
+            else if (strcmp(kind, "usb") == 0 || strcmp(kind, "v4l2") == 0) config->hardware.camera_type = CAMERA_V4L2;
+            else if (strcmp(kind, "csi") == 0) config->hardware.camera_type = CAMERA_CSI;
+            else {
+                fprintf(stderr, "Unknown camera type '%s': use auto, usb or csi.\n", kind);
+                return -1;
+            }
             continue;
         }
         if (strcmp(arg, "--config") == 0) {
