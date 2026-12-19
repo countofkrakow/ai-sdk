@@ -158,7 +158,9 @@ The switch is read by a small service, `../system/gatoino-reset-button.py`:
 - hold for 4 seconds: power off (unplug and replug the USB-C to start again).
 
 Presses shorter than 0.15 s are ignored. It uses the SoC's internal pull-up, so
-the hat needs no resistor. To install it on the A7Z:
+the hat needs no resistor. The app's arm64 package (assembly step 7) installs
+and enables it, and pulls in `python3-libgpiod`. Without the package, install
+it by hand:
 
 ```sh
 sudo apt install python3-libgpiod        # or: pip install gpiod
@@ -467,10 +469,13 @@ HDMI cable, a USB keyboard and mouse, and a USB-C to USB-A adapter.
    4. Install the app: download `gatoino-arm64-trixie` from the newest green
       run of the [gatoino toy (arm64 package)](https://github.com/countofkrakow/ai-sdk/actions/workflows/gatoino-toy-arm64.yml)
       workflow (signed in to GitHub), copy the `.deb` to the board and run
-      `sudo apt install ./gatoino_*_arm64.deb`. It installs the service that
-      starts the toy at boot.
-   5. The MG90S are analog servos:
-      `echo 'GATOINO_ARGS="--analog"' | sudo tee /etc/default/gatoino`.
+      `sudo apt install ./gatoino_*_arm64.deb`. It installs the services that
+      start the toy and watch the reset button at boot, and sets `--analog`
+      for the MG90S servos in `/etc/default/gatoino`.
+   5. Check the camera with `sudo gatoino /etc/npu/gatoino/model/yolov5.nb
+      --camera-test`: it prints the frame rate (about 30 fps) and saves what
+      the toy sees to `/tmp/gatoino-camera.jpg`. If it's upside down or
+      mirrored, that's set in the Hardware check at the end.
    6. Plug the small-mirror servo into the J3 lead and the long-mirror servo
       into the J4 lead (laser still unplugged) and run `sudo gatoino
       /etc/npu/gatoino/model/yolov5.nb --test --analog`: three circles, then
@@ -591,30 +596,27 @@ HDMI cable, a USB keyboard and mouse, and a USB-C to USB-A adapter.
 Keep the cat out of the room and plug in the power: the toy starts by itself.
 Click the knob, open **Hardware check** and run its tests in order (Screen,
 Knob, Servos, Laser & camera, Calibrate aim, Touch): they set the screen and
-touch orientation, the knob direction and which way each servo turns. Check
-the reset button's service over SSH with `systemctl status
-gatoino-reset-button`; if it isn't there, install it as described under
-[Reset button](#reset-button).
+touch orientation, the knob direction and which way each servo turns. If the
+picture in Laser & camera is upside down or mirrored, set **Camera picture**
+(further down the list) before Calibrate aim. Check the reset button's service
+over SSH: `systemctl status gatoino-reset-button` should say active.
 
 ## Camera software
 
 The Radxa Camera 4K plugs into the A7Z's MIPI CSI port, not USB. Turn it on
 with `rsetup` → Overlays → Manage overlays → "Enable Radxa Camera 4K", then
-reboot. Radxa's guide lists `/dev/video0` as the 1080p stream, which is what
-the app opens by default.
+reboot. Radxa's guide lists `/dev/video0` as the 1080p stream. The app finds
+the camera by itself and reads it through GStreamer with Radxa's ISP options
+(`en-awisp=1`), as Radxa's guide does; it also starts without a camera, with
+the laser off.
 
 Step 7 of the assembly checks the camera on the bench, with its own 150 mm
-ribbon, before the A7Z goes into the case. Two things to check on a real A7Z
-before the kit ships with this camera:
-
-- Radxa's guide shows the camera through GStreamer with Allwinner ISP options
-  (`v4l2src device=/dev/video0 en-awisp=1 en-largemode=0`). The app opens the
-  device straight through OpenCV's V4L2 backend, which hasn't been tried with
-  this camera; the app may need a GStreamer pipeline instead.
-- On the Radxa forum, [one A7Z owner](https://forum.radxa.com/t/radxa-cubie-a7z-and-radxa-4k-camera/28768)
-  needed `sudo modprobe vin_v4l2` and got black-and-white only (September
-  2025), and [another](https://forum.radxa.com/t/radxa-camera-4k-imx415-on-cubie-a7z-sensor-i-c-fails-chip-id-0x0-twi-bus-error-no-frames/31131)
-  got no frames at all (July 2026). Neither thread shows a fix.
+ribbon, before the A7Z goes into the case (`--camera-test`). The camera hasn't
+been tried on a real A7Z yet. On the Radxa forum,
+[one A7Z owner](https://forum.radxa.com/t/radxa-cubie-a7z-and-radxa-4k-camera/28768)
+needed `sudo modprobe vin_v4l2` and got black-and-white only (September 2025),
+and [another](https://forum.radxa.com/t/radxa-camera-4k-imx415-on-cubie-a7z-sensor-i-c-fails-chip-id-0x0-twi-bus-error-no-frames/31131)
+got no frames at all (July 2026). Neither thread shows a fix.
 
 ## Check before printing everything
 
