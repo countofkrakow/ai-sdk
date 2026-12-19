@@ -1,21 +1,24 @@
 #ifndef GATOINO_VISION_INFERENCE_WORKER_H_
 #define GATOINO_VISION_INFERENCE_WORKER_H_
 
-#include <pthread.h>
 #include <stdint.h>
 
-#include <opencv2/core.hpp>
+#include <condition_variable>
+#include <mutex>
+#include <thread>
 
-#include <awnn_lib.h>
+#include <opencv2/core.hpp>
 
 #include "vision/yolov5_post_process.h"
 
 /*
- * Runs YOLOv5 on the NPU in its own thread.
+ * Runs a detector (YOLOv5 on the NPU on the device, ground truth in the
+ * desktop simulator) in its own thread.
  *
  * The control loop submits the latest camera frame (newest wins, older
  * unprocessed frames are dropped) and reads back the most recent detections
- * with inference_worker_snapshot(). Frames never touch the disk.
+ * with inference_worker_snapshot(). Frames stay in memory here; only Record a
+ * clip (app/clip_recorder.h), when started from the menu, saves any.
  */
 struct InferenceSnapshot {
     int has_track_info;
@@ -25,13 +28,21 @@ struct InferenceSnapshot {
     int inference_running;
 };
 
-struct InferenceWorker {
-    pthread_mutex_t mutex;
-    pthread_cond_t cond;
-    pthread_t thread;
-    int thread_started;
+// Detects cats and people in one frame. Must fill both outputs (zeroed when
+// nothing is found). Returns 0 on success; on failure the outputs are still
+// published as "nothing seen". Runs on the worker thread.
+typedef int (*DetectorFn)(void *user,
+                          const cv::Mat &frame,
+                          Yolov5CatTrackInfo *track,
+                          Yolov5SceneDetections *scene);
 
-    Awnn_Context_t *context;
+struct InferenceWorker {
+    std::mutex mutex;
+    std::condition_variable cond;
+    std::thread thread;
+
+    DetectorFn detect;
+    void *detect_user;
 
     cv::Mat latest_frame;
     int has_new_frame;
@@ -47,7 +58,7 @@ struct InferenceWorker {
     uint64_t publish_generation;
 };
 
-int inference_worker_start(InferenceWorker *worker, Awnn_Context_t *context);
+int inference_worker_start(InferenceWorker *worker, DetectorFn detect, void *detect_user);
 void inference_worker_stop(InferenceWorker *worker);
 
 void inference_worker_submit(InferenceWorker *worker, const cv::Mat &frame);

@@ -1,0 +1,9 @@
+gatoino
+gatoino-sim
+hat-screen-test
+gatoino-sim.conf
+gatoino-sim-history.csv
+build-windows/
+dist/
+web-build/
+gatoino_*.deb

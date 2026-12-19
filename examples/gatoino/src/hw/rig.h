@@ -2,25 +2,28 @@
 #define GATOINO_HW_RIG_H_
 
 #include "config.h"
+#include "hw/pca9685.h"
 #include "hw/servo_control.h"
 
 /*
- * The physical laser rig: pan/tilt servos, their power rails and the laser.
+ * The physical laser rig on the v4 hat: pan/tilt servos on the PCA9685,
+ * their MOSFET-switched power rails, and the laser MOSFET.
  * The main control thread is the only caller, so none of this is locked.
  */
 struct Rig {
-    ServoPwm pan_pwm;
-    ServoPwm tilt_pwm;
+    Pca9685 pca;
+    unsigned int pan_channel;
+    unsigned int tilt_channel;
     MosfetPowerGpio pan_power;
     MosfetPowerGpio tilt_power;
     MosfetPowerGpio laser;
 };
 
-// Opens GPIO lines (rails on, laser off) and servo PWM centred and enabled.
+// Opens the PCA9685 (servos centred) and GPIO lines (rails on, laser off).
 // On failure everything already opened is closed again and -1 is returned.
-int rig_open(Rig *rig, const HardwareConfig *hw, unsigned long long servo_period_ns);
+int rig_open(Rig *rig, const HardwareConfig *hw, unsigned int servo_frequency_hz);
 
-// Disables PWM before cutting the rails to avoid shutdown jerks; laser ends off.
+// Stops servo pulses before cutting the rails to avoid shutdown jerks; laser ends off.
 void rig_close(Rig *rig);
 
 int rig_set_angles(Rig *rig, float pan_deg, float tilt_deg);

@@ -1,0 +1,15 @@
+# Settings for the gatoino service (sudo systemctl restart gatoino after a
+# change). Most settings are in the toy's own menus; these are the ones it
+# needs before it starts.
+#
+# The kit's MG90S servos are analog, so --analog (50 Hz servo pulses) is on.
+# Take it out for digital servos (333 Hz, quicker), which also work at 50 Hz;
+# analog servos can overheat at 333 Hz.
+#
+# The camera is found on its own: a USB camera, or the Radxa Camera 4K on the
+# CSI port (rsetup > Overlays > Enable Radxa Camera 4K), at /dev/video0. Add
+#   /dev/video2              for a camera at another node
+#   --camera csi             or --camera usb, if it's taken for the wrong kind
+# A whole GStreamer pipeline ending in appsink can replace the camera, with
+#   GATOINO_CAMERA_PIPELINE="v4l2src device=/dev/video0 ! ... ! appsink"
+GATOINO_ARGS="--analog"

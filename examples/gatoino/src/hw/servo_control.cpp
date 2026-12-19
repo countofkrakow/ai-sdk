@@ -4,73 +4,10 @@
 
 #include "util/common.h"
 
-int servo_pwm_open(struct ServoPwm *servo_pwm, unsigned int chip, unsigned int channel, unsigned long long period_ns) {
-    servo_pwm->handle = pwm_new();
-    if (servo_pwm->handle == NULL) {
-        fprintf(stderr, "pwm_new failed for chip=%u channel=%u\n", chip, channel);
-        return -1;
-    }
-
-    servo_pwm->chip = chip;
-    servo_pwm->channel = channel;
-
-    if (pwm_open(servo_pwm->handle, chip, channel) < 0) {
-        fprintf(stderr, "pwm_open failed for chip=%u channel=%u\n", chip, channel);
-        pwm_free(servo_pwm->handle);
-        servo_pwm->handle = NULL;
-        return -1;
-    }
-
-    if (pwm_set_period_ns(servo_pwm->handle, period_ns) < 0) {
-        fprintf(stderr, "pwm_set_period_ns failed for chip=%u channel=%u\n", chip, channel);
-        pwm_close(servo_pwm->handle);
-        pwm_free(servo_pwm->handle);
-        servo_pwm->handle = NULL;
-        return -1;
-    }
-
-    return 0;
-}
-
-int servo_pwm_set_angle(struct ServoPwm *servo_pwm, float angle_deg) {
-    if (servo_pwm->handle == NULL) {
-        return -1;
-    }
-
+unsigned long long servo_angle_to_pulse_ns(float angle_deg) {
     const float clamped = clampf(angle_deg, -45.0f, 45.0f);
     const float ratio = (clamped + 45.0f) / 90.0f;
-    const unsigned long long pulse_ns = (unsigned long long)(1000000.0f + ratio * 1000000.0f);
-
-    if (pwm_set_duty_cycle_ns(servo_pwm->handle, pulse_ns) < 0) {
-        fprintf(stderr, "pwm_set_duty_cycle_ns failed for chip=%u channel=%u\n", servo_pwm->chip, servo_pwm->channel);
-        return -1;
-    }
-
-    return 0;
-}
-
-int servo_pwm_enable(struct ServoPwm *servo_pwm) {
-    if (servo_pwm->handle == NULL) {
-        return -1;
-    }
-
-    if (pwm_enable(servo_pwm->handle) < 0) {
-        fprintf(stderr, "pwm_enable failed for chip=%u channel=%u\n", servo_pwm->chip, servo_pwm->channel);
-        return -1;
-    }
-
-    return 0;
-}
-
-void servo_pwm_close(struct ServoPwm *servo_pwm) {
-    if (servo_pwm->handle == NULL) {
-        return;
-    }
-
-    pwm_disable(servo_pwm->handle);
-    pwm_close(servo_pwm->handle);
-    pwm_free(servo_pwm->handle);
-    servo_pwm->handle = NULL;
+    return (unsigned long long)(1000000.0f + ratio * 1000000.0f);
 }
 
 int mosfet_gpio_open(struct MosfetPowerGpio *mosfet_gpio, const char *chip_path, unsigned int line, bool active_low) {
@@ -117,26 +54,4 @@ void mosfet_gpio_close(struct MosfetPowerGpio *mosfet_gpio) {
     gpio_close(mosfet_gpio->handle);
     gpio_free(mosfet_gpio->handle);
     mosfet_gpio->handle = NULL;
-}
-
-void update_servo_state(
-    ServoState *servo_state,
-    const cv::Point2f &current_laser,
-    const cv::Point2f &target,
-    int frame_width,
-    int frame_height,
-    float max_step_deg,
-    float gain,
-    float limit_deg) {
-    const float pan_gain = gain;
-    const float tilt_gain = gain;
-
-    float err_x = (target.x - current_laser.x) / (float)frame_width;
-    float err_y = (target.y - current_laser.y) / (float)frame_height;
-
-    float pan_delta = clampf(err_x * pan_gain, -max_step_deg, max_step_deg);
-    float tilt_delta = clampf(err_y * tilt_gain, -max_step_deg, max_step_deg);
-
-    servo_state->pan_deg = clampf(servo_state->pan_deg + pan_delta, -limit_deg, limit_deg);
-    servo_state->tilt_deg = clampf(servo_state->tilt_deg + tilt_delta, -limit_deg, limit_deg);
 }

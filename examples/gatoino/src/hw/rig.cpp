@@ -1,47 +1,28 @@
 #include "hw/rig.h"
 
-#include <dirent.h>
 #include <math.h>
 #include <stdio.h>
 #include <string.h>
 #include <unistd.h>
 
-static void print_pwm_sysfs_overview(void) {
-    DIR *dir = opendir("/sys/class/pwm");
-    if (dir == NULL) {
-        fprintf(stderr, "PWM debug: /sys/class/pwm is unavailable on this system.\n");
-        return;
-    }
-
-    fprintf(stderr, "PWM debug: discovered pwmchips in /sys/class/pwm:\n");
-    struct dirent *entry = NULL;
-    while ((entry = readdir(dir)) != NULL) {
-        if (strncmp(entry->d_name, "pwmchip", 7) != 0) {
-            continue;
-        }
-
-        char npwm_path[300];
-        snprintf(npwm_path, sizeof(npwm_path), "/sys/class/pwm/%s/npwm", entry->d_name);
-        FILE *f = fopen(npwm_path, "r");
-        int npwm = -1;
-        if (f != NULL) {
-            if (fscanf(f, "%d", &npwm) != 1) {
-                npwm = -1;
-            }
-            fclose(f);
-        }
-
-        fprintf(stderr, "  - %s (npwm=%d)\n", entry->d_name, npwm);
-    }
-    closedir(dir);
-
-    fprintf(stderr,
-            "PWM debug: verify overlays are loaded and map PAN/TILT to valid channel indices.\n"
-            "           example overlays: sun60iw2p1-pwm1-1 and sun60iw2p1-pwm1-2.\n");
-}
-
-int rig_open(Rig *rig, const HardwareConfig *hw, unsigned long long servo_period_ns) {
+int rig_open(Rig *rig, const HardwareConfig *hw, unsigned int servo_frequency_hz) {
     memset(rig, 0, sizeof(*rig));
+    rig->pan_channel = hw->pan_servo_channel;
+    rig->tilt_channel = hw->tilt_servo_channel;
+
+    // Servo signals first, centred, so the servos see a valid pulse the
+    // moment their rails come up.
+    if (pca9685_open(&rig->pca, hw->i2c_device, (uint8_t)hw->pca9685_address,
+                     servo_frequency_hz, hw->pca9685_osc_hz) < 0 ||
+        rig_set_angles(rig, 0.0f, 0.0f) < 0) {
+        fprintf(stderr,
+                "Servo init failed: PCA9685 at %s address 0x%02x. Enable the TWI7 overlay "
+                "(header pins 3/5) in rsetup and check with: i2cdetect -y %s\n",
+                hw->i2c_device, hw->pca9685_address,
+                strrchr(hw->i2c_device, '-') ? strrchr(hw->i2c_device, '-') + 1 : hw->i2c_device);
+        rig_close(rig);
+        return -1;
+    }
 
     if (mosfet_gpio_open(&rig->pan_power, hw->gpiochip_path, hw->pan_power_gpio_line, false) < 0 ||
         mosfet_gpio_open(&rig->tilt_power, hw->gpiochip_path, hw->tilt_power_gpio_line, false) < 0 ||
@@ -55,26 +36,7 @@ int rig_open(Rig *rig, const HardwareConfig *hw, unsigned long long servo_period
             hw->gpiochip_path, hw->tilt_power_gpio_line,
             hw->gpiochip_path, hw->laser_gpio_line);
 
-    if (rig_set_rails(rig, true) < 0 || rig_set_laser(rig, false) < 0) {
-        rig_close(rig);
-        return -1;
-    }
-
-    if (servo_pwm_open(&rig->pan_pwm, hw->pan_pwm_chip, hw->pan_pwm_channel, servo_period_ns) < 0 ||
-        servo_pwm_open(&rig->tilt_pwm, hw->tilt_pwm_chip, hw->tilt_pwm_channel, servo_period_ns) < 0 ||
-        rig_set_angles(rig, 0.0f, 0.0f) < 0 ||
-        servo_pwm_enable(&rig->pan_pwm) < 0 ||
-        servo_pwm_enable(&rig->tilt_pwm) < 0) {
-        fprintf(stderr,
-                "Servo init failed for configured PAN(chip=%u,channel=%u) TILT(chip=%u,channel=%u).\n",
-                hw->pan_pwm_chip, hw->pan_pwm_channel, hw->tilt_pwm_chip, hw->tilt_pwm_channel);
-        print_pwm_sysfs_overview();
-        rig_close(rig);
-        return -1;
-    }
-
-    // Centre while the laser stays safely off until the supervisor arms it.
-    if (rig_set_angles(rig, 0.0f, 0.0f) < 0) {
+    if (rig_set_laser(rig, false) < 0 || rig_set_rails(rig, true) < 0) {
         rig_close(rig);
         return -1;
     }
@@ -82,18 +44,17 @@ int rig_open(Rig *rig, const HardwareConfig *hw, unsigned long long servo_period
 }
 
 void rig_close(Rig *rig) {
-    // Laser off first, then PWM off before the rails are cut.
+    // Laser off first, then stop servo pulses before the rails are cut.
     mosfet_gpio_set(&rig->laser, false);
-    servo_pwm_close(&rig->pan_pwm);
-    servo_pwm_close(&rig->tilt_pwm);
+    pca9685_close(&rig->pca);
     mosfet_gpio_close(&rig->pan_power);
     mosfet_gpio_close(&rig->tilt_power);
     mosfet_gpio_close(&rig->laser);
 }
 
 int rig_set_angles(Rig *rig, float pan_deg, float tilt_deg) {
-    const int pan_rc = servo_pwm_set_angle(&rig->pan_pwm, pan_deg);
-    const int tilt_rc = servo_pwm_set_angle(&rig->tilt_pwm, tilt_deg);
+    const int pan_rc = pca9685_set_pulse_ns(&rig->pca, rig->pan_channel, servo_angle_to_pulse_ns(pan_deg));
+    const int tilt_rc = pca9685_set_pulse_ns(&rig->pca, rig->tilt_channel, servo_angle_to_pulse_ns(tilt_deg));
     return (pan_rc < 0 || tilt_rc < 0) ? -1 : 0;
 }
 
@@ -128,7 +89,7 @@ void rig_probe_signs_of_life(Rig *rig) {
     }
 
     fprintf(stderr,
-            "Servo probe complete. If movement looked swapped, swap the pan/tilt channels in config.cpp.\n");
+            "Servo probe complete. Main menu > Hardware check > Calibrate aim fixes reversed or swapped servos.\n");
 }
 
 void rig_run_servo_test(Rig *rig) {

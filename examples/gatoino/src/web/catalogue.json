@@ -1,0 +1,49 @@
+{
+  "apps": [
+    {
+      "name": "gatoino-sim",
+      "displayName": "Gatoino: Cat Laser Toy",
+      "subtitle": "Play laser chase with a simulated cat",
+      "description": "Gatoino is a small robot that plays laser chase with a cat. A camera spots the cat, two servos aim a laser, and the toy decides how to play by itself. This is its real control code, compiled for the browser and pointed at a simulated living room.\n\n**Things to try**\n\n- Watch it play. It circles, stares and darts, and zig-zags, and switches style every so often.\n- Click or drag on the camera view to aim the laser yourself, or drag the cat around and see the laser react.\n- Open **Game modes** on the toy's screen to pin one style or mix them.\n- Turn the toy's knob on its status page, or open **Live view**, to see the camera feed full size. Drag around the knob or use the wheel to turn it, click it to press, hold it to go back.\n- After a game, **Game history** shows which modes the cat engaged with most. Auto mode leans toward those.\n- Bring a person into the room. The laser steers around the cat and people and switches off when it gets close.\n- Set **Settings > Play time > Game length** to half a minute to see a game end with a catch.\n- Open **Hardware check** to run the tests a new toy gets, like calibrating the aim.\n\nSettings and game history are kept in your browser.",
+      "controls": "Click the camera view to aim the laser, or drag the cat. Tap the toy's screen, and turn or press its knob (drag around it or use the mouse wheel; click to press, hold to go back), or use the knob buttons, arrow keys, Enter and Esc. The button under the knob restarts the toy. The Room buttons (C, P) bring the cat or a person in and out; X stalls the camera.",
+      "file": "index.html",
+      "version": "1.5.0",
+      "releaseNotes": "The toy now looks like the real one: a low-poly Gatoino, made from its 3D-printable case, sits around the screen. Drag around its knob or use the mouse wheel to turn it, click it to press and hold it to go back, and the button under the knob restarts the toy, as on the hardware. On small screens the view zooms in to the screen's bezel.",
+      "authMode": "NONE",
+      "emoji": "🐈",
+      "color": "#FF5A4E",
+      "tags": [
+        "game-genre/simulation",
+        "game-theme/pets",
+        "game-theme/robots",
+        "game-play-mode/single-player"
+      ],
+      "design": {
+        "genre": "game-genre/simulation",
+        "controls": "game-controls/pointer",
+        "perspective": "perspective/2d-fixed-screen",
+        "feel": "game-feel/playful"
+      },
+      "types": [
+        "solo"
+      ],
+      "controller": {
+        "support": "off"
+      },
+      "surfaceTargets": {
+        "desktop": true,
+        "mobileLandscape": true,
+        "mobilePortrait": true
+      },
+      "primarySurface": "DESKTOP",
+      "listing": {
+        "icon": "listing/icon.png",
+        "heroLandscape": "listing/hero-landscape.png",
+        "screenshotsLandscape": [
+          "listing/shot-play.png",
+          "listing/shot-game-modes.png"
+        ]
+      }
+    }
+  ]
+}

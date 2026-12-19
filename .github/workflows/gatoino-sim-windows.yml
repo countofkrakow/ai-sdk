@@ -1,0 +1,228 @@
+# Builds the Gatoino desktop simulator as a ready-to-run Windows .exe
+# (examples/gatoino/windows/README.md). Every run uploads
+# gatoino-sim-windows as an artifact; a gatoino-sim-v* tag also publishes it
+# as a GitHub release.
+name: gatoino sim (Windows)
+
+on:
+  push:
+    branches: [main]
+    tags: ['gatoino-sim-v*']
+    paths:
+      - 'examples/gatoino/**'
+      - '.github/workflows/gatoino-sim-windows.yml'
+  pull_request:
+    paths:
+      - 'examples/gatoino/**'
+      - '.github/workflows/gatoino-sim-windows.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: gatoino-sim-windows-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build:
+    runs-on: windows-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v6
+
+      # The static OpenCV takes ~10 minutes to build. It is cached until
+      # build-opencv.ps1 (version or flags) changes, and saved as soon as it
+      # is built so a later failure does not throw it away.
+      - name: Restore OpenCV
+        id: opencv-cache
+        uses: actions/cache/restore@v5
+        with:
+          path: ${{ runner.temp }}/gatoino-sim-deps/opencv-install
+          key: opencv-static-${{ runner.os }}-${{ hashFiles('examples/gatoino/windows/build-opencv.ps1') }}
+
+      - name: Build OpenCV
+        if: steps.opencv-cache.outputs.cache-hit != 'true'
+        shell: pwsh
+        run: ./examples/gatoino/windows/build-sim.ps1 -DepsDir "$env:RUNNER_TEMP\gatoino-sim-deps" -OpenCVOnly
+
+      - name: Save OpenCV
+        if: steps.opencv-cache.outputs.cache-hit != 'true'
+        uses: actions/cache/save@v5
+        with:
+          path: ${{ runner.temp }}/gatoino-sim-deps/opencv-install
+          key: ${{ steps.opencv-cache.outputs.cache-primary-key }}
+
+      - name: Build gatoino-sim.exe
+        shell: pwsh
+        run: ./examples/gatoino/windows/build-sim.ps1 -DepsDir "$env:RUNNER_TEMP\gatoino-sim-deps"
+
+      - name: Smoke test (20 s headless run)
+        shell: bash
+        working-directory: examples/gatoino/dist/gatoino-sim-windows
+        run: |
+          ./gatoino-sim.exe --headless --seconds 20 --seed 1 --snapshots ../snapshots 2>&1 | tee ../sim.log
+          grep -q 'SIM SUMMARY' ../sim.log
+          ls ../snapshots/*.png > /dev/null
+
+      # Main menu > Hardware check on a simulated toy with the pan servo
+      # reversed, the axes swapped and the touchscreen turned 90 degrees: the
+      # check must find all three.
+      - name: Smoke test (hardware check)
+        shell: bash
+        working-directory: examples/gatoino/dist/gatoino-sim-windows
+        run: |
+          ./gatoino-sim.exe --headless --hw-check --miswire pan,swap --touch-turned 1 2>&1 | tee ../hw-check.log
+          grep 'HW CHECK RESULT' ../hw-check.log | grep 'reverse_pan=1 reverse_tilt=0 swap_axes=1' | grep -q 'touch_orientation=1'
+
+      # Records a clip (JPEG frames) during a headless run, then scores the
+      # Dot finder on it with --replay: needs JPEG support in the static OpenCV.
+      - name: Smoke test (record and replay a clip)
+        shell: bash
+        working-directory: examples/gatoino/dist/gatoino-sim-windows
+        run: |
+          ./gatoino-sim.exe --headless --seconds 20 --seed 1 --record --clips ../clips > ../record.log 2>&1
+          tail -3 ../record.log
+          clip=$(ls -d ../clips/clip-* | head -1)
+          test -n "$clip"
+          echo "Recorded $clip: $(ls "$clip"/*.jpg | wc -l) JPEG frames"
+          ./gatoino-sim.exe --replay "$clip" --headless 2>&1 | tee ../replay.log
+          grep -E 'DOT FINDER SCORE: found ([5-9][0-9]|100)% of [0-9]+ laser-on frames' ../replay.log
+
+      # The .exe must run on a bare Windows install: no VC++ runtime or
+      # OpenCV DLLs, only DLLs that ship with Windows.
+      - name: Check DLL dependencies
+        shell: pwsh
+        run: |
+          $vs = & "${env:ProgramFiles(x86)}\Microsoft Visual Studio\Installer\vswhere.exe" -latest -products * -property installationPath
+          $dumpbin = Get-ChildItem "$vs\VC\Tools\MSVC\*\bin\Hostx64\x64\dumpbin.exe" | Select-Object -First 1
+          $deps = & $dumpbin.FullName /dependents examples/gatoino/dist/gatoino-sim-windows/gatoino-sim.exe |
+              Where-Object { $_ -match '^\s+\S+\.dll\s*$' } | ForEach-Object { $_.Trim() }
+          Write-Host "gatoino-sim.exe imports: $($deps -join ', ')"
+          $extra = $deps | Where-Object { $_ -match '^(vcruntime|msvcp|concrt|ucrtbase|api-ms-win-crt|opencv)' }
+          if ($extra) { throw "gatoino-sim.exe needs DLLs that are not part of Windows: $($extra -join ', ')" }
+
+      # Opens the real window: it must come up, fit the screen (the runner's is
+      # 1024x768, smaller than the 1360x480 camera + screen layout), switch to
+      # the full-size live view and back, and quit on q.
+      - name: Smoke test (interactive window)
+        shell: pwsh
+        working-directory: examples/gatoino/dist
+        run: |
+          Add-Type @'
+          using System;
+          using System.Runtime.InteropServices;
+          public static class W32 {
+              [StructLayout(LayoutKind.Sequential)] public struct RECT { public int L, T, R, B; }
+              [DllImport("user32.dll")] public static extern bool GetClientRect(IntPtr h, out RECT r);
+              [DllImport("user32.dll")] public static extern bool PostMessage(IntPtr h, uint msg, IntPtr w, IntPtr l);
+              [DllImport("user32.dll")] public static extern bool SystemParametersInfo(uint a, uint p, out RECT r, uint f);
+          }
+          '@
+          function Get-ClientSize([IntPtr]$h) {
+              $r = New-Object W32+RECT
+              [W32]::GetClientRect($h, [ref]$r) | Out-Null
+              return [pscustomobject]@{ W = $r.R - $r.L; H = $r.B - $r.T }
+          }
+          # A key press as OpenCV's waitKey sees it (WM_CHAR to the window).
+          function Send-Key([IntPtr]$h, [char]$c) {
+              [W32]::PostMessage($h, 0x0102, [IntPtr][int]$c, [IntPtr]::Zero) | Out-Null
+              Start-Sleep -Milliseconds 1500
+          }
+
+          $p = Start-Process -FilePath gatoino-sim-windows/gatoino-sim.exe -ArgumentList '--seed', '1' `
+              -RedirectStandardError window.log -PassThru
+          $proc = $null
+          for ($i = 0; $i -lt 20 -and -not $p.HasExited; $i++) {
+              Start-Sleep -Milliseconds 500
+              $proc = Get-Process -Id $p.Id -ErrorAction SilentlyContinue
+              if ($proc -and $proc.MainWindowTitle -eq 'Gatoino sim') { break }
+          }
+          if ($p.HasExited) { Get-Content window.log; throw "gatoino-sim.exe exited early (code $($p.ExitCode))" }
+          if ($proc.MainWindowTitle -ne 'Gatoino sim') {
+              Stop-Process -Id $p.Id -Force
+              throw "the simulator window did not appear (main window title: '$($proc.MainWindowTitle)')"
+          }
+          $h = $proc.MainWindowHandle
+          Start-Sleep -Seconds 3
+
+          $menus = Get-ClientSize $h
+          Send-Key $h 'd'   # on the status screen, a turn opens the live view
+          $live = Get-ClientSize $h
+          Send-Key $h 'b'   # back to the menus
+          $back = Get-ClientSize $h
+          $work = New-Object W32+RECT
+          [W32]::SystemParametersInfo(0x30, 0, [ref]$work, 0) | Out-Null   # SPI_GETWORKAREA
+          $workW = $work.R - $work.L; $workH = $work.B - $work.T
+          Write-Host "Desktop work area ${workW}x${workH}; window client size: menus $($menus.W)x$($menus.H), live view $($live.W)x$($live.H), back $($back.W)x$($back.H)"
+
+          Send-Key $h 'q'
+          $quit = $p.WaitForExit(10000)
+          if (-not $quit) { Stop-Process -Id $p.Id -Force }
+          Get-Content window.log | Select-Object -Last 15
+
+          # Menus layout: the whole 1360x480 picture, shrunk only as much as the desktop needs.
+          $fit = [Math]::Min(1.0, [Math]::Min(($workW - 32) / 1360.0, ($workH - 64) / 480.0))
+          if ([Math]::Abs($menus.W - 1360 * $fit) -gt 3 -or [Math]::Abs($menus.H - 480 * $fit) -gt 3) {
+              throw "menus layout should be $([int](1360 * $fit))x$([int](480 * $fit)) on this desktop"
+          }
+          if ($menus.W -gt $workW) { throw "the window is wider than the desktop" }
+          if ($live.W -lt 630 -or $live.W -gt 700 -or $live.H -lt 470) { throw "live view should be about 640x480" }
+          if ($back.W -ne $menus.W -or $back.H -ne $menus.H) { throw "window did not grow back after the live view" }
+          if (-not $quit) { throw "q did not quit the simulator" }
+          Write-Host "Window opens, resizes for the live view and back, and q quits (exit code $($p.ExitCode))."
+
+      - name: Upload gatoino-sim-windows
+        id: upload
+        uses: actions/upload-artifact@v6
+        with:
+          name: gatoino-sim-windows
+          path: examples/gatoino/dist/gatoino-sim-windows/
+          if-no-files-found: error
+
+      - name: Upload smoke-test snapshots
+        if: always()
+        uses: actions/upload-artifact@v6
+        with:
+          name: smoke-test-snapshots
+          path: |
+            examples/gatoino/dist/snapshots/
+            examples/gatoino/dist/sim.log
+            examples/gatoino/dist/window.log
+            examples/gatoino/dist/hw-check.log
+            examples/gatoino/dist/record.log
+            examples/gatoino/dist/replay.log
+          retention-days: 14
+          if-no-files-found: ignore
+
+      - name: Summary
+        shell: bash
+        run: |
+          echo "### gatoino-sim for Windows" >> "$GITHUB_STEP_SUMMARY"
+          echo "Download: [gatoino-sim-windows](${{ steps.upload.outputs.artifact-url }}), unzip, double-click \`gatoino-sim.exe\`." >> "$GITHUB_STEP_SUMMARY"
+          echo '```' >> "$GITHUB_STEP_SUMMARY"
+          grep -E 'Game over|SIM SUMMARY' examples/gatoino/dist/sim.log >> "$GITHUB_STEP_SUMMARY"
+          grep 'HW CHECK RESULT' examples/gatoino/dist/hw-check.log >> "$GITHUB_STEP_SUMMARY"
+          grep 'DOT FINDER SCORE' examples/gatoino/dist/replay.log >> "$GITHUB_STEP_SUMMARY"
+          echo '```' >> "$GITHUB_STEP_SUMMARY"
+
+  release:
+    if: startsWith(github.ref, 'refs/tags/gatoino-sim-v')
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v7
+        with:
+          name: gatoino-sim-windows
+          path: gatoino-sim-windows
+      - name: Publish release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          (cd gatoino-sim-windows && zip -r ../gatoino-sim-windows.zip .)
+          gh release create "$GITHUB_REF_NAME" gatoino-sim-windows.zip \
+            --repo "$GITHUB_REPOSITORY" \
+            --title "Gatoino simulator for Windows ($GITHUB_REF_NAME)" \
+            --notes "Unzip and double-click gatoino-sim.exe. Nothing to install. See examples/gatoino/windows/README.md."

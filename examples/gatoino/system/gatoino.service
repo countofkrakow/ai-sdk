@@ -1,0 +1,20 @@
+[Unit]
+Description=Gatoino laser cat toy
+Documentation=https://github.com/countofkrakow/ai-sdk/tree/main/examples/gatoino
+After=local-fs.target
+
+[Service]
+Type=simple
+# Extra arguments (camera device, --analog, ...) go in /etc/default/gatoino.
+Environment=GATOINO_MODEL=/etc/npu/gatoino/model/yolov5.nb
+EnvironmentFile=-/etc/default/gatoino
+ExecStart=/usr/bin/gatoino ${GATOINO_MODEL} $GATOINO_ARGS
+# SIGTERM shuts down cleanly: laser off, servo pulses off, servo power off.
+TimeoutStopSec=10
+# The app starts without a camera and opens it when it shows up. It exits
+# with an error if a working camera hangs; systemd starts it again.
+Restart=on-failure
+RestartSec=10
+
+[Install]
+WantedBy=multi-user.target
